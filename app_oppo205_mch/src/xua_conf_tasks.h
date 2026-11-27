@@ -1,0 +1,7 @@
+on tile[XUA_AUDIO_IO_TILE_NUM]: {
+    unsafe
+    {
+        uc_oppo_link = (chanend) c_oppo_link;
+    }
+}
+on tile[XUA_XUD_TILE_NUM]: oppo_player_link(c_oppo_link);

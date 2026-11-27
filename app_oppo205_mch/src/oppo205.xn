@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- OPPO UDP-205 stereo audio board (7UDP1605): XU216-512-TQ128, measured 26/11/2026.
+     Tile 0: audio. MCLK in 1L (X0D35, pin 91), LRCK 1N (pin 4), BCLK 1O (pin 5, series R), DATA0 1M (pin 3),
+     extra data lines on 1E/1F/1G/1H (pins 62/63/64/66; which one is DSD3 is still to be found), DSD/PCM flag 1P (pin 7).
+     Boot flash: SPI on 1A (MISO) 1B (SS) 1C (CLK) 1D (MOSI), as in OPPO's firmware 0118.
+     Tile 1: USB (the PHY's ports 1E..1K, 8A, 8B of tile 1); the player's I2C on 1C/1D (pins 121/122, to confirm). -->
+<Network xmlns="http://www.xmos.com" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.xmos.com http://www.xmos.com" ManuallySpecifiedRouting="true">
+  <Type>Board</Type>
+  <Name>OPPO UDP-205 USB DAC</Name>
+  <Declarations>
+    <Declaration>tileref tile[2]</Declaration>
+    <Declaration>tileref usb_tile</Declaration>
+  </Declarations>
+  <Packages>
+    <Package id="0" Type="XS2-UnA-512-TQ128">
+      <Nodes>
+        <Node Id="0" InPackageId="0" Type="XS2-L16A-512" Oscillator="24MHz" SystemFrequency="500MHz" referencefrequency="100MHz">
+          <Boot>
+            <Source Location="SPI:bootFlash"/>
+          </Boot>
+          <Tile Number="0" Reference="tile[0]">
+            <Port Location="XS1_PORT_1A" Name="PORT_SPI_MISO"/>
+            <Port Location="XS1_PORT_1B" Name="PORT_SPI_SS"/>
+            <Port Location="XS1_PORT_1C" Name="PORT_SPI_CLK"/>
+            <Port Location="XS1_PORT_1D" Name="PORT_SPI_MOSI"/>
+            <!-- Audio -->
+            <Port Location="XS1_PORT_1L"  Name="PORT_MCLK_IN"/>
+            <Port Location="XS1_PORT_1N"  Name="PORT_I2S_LRCLK"/>
+            <Port Location="XS1_PORT_1O"  Name="PORT_I2S_BCLK"/>
+            <Port Location="XS1_PORT_1M"  Name="PORT_I2S_DAC0"/>
+            <Port Location="XS1_PORT_1E"  Name="PORT_I2S_DAC1"/>
+            <Port Location="XS1_PORT_1F"  Name="PORT_I2S_DAC2"/>
+            <Port Location="XS1_PORT_1G"  Name="PORT_I2S_DAC3"/>
+            <Port Location="XS1_PORT_1H"  Name="PORT_LINE_1H"/>
+            <Port Location="XS1_PORT_1P"  Name="PORT_DSD_PCM_FLAG"/>
+            <!-- MCLK counter for the USB feedback, if MCLK is only wired to tile 0 (see README) -->
+            <Port Location="XS1_PORT_16B" Name="PORT_MCLK_COUNT_T0"/>
+            <!-- GPIO of OPPO's firmware, meaning still unknown (MCLK select? optical/coaxial switch?) -->
+            <Port Location="XS1_PORT_4E"  Name="PORT_GPIO_4E"/>
+            <Port Location="XS1_PORT_4F"  Name="PORT_GPIO_4F"/>
+          </Tile>
+          <Tile Number="1" Reference="tile[1]">
+            <Port Location="XS1_PORT_1H"  Name="PORT_USB_TX_READYIN"/>
+            <Port Location="XS1_PORT_1J"  Name="PORT_USB_CLK"/>
+            <Port Location="XS1_PORT_1K"  Name="PORT_USB_TX_READYOUT"/>
+            <Port Location="XS1_PORT_1I"  Name="PORT_USB_RX_READY"/>
+            <Port Location="XS1_PORT_1E"  Name="PORT_USB_FLAG0"/>
+            <Port Location="XS1_PORT_1F"  Name="PORT_USB_FLAG1"/>
+            <Port Location="XS1_PORT_1G"  Name="PORT_USB_FLAG2"/>
+            <Port Location="XS1_PORT_8A"  Name="PORT_USB_TXD"/>
+            <Port Location="XS1_PORT_8B"  Name="PORT_USB_RXD"/>
+            <!-- USB feedback: MCLK on tile 1 1L (pin 13) as on the XMOS reference board. NOT CONFIRMED on the OPPO board. -->
+            <Port Location="XS1_PORT_16B" Name="PORT_MCLK_COUNT"/>
+            <Port Location="XS1_PORT_1L"  Name="PORT_MCLK_IN_USB"/>
+            <!-- The OPPO player's I2C (slave at 0x3C) - pins 121/122, to confirm -->
+            <Port Location="XS1_PORT_1C"  Name="PORT_OPPO_I2C_SCL"/>
+            <Port Location="XS1_PORT_1D"  Name="PORT_OPPO_I2C_SDA"/>
+          </Tile>
+        </Node>
+        <Node Id="1" InPackageId="1" Type="periph:XS1-SU" Reference="usb_tile" Oscillator="24MHz">
+        </Node>
+      </Nodes>
+      <Links>
+        <Link Encoding="5wire">
+          <LinkEndpoint NodeId="0" Link="8" Delays="52clk,52clk"/>
+          <LinkEndpoint NodeId="1" Link="XL0" Delays="1clk,1clk"/>
+        </Link>
+      </Links>
+    </Package>
+  </Packages>
+  <ExternalDevices>
+    <!-- U105, SOIC-8 SPI flash: part number still to read on the board -->
+    <Device NodeId="0" Tile="0" Class="SPIFlash" Name="bootFlash" Type="M25P16">
+      <Attribute Name="PORT_SPI_MISO" Value="PORT_SPI_MISO"/>
+      <Attribute Name="PORT_SPI_SS"   Value="PORT_SPI_SS"/>
+      <Attribute Name="PORT_SPI_CLK"  Value="PORT_SPI_CLK"/>
+      <Attribute Name="PORT_SPI_MOSI" Value="PORT_SPI_MOSI"/>
+    </Device>
+  </ExternalDevices>
+  <JTAGChain>
+    <JTAGDevice NodeId="0"/>
+    <JTAGDevice NodeId="1"/>
+  </JTAGChain>
+</Network>

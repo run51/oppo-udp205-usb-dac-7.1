@@ -1,0 +1,26 @@
+// The OPPO player's view of the XMOS: an I2C slave at 0x3C (registers read and written by the player's driver,
+// bdpdrv1) and an interrupt line (the player's GPIO 24, active low) that tells it to read them again.
+#ifndef OPPO_LINK_H
+#define OPPO_LINK_H
+
+#define OPPO_I2C_ADDR          (0x3C)
+
+/* Registers, as the player's driver uses them */
+#define OPPO_REG_VERSION_LO    (0x02)   /* firmware version, low byte  (OPPO 0118: 0x18) */
+#define OPPO_REG_VERSION_HI    (0x03)   /* firmware version, high byte (OPPO 0118: 0x01) */
+#define OPPO_REG_RATE          (0x05)   /* sample-rate code, see oppo_rate_code() */
+#define OPPO_REG_DSD_MODE      (0x07)   /* 0 = PCM, else DSD */
+#define OPPO_REG_DSD_SUBMODE   (0x08)
+#define OPPO_REG_MQA_AUTH      (0x09)   /* 0 = no MQA (MQA decoder not present in this firmware) */
+#define OPPO_REG_MQA_RATE      (0x0B)
+#define OPPO_REG_INPUT         (0x14)   /* written: 1 USB, 2 optical, 3 coaxial, else 0 */
+#define OPPO_REG_PCM_DSD       (0x15)   /* written: 1 PCM, 0 DSD */
+#define OPPO_REG_UPSAMPLE      (0x16)   /* written: the player's upsampling setting */
+#define OPPO_REG_COUNT         (0x20)
+
+#ifdef __XC__
+extern unsafe chanend uc_oppo_link;
+void oppo_player_link(chanend c);
+#endif
+
+#endif
