@@ -56,9 +56,14 @@
 #define VENDOR_STR                 "OPPO"
 #define PRODUCT_STR_A2             "OPPO UDP-205 USB AUDIO 2.0 DAC"
 #define PRODUCT_STR_A1             "OPPO UDP-205 USB AUDIO 2.0 DAC"
-/* bcdDevice 0x0200 (OPPO: 0x0118): shown by the DFU tool, and the player reads it over I2C (registers 3/2) - the
- * player's patched driver opens channels 3-8 of the 7.1 DAC only for this major version. */
+/* bcdDevice (OPPO: 0x0118): shown by the DFU tool, and the player reads it over I2C (registers 3/2). The player's
+ * patched driver (oppo-dv-mkv mchfix.sh) gives channels 3-8 of the 7.1 DAC the volume only for major version 3, the
+ * multichannel firmware: 0x0300. The stereo diagnostic firmware is 0x0200 (channels 3-8 stay muted). */
+#if OPPO_DIAG
 #define BCD_DEVICE_J               (2)
+#else
+#define BCD_DEVICE_J               (3)
+#endif
 #define BCD_DEVICE_M               (0)
 #define BCD_DEVICE_N               (0)
 
