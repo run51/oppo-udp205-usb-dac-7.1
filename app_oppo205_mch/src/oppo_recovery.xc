@@ -1,0 +1,18 @@
+// Tile 0 task: waits for a revert request from tile 1 (USB watchdog or the player's I2C command).
+#include <xs1.h>
+#include <platform.h>
+#include "xua.h"
+#include "oppo_link.h"
+
+void oppo_revert_to_factory(void);
+
+void oppo_recovery(chanend c)
+{
+    unsigned magic;
+    while (1)
+    {
+        c :> magic;
+        if (magic == OPPO_REVERT_MAGIC)
+            oppo_revert_to_factory();      /* does not return */
+    }
+}

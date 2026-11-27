@@ -29,7 +29,7 @@ DATA1-3, one is DSD3: a tone test will tell which.
 
 ## Still open
 - MCLK reaches tile 0 only (pin 91 <-> pin 13 open, measured in ohms 27/11): lib_xua is changed
-  (patches/lib_xua-5.2.0-mclk-count-on-audio-tile.patch, option XUA_MCLK_COUNT_ON_AUDIO_TILE): a tile-0 task
+  (patches/lib_xua-5.2.0-oppo.patch, option XUA_MCLK_COUNT_ON_AUDIO_TILE): a tile-0 task
   timestamps a port clocked by the audio MCLK clock block (16B, like OPPO's counter) and answers the USB tile's
   buffering task once per SOF over a channel.
 - I2C to the player (slave 0x3C): probably tile-1 1C/1D (pins 121/122, from OPPO's firmware), not confirmed.
@@ -49,6 +49,20 @@ DATA1-3, one is DSD3: a tone test will tell which.
     xflash --factory-version 14.3 --upgrade 1 bin/app_oppo205_mch.xe -o out/upgrade.bin
 The upgrade image has the same header as OPPO's (magic 0x00ff51de, header 0x40, version 1, 2 tiles, bit-reversed).
 The factory tools version (14.3 here) is a guess: to check against the factory image before any flashing.
+
+## Safety (27/11)
+Our lib_xua changes (patches/lib_xua-5.2.0-oppo.patch), all behind options set in xua_conf.h:
+- XUA_MCLK_COUNT_ON_AUDIO_TILE: feedback MCLK timestamps from tile 0.
+- XUA_DFU_STANDALONE: the DFU (flash) handler runs as its own task on tile 0 and endpoint 0 no longer stops the
+  audio (with a handshake) before DFU: DFU works even if the audio path is stuck.
+- XUA_MCLK_FALLBACK_REF: if MCLK does not toggle when the I2S ports are set up, BCLK runs from the 100 MHz
+  reference instead of blocking (checked in xsim: with 1L idle, BCLK on 1O keeps running).
+- g_xua_usb_reset_count in endpoint 0 (bus resets seen).
+Ways back to OPPO's factory firmware (all erase our upgrade image, then reboot):
+1. The DFU tool's "revert to factory" request (lib_xua, XMOS_DFU_REVERTFACTORY).
+2. USB watchdog: a host resets the bus but never configures us for 5 minutes after power-up (OPPO_USB_WATCHDOG_S).
+3. The player's I2C: write 0xA5 then 0x5A to register 0x1F of 0x3C (needs the I2C pins to be right).
+Bus-powered declaration like OPPO's (no dependence on the VBUS pin).
 
 ## Safety rule
 Nothing is flashed before: MCLK routing settled, I2C pins confirmed and a recovery path in the firmware (a player

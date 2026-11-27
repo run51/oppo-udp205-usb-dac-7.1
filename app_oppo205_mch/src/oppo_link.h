@@ -16,11 +16,16 @@
 #define OPPO_REG_INPUT         (0x14)   /* written: 1 USB, 2 optical, 3 coaxial, else 0 */
 #define OPPO_REG_PCM_DSD       (0x15)   /* written: 1 PCM, 0 DSD */
 #define OPPO_REG_UPSAMPLE      (0x16)   /* written: the player's upsampling setting */
+#define OPPO_REG_RECOVER       (0x1F)   /* ours: write 0xA5 then 0x5A to go back to the factory firmware */
 #define OPPO_REG_COUNT         (0x20)
+
+#define OPPO_REVERT_MAGIC      (0x0BAD5AFE)
+#define OPPO_USB_WATCHDOG_S    (300)    /* host resets the bus but never configures us for 5 min: revert */
 
 #ifdef __XC__
 extern unsafe chanend uc_oppo_link;
-void oppo_player_link(chanend c);
+void oppo_player_link(chanend c, chanend c_recover);
+void oppo_recovery(chanend c);
 #endif
 
 #endif

@@ -56,6 +56,10 @@
  * (4 Mbit, JEDEC 0x1C3113), not in libflash's default list: same description as in OPPO's firmware 0118. */
 #define XUA_DFU_EN                 (1)
 #define XUA_QUAD_SPI_FLASH         (0)
+/* Safety (our lib_xua changes): DFU runs in its own task and never waits for the audio path; a dead master clock
+ * makes the I2S ports run from the 100 MHz reference instead of blocking. */
+#define XUA_DFU_STANDALONE         (1)
+#define XUA_MCLK_FALLBACK_REF      (1)
 #define DFU_FLASH_DEVICE           FL_DEVICE_CFEON_EN25F40
 #define FL_DEVICE_CFEON_EN25F40 \
 { \
