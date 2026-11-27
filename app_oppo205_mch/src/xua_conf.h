@@ -30,10 +30,11 @@
  * timestamps are taken on tile 0 and sent to the USB tile (our lib_xua change). */
 #define XUA_MCLK_COUNT_ON_AUDIO_TILE (1)
 
-/* Master clocks: two oscillators next to U104 (to confirm by their markings). 8 channels x 32 bits fit a USB 2.0
- * high-speed isochronous packet up to 192 kHz. DSD (native, up to 6 channels on the board) comes later (DSD_CHANS_DAC). */
-#define MCLK_441                   (512*44100)
-#define MCLK_48                    (512*48000)
+/* Master clocks: oscillators XU2 "45.158" and XO3 "49.152" next to U104 (read on the board 27/11), i.e. 1024 fs.
+ * 8 channels x 32 bits fit a USB 2.0 high-speed isochronous packet up to 192 kHz. DSD (native, up to 6 channels on
+ * the board) comes later (DSD_CHANS_DAC). */
+#define MCLK_441                   (1024*44100)   /* 45.1584 MHz */
+#define MCLK_48                    (1024*48000)   /* 49.152 MHz */
 #define MIN_FREQ                   (44100)
 #define MAX_FREQ                   (192000)
 
@@ -51,9 +52,37 @@
 #define BCD_DEVICE_M               (0)
 #define BCD_DEVICE_N               (0)
 
-/* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). */
+/* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
+ * (4 Mbit, JEDEC 0x1C3113), not in libflash's default list: same description as in OPPO's firmware 0118. */
 #define XUA_DFU_EN                 (1)
 #define XUA_QUAD_SPI_FLASH         (0)
+#define DFU_FLASH_DEVICE           FL_DEVICE_CFEON_EN25F40
+#define FL_DEVICE_CFEON_EN25F40 \
+{ \
+    0x84,                   /* flash type id, as OPPO's */ \
+    256,                    /* page size */ \
+    2048,                   /* num pages (512 KB) */ \
+    3,                      /* address size */ \
+    4,                      /* clock divider */ \
+    0x9F,                   /* SPI_RDID */ \
+    0,                      /* id dummy bytes */ \
+    3,                      /* id size in bytes */ \
+    0x1C3113,               /* device id */ \
+    0xD8,                   /* sector erase (64 KB) */ \
+    0,                      /* erases the whole sector */ \
+    0x06,                   /* SPI_WREN */ \
+    0x04,                   /* SPI_WRDI */ \
+    PROT_TYPE_NONE,         /* no sector protection */ \
+    {{0,0},{0,0}},          /* protection values */ \
+    0x02,                   /* SPI_PP */ \
+    0x0B,                   /* SPI_READ_FAST */ \
+    1,                      /* read dummy byte */ \
+    SECTOR_LAYOUT_REGULAR,  /* regular sectors */ \
+    {65536,{0,{0}}},        /* 64 KB sectors */ \
+    0x05,                   /* SPI_RDSR */ \
+    0x01,                   /* SPI_WRSR */ \
+    0x01,                   /* SPI_WIP_BIT_MASK */ \
+}
 
 #define XUA_POWERMODE              XUA_POWERMODE_SELF
 

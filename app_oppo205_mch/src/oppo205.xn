@@ -66,8 +66,8 @@
     </Package>
   </Packages>
   <ExternalDevices>
-    <!-- U105, SOIC-8 SPI flash: part number still to read on the board -->
-    <Device NodeId="0" Tile="0" Class="SPIFlash" Name="bootFlash" Type="M25P16">
+    <!-- U105: cFeon EN25F40 (4 Mbit SPI, JEDEC 0x1C3113), read on the board 27/11 -->
+    <Device NodeId="0" Tile="0" Class="SPIFlash" Name="bootFlash" Type="EN25F40" PageSize="256" SectorSize="65536" NumPages="2048">
       <Attribute Name="PORT_SPI_MISO" Value="PORT_SPI_MISO"/>
       <Attribute Name="PORT_SPI_SS"   Value="PORT_SPI_SS"/>
       <Attribute Name="PORT_SPI_CLK"  Value="PORT_SPI_CLK"/>

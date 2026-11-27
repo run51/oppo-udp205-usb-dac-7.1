@@ -31,8 +31,10 @@ DATA1-3, one is DSD3: a tone test will tell which.
 - I2C to the player (slave 0x3C): probably tile-1 1C/1D (pins 121/122, from OPPO's firmware), not confirmed.
 - Interrupt line to the player's GPIO 24: XMOS pin 100 = tile-0 port 4F bit 3, through U408 (TI dual buffer) - so it
   must be driven from tile 0, and the other 4F bits (pins 96, 98, 99) must keep OPPO's levels (meaning unknown).
-- 44.1/48 kHz family MCLK selection (U104 and two oscillators; 4E/4F GPIO in OPPO's firmware?).
-- SPI flash part number (U105) for xflash.
+- 44.1/48 kHz family MCLK selection: oscillators XU2 45.158 MHz and XO3 49.152 MHz (1024 fs, read 27/11) next to
+  U104 (6-pin, same "SYP"-type marking as U408): which XMOS pin selects them is to measure (probably 93-99, 4E/4F).
+- Boot flash U105 = cFeon EN25F40 (4 Mbit, JEDEC 0x1C3113): described as DFU_FLASH_DEVICE with OPPO's own
+  parameters (64 KB sectors, 0xD8 erase, fast read 0x0B).
 - Player side: the driver mutes channels 3-8 of the 7.1 DAC for the XMOS source (ES9038_Set_Volume_MCH): kernel
   patch, enabled only when the XMOS reports version 0x02xx.
 
