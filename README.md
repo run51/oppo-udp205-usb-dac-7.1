@@ -88,3 +88,17 @@ Nothing is driven for MCLK select or the interrupt after the survey. Do not play
 ## Safety rule
 Nothing is flashed before: MCLK routing settled, I2C pins confirmed and a recovery path in the firmware (a player
 I2C command that erases the upgrade image so the factory firmware boots again), and the user's explicit go.
+
+## Results on the board (27/11)
+- Diagnostic 0200: our firmware boots, USB enumerates, OPPO's DFU tool sees it. Pins: 4E2 (pin 95), 4F3 (pin 100) and
+  1P (pin 7) held high, the rest low (the internal pull-up does not seem to act on inputs: 'L' is not conclusive);
+  1C/1D held high (I2C pull-ups). MCLK 45.1584 MHz at rest.
+- Diagnostic 0201: 1P driven low for 300 ms -> the player read our registers (rate code 5, MQA code 0x0A, in its
+  kernel log via vidinfo): **1P = interrupt line (player GPIO 24, active low), 1C/1D = I2C, confirmed**. MCLK unchanged.
+- DFU from our firmware 0200 failed at block 0: lib_xua's FLASH_MAX_UPGRADE_SIZE default (512 KB) is the whole
+  EN25F40, so fl_startImageAdd had no room, which dfu.xc took for "still erasing" (endless DNBUSY). Our image was
+  already erased: the factory image (OPPO 1.12) booted. Fixed in 0202 (128 KB, blocking erase, error on no room):
+  0202 -> 0118 through OPPO's tool succeeded (105216 bytes).
+- Flash layout (0202): boot loader 0-0x9F0, factory OPPO 1.12 at 0x9F0 (0x6994 bytes), upgrade image at 0x10000.
+- MCLK watch (0202), playback from a PC at 44.1 then 48 kHz: MCLK stays 45 MHz; neither the player nor its driver
+  switch it. The 48 kHz select is still to be found (reference board: GPIO port 8C bit 7, X0D33).
