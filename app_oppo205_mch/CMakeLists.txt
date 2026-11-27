@@ -9,7 +9,8 @@ set(APP_DEPENDENT_MODULES "lib_xua(5.2.0)"
                           "lib_i2c(6.4.0)")
 set(APP_COMPILER_FLAGS -O3 -report -lflash -g -Wall)
 set(APP_INCLUDES src)
-# The XMOS libraries are fetched once into ~/xmos/src (same versions as sw_usb_audio v9.2.0).
-set(XMOS_SANDBOX_DIR $ENV{HOME}/xmos/src)
+# The XMOS libraries (sw_usb_audio v9.2.0 versions) live in ../sandbox; lib_xua there carries our change
+# (XUA_MCLK_COUNT_ON_AUDIO_TILE, see ../patches).
+set(XMOS_SANDBOX_DIR ${CMAKE_CURRENT_LIST_DIR}/../sandbox)
 
 XMOS_REGISTER_APP()

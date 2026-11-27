@@ -33,8 +33,8 @@
             <Port Location="XS1_PORT_1G"  Name="PORT_I2S_DAC3"/>
             <Port Location="XS1_PORT_1H"  Name="PORT_LINE_1H"/>
             <Port Location="XS1_PORT_1P"  Name="PORT_DSD_PCM_FLAG"/>
-            <!-- MCLK counter for the USB feedback, if MCLK is only wired to tile 0 (see README) -->
-            <Port Location="XS1_PORT_16B" Name="PORT_MCLK_COUNT_T0"/>
+            <!-- MCLK timestamps for the USB feedback: MCLK only reaches tile 0 (pin 91 <-> 13 open), like OPPO's 16B counter -->
+            <Port Location="XS1_PORT_16B" Name="PORT_MCLK_COUNT_AUDIO_TILE"/>
             <!-- GPIO of OPPO's firmware, meaning still unknown (MCLK select? optical/coaxial switch?) -->
             <Port Location="XS1_PORT_4E"  Name="PORT_GPIO_4E"/>
             <Port Location="XS1_PORT_4F"  Name="PORT_GPIO_4F"/>
@@ -49,9 +49,6 @@
             <Port Location="XS1_PORT_1G"  Name="PORT_USB_FLAG2"/>
             <Port Location="XS1_PORT_8A"  Name="PORT_USB_TXD"/>
             <Port Location="XS1_PORT_8B"  Name="PORT_USB_RXD"/>
-            <!-- USB feedback: MCLK on tile 1 1L (pin 13) as on the XMOS reference board. NOT CONFIRMED on the OPPO board. -->
-            <Port Location="XS1_PORT_16B" Name="PORT_MCLK_COUNT"/>
-            <Port Location="XS1_PORT_1L"  Name="PORT_MCLK_IN_USB"/>
             <!-- The OPPO player's I2C (slave at 0x3C) - pins 121/122, to confirm -->
             <Port Location="XS1_PORT_1C"  Name="PORT_OPPO_I2C_SCL"/>
             <Port Location="XS1_PORT_1D"  Name="PORT_OPPO_I2C_SDA"/>

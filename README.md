@@ -24,8 +24,10 @@ U401/U402 (SN74LVC257A) select MT8581 (A) or XMOS (B), switched by the player (G
 DATA1-3, one is DSD3: a tone test will tell which.
 
 ## Still open
-- MCLK on tile 1 (lib_xua needs it on the USB tile for the async feedback): pin 13 (tile-1 1L) not found with the
-  beeper; to re-check in ohms. If absent: count MCLK on tile 0 (16B) and pass it to tile 1 (lib_xua change).
+- MCLK reaches tile 0 only (pin 91 <-> pin 13 open, measured in ohms 27/11): lib_xua is changed
+  (patches/lib_xua-5.2.0-mclk-count-on-audio-tile.patch, option XUA_MCLK_COUNT_ON_AUDIO_TILE): a tile-0 task
+  timestamps a port clocked by the audio MCLK clock block (16B, like OPPO's counter) and answers the USB tile's
+  buffering task once per SOF over a channel.
 - I2C to the player (slave 0x3C): probably tile-1 1C/1D (pins 121/122, from OPPO's firmware), not confirmed.
 - Interrupt line to the player's GPIO 24: XMOS pin 100 = tile-0 port 4F bit 3, through U408 (TI dual buffer) - so it
   must be driven from tile 0, and the other 4F bits (pins 96, 98, 99) must keep OPPO's levels (meaning unknown).
@@ -35,6 +37,7 @@ DATA1-3, one is DSD3: a tone test will tell which.
   patch, enabled only when the XMOS reports version 0x02xx.
 
 ## Build
+    ./sandbox_setup.sh        # once: XMOS libraries + our lib_xua change in ./sandbox
     cd ~/xmos/XTC/XMOS/XTC/15.3.1 && source ./SetEnv && export PATH=~/xmos/venv/bin:$PATH
     cd app_oppo205_mch && cmake -G Ninja -B build && ninja -C build
     xflash --factory-version 14.3 --upgrade 1 bin/app_oppo205_mch.xe -o out/upgrade.bin

@@ -1,0 +1,132 @@
+diff --git a/lib_xua/api/xua_conf_default.h b/lib_xua/api/xua_conf_default.h
+index cb000587..a4f3837f 100644
+--- a/lib_xua/api/xua_conf_default.h
++++ b/lib_xua/api/xua_conf_default.h
+@@ -1828,6 +1828,15 @@ enum USBEndpointNumber_Out
+     (_NEED_MCLK_FOR_USB && (XUA_AUDIO_IO_TILE_NUM == XUA_XUD_TILE_NUM)) \
+ )
+ 
++/**
++ * @brief Take the USB feedback's MCLK timestamps on the audio tile (for boards where MCLK only reaches that tile)
++ * and send them to the USB tile over a channel, instead of a second MCLK input on the USB tile.
++ * Needs PORT_MCLK_COUNT_AUDIO_TILE (a spare port on the audio tile). Default: 0.
++ */
++#ifndef XUA_MCLK_COUNT_ON_AUDIO_TILE
++#define XUA_MCLK_COUNT_ON_AUDIO_TILE (0)
++#endif
++
+ /* Need second mclk -
+  - USB is enabled and present on a different tile than audio, a second mclk will be needed for USB feedback calculation
+  - SPDIF TX is enabled and present on a different tile than audio */
+diff --git a/lib_xua/src/core/buffer/ep/ep_buffer.xc b/lib_xua/src/core/buffer/ep/ep_buffer.xc
+index 2e33f890..c8e919ab 100644
+--- a/lib_xua/src/core/buffer/ep/ep_buffer.xc
++++ b/lib_xua/src/core/buffer/ep/ep_buffer.xc
+@@ -18,6 +18,9 @@
+ unsigned char g_hidData[HID_MAX_DATA_BYTES] = {0U};
+ #endif
+ 
++#if XUA_MCLK_COUNT_ON_AUDIO_TILE
++extern unsafe chanend uc_mclk_count;
++#endif
+ void GetADCCounts(unsigned samFreq, int &min, int &mid, int &max);
+ #define BUFFER_SIZE_OUT       (1028 >> 2)
+ #define BUFFER_SIZE_IN        (1028 >> 2)
+@@ -261,8 +264,10 @@ void XUA_Buffer_Ep(
+     unsigned lastClock = 0;
+     unsigned streamChangeOngoing = 0; /* This is a local which is updated with g_streamChangeOngoing to monitor progress of audiohub command */
+ #if (FB_USE_REF_CLOCK == 0)
++    #if !XUA_MCLK_COUNT_ON_AUDIO_TILE
+     xassert(!isnull(p_off_mclk) && "Error: must provide non-null MCLK count port if using asynchronous mode and not using reference clock");
+ #endif
++#endif
+ #endif
+     unsafe{masterClockFreq_ptr = &masterClockFreq;}
+ 
+@@ -597,6 +602,13 @@ void XUA_Buffer_Ep(
+ #if FB_USE_REF_CLOCK
+                 /* Get core time i.e. 100MHz clock */
+                 asm volatile("gettime %0" : "=r"(u_tmp));
++#elif XUA_MCLK_COUNT_ON_AUDIO_TILE
++                /* Get MCLK count from the audio tile (MCLK not wired to this tile) */
++                unsafe
++                {
++                    uc_mclk_count <: 0;
++                    uc_mclk_count :> u_tmp;
++                }
+ #else
+                 /* Get MCLK count */
+                 asm volatile(" getts %0, res[%1]" : "=r" (u_tmp) : "r" (p_off_mclk));
+diff --git a/lib_xua/src/core/main.xc b/lib_xua/src/core/main.xc
+index 08e83835..4eab5ba6 100644
+--- a/lib_xua/src/core/main.xc
++++ b/lib_xua/src/core/main.xc
+@@ -121,14 +121,35 @@ on tile[XUA_AUDIO_IO_TILE_NUM] :  in port p_mclk_in                 = PORT_MCLK_
+ #define p_mclk_in null
+ #endif
+ 
+-#if (SECOND_MCLK_REQUIRED)
++#if (SECOND_MCLK_REQUIRED) && !XUA_MCLK_COUNT_ON_AUDIO_TILE
+ /* If audio I/O and USB running on different tiles we need a separate port for
+  * the master clock input (to use for USB async feedback calculation) */
+ on tile[XUA_XUD_TILE_NUM] : in port p_mclk_in_usb                   = PORT_MCLK_IN_USB;
+ #endif
+ 
+-#if XUA_USB_EN
++#if XUA_USB_EN && !XUA_MCLK_COUNT_ON_AUDIO_TILE
+ on tile[XUA_XUD_TILE_NUM] : in port p_for_mclk_count                = PORT_MCLK_COUNT;
++#elif XUA_MCLK_COUNT_ON_AUDIO_TILE
++/* MCLK is only wired to the audio tile (OPPO UDP-205 board): the feedback's MCLK timestamps are taken there, on a
++ * port clocked by the audio MCLK clock block, and sent to the buffering task on request (one request per SOF). */
++#define p_for_mclk_count null
++on tile[XUA_AUDIO_IO_TILE_NUM] : in port p_mclk_count_audio_tile    = PORT_MCLK_COUNT_AUDIO_TILE;
++unsafe chanend uc_mclk_count;                                      /* used by XUA_Buffer_Ep on the USB tile */
++
++/* Answers each request with the 16-bit timestamp of a port clocked by the audio master clock. */
++static void XUA_MclkCountServer(chanend c)
++{
++    unsigned x;
++    asm("ldw %0, dp[clk_audio_mclk]":"=r"(x));
++    asm("setclk res[%0], %1"::"r"(p_mclk_count_audio_tile), "r"(x));
++    while (1)
++    {
++        unsigned req, ts;
++        c :> req;
++        asm volatile("getts %0, res[%1]" : "=r" (ts) : "r" (p_mclk_count_audio_tile));
++        c <: ts;
++    }
++}
+ #endif
+ 
+ #if (XUA_SPDIF_TX_EN)
+@@ -473,6 +494,9 @@ int main()
+     chan c_audio_rate_change; /* Notification of new mclk freq to ep_buffer */
+ #endif
+     chan c_sof;
++#if XUA_MCLK_COUNT_ON_AUDIO_TILE
++    chan c_mclk_count;
++#endif
+     chan c_xud_out[ENDPOINT_COUNT_OUT];              /* Endpoint channels for XUD */
+     chan c_xud_in[ENDPOINT_COUNT_IN];
+ 
+@@ -499,6 +523,9 @@ int main()
+ #endif
+ #ifdef __xua_conf_tasks_h_exists__
+     #include "xua_conf_tasks.h"
++#endif
++#if XUA_MCLK_COUNT_ON_AUDIO_TILE
++        on tile[XUA_AUDIO_IO_TILE_NUM]: XUA_MclkCountServer(c_mclk_count);
+ #endif
+         USER_MAIN_CORES
+         USER_MAIN_TASKS
+@@ -539,7 +566,9 @@ int main()
+ 
+                 /* Attach mclk count port to mclk clock-block (for feedback) */
+                 //set_port_clock(p_for_mclk_count, clk_audio_mclk);
+-#if(SECOND_MCLK_REQUIRED)
++#if XUA_MCLK_COUNT_ON_AUDIO_TILE
++                unsafe { uc_mclk_count = (chanend) c_mclk_count; }
++#elif(SECOND_MCLK_REQUIRED)
+                 set_clock_src(clk_audio_mclk_usb, p_mclk_in_usb);
+                 set_port_clock(p_for_mclk_count, clk_audio_mclk_usb);
+                 start_clock(clk_audio_mclk_usb);

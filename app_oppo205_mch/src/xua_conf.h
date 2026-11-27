@@ -26,6 +26,9 @@
 #define NUM_USB_CHAN_IN            (0)
 #define CODEC_MASTER               (0)        /* the XMOS drives BCLK and LRCK, as OPPO's firmware does */
 #define XUA_SYNCMODE               XUA_SYNCMODE_ASYNC
+/* MCLK only reaches tile 0 (measured: pin 91 not connected to tile-1 1L, pin 13): the async feedback's MCLK
+ * timestamps are taken on tile 0 and sent to the USB tile (our lib_xua change). */
+#define XUA_MCLK_COUNT_ON_AUDIO_TILE (1)
 
 /* Master clocks: two oscillators next to U104 (to confirm by their markings). 8 channels x 32 bits fit a USB 2.0
  * high-speed isochronous packet up to 192 kHz. DSD (native, up to 6 channels on the board) comes later (DSD_CHANS_DAC). */
