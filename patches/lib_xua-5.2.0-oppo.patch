@@ -1,8 +1,8 @@
 diff --git a/lib_xua/api/xua_conf_default.h b/lib_xua/api/xua_conf_default.h
-index cb000587..0d67b641 100644
+index cb000587..5038696c 100644
 --- a/lib_xua/api/xua_conf_default.h
 +++ b/lib_xua/api/xua_conf_default.h
-@@ -1828,6 +1828,61 @@ enum USBEndpointNumber_Out
+@@ -1828,6 +1828,71 @@ enum USBEndpointNumber_Out
      (_NEED_MCLK_FOR_USB && (XUA_AUDIO_IO_TILE_NUM == XUA_XUD_TILE_NUM)) \
  )
  
@@ -55,6 +55,16 @@ index cb000587..0d67b641 100644
 + */
 +#ifndef XUA_MCLK_INVERT
 +#define XUA_MCLK_INVERT (0)
++#endif
++
++/**
++ * @brief xcore master: clock the word clock and the I2S/DSD data ports from the bit clock pin through a second clock
++ * block (XS1_CLKBLK_1), as XMOS's older reference designs did, rather than from the bit clock's clock block.
++ *
++ * Default: 0 (disabled)
++ */
++#ifndef XUA_I2S_CLK_FROM_PIN
++#define XUA_I2S_CLK_FROM_PIN (0)
 +#endif
 +
 +#ifndef XUA_MCLK_FALLBACK_REF
@@ -454,10 +464,41 @@ index 6f018998..adb238dc 100644
  #if (DSD_CHANS_DAC > 0)
                  };
 diff --git a/lib_xua/src/core/ports/audioports.xc b/lib_xua/src/core/ports/audioports.xc
-index c1350b3d..77667b8e 100644
+index c1350b3d..08c60a48 100644
 --- a/lib_xua/src/core/ports/audioports.xc
 +++ b/lib_xua/src/core/ports/audioports.xc
-@@ -68,8 +68,32 @@ void ConfigAudioPorts(
+@@ -6,6 +6,19 @@
+ #include "audioports.h"
+ #include "xassert.h"
+ 
++#if XUA_I2S_CLK_FROM_PIN
++/* Board option (CODEC_MASTER == 0): the word clock and the data ports are clocked by a second clock block whose source
++ * is the bit clock PIN, as in XMOS's older reference design (OPPO's 0118 firmware), instead of by the bit clock's own
++ * clock block. The lines then change just after the bit clock edge seen on the pad. */
++#define XUA_I2S_PIN_CLKBLK  XS1_CLKBLK_1
++static unsigned g_pin_clk_inuse = 0;
++static inline void pin_clk_stop(void)
++{
++    if (g_pin_clk_inuse)
++        asm volatile("setc res[%0], %1" :: "r"(XUA_I2S_PIN_CLKBLK), "r"(XS1_SETC_RUN_STOPR));
++}
++#endif
++
+ void ConfigAudioPorts(
+ #if (I2S_CHANS_DAC != 0) || (DSD_CHANS_DAC != 0)
+     buffered out port:32 p_i2s_dac[],
+@@ -45,6 +58,10 @@ void ConfigAudioPorts(
+ 
+     /* Note this call to stop_clock() will pause forever if the port clocking the clock-block is not low.
+      * deliver() should return with this being the case */
++#if XUA_I2S_CLK_FROM_PIN
++    /* While the bit clock still runs: a clock block stops on a low source */
++    pin_clk_stop();
++#endif
+     stop_clock(clk_audio_bclk);
+ 
+     /* When in DSD mode p_lrclk is null, so check here (allows code reuse) */
+@@ -68,8 +85,32 @@ void ConfigAudioPorts(
      }
  #endif
  
@@ -490,6 +531,35 @@ index c1350b3d..77667b8e 100644
          /* Clock bitclock clock block from master clock pin (divided) */
          configure_clock_src_divide(clk_audio_bclk, (port) p_mclk_in, (divide/2));
          configure_port_clock_output(p_bclk, clk_audio_bclk);
+@@ -130,8 +171,28 @@ void ConfigAudioPorts(
+     }
+ #endif
+ 
++#if XUA_I2S_CLK_FROM_PIN && (CODEC_MASTER == 0)
++    {
++        unsigned cb = XUA_I2S_PIN_CLKBLK;
++        if (!g_pin_clk_inuse)
++        {
++            asm volatile("setc res[%0], %1" :: "r"(cb), "r"(XS1_SETC_INUSE_ON));
++            g_pin_clk_inuse = 1;
++        }
++        asm volatile("setclk res[%0], %1" :: "r"(cb), "r"(p_bclk));        /* source: the bit clock pin */
++        if(!isnull(p_lrclk))
++            asm volatile("setclk res[%0], %1" :: "r"(p_lrclk), "r"(cb));
++#if (I2S_CHANS_DAC != 0) || (DSD_CHANS_DAC != 0)
++        for(int i = 0; i < numPortsDac; i++)
++            asm volatile("setclk res[%0], %1" :: "r"(p_i2s_dac[i]), "r"(cb));
++#endif
++    }
++#endif
+     /* Start clock blocks ticking */
+     start_clock(clk_audio_bclk);
++#if XUA_I2S_CLK_FROM_PIN && (CODEC_MASTER == 0)
++    asm volatile("setc res[%0], %1" :: "r"(XUA_I2S_PIN_CLKBLK), "r"(XS1_SETC_RUN_STARTR));
++#endif
+ 
+ #endif //#if (I2S_CHANS_DAC != 0) || (I2S_CHANS_ADC != 0)
+ }
 diff --git a/lib_xua/src/core/uac_hwresources.h b/lib_xua/src/core/uac_hwresources.h
 index 4cd6cdf7..293889d5 100644
 --- a/lib_xua/src/core/uac_hwresources.h

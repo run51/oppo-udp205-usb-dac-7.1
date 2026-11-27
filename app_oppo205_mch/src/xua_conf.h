@@ -119,7 +119,7 @@
 #elif OPPO_TWO_USB
 #define BCD_DEVICE_N               (1)    /* 3.91: two USB channels */
 #else
-#define BCD_DEVICE_N               (3)    /* 3.13: master clock inverted (I2S edges between MCLK edges, like OPPO 0118) */
+#define BCD_DEVICE_N               (4)    /* 3.14: word clock and data clocked from the bit clock pin, like OPPO 0118 */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
@@ -167,6 +167,12 @@
  * lines change half an MCLK period away from the MCLK edges. Without it the stereo board's DAC does not lock when the
  * bit clock is MCLK/4 (176.4 / 192 kHz), while it does at MCLK/8 and below (27/11). */
 #define XUA_MCLK_INVERT            (1)
+/* 0118 (XMOS's older reference design) also clocks the word clock and the data from the bit clock PIN (a second clock
+ * block), not from the bit clock's clock block. 3.13 (MCLK inverted) and 3.91 (two USB channels) still left the stereo
+ * DAC unlocked at 192 kHz (27/11). */
+#ifndef XUA_I2S_CLK_FROM_PIN
+#define XUA_I2S_CLK_FROM_PIN       (1)
+#endif
 #define XUA_DFU_BLOCKING_ERASE     (1)
 
 /* Bus-powered, like OPPO's firmware (configuration descriptor bmAttributes 0x80, 500 mA): in self-powered mode XUD

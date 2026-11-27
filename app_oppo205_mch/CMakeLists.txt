@@ -17,7 +17,8 @@ set(APP_COMPILER_FLAGS_sim ${OPPO_FLAGS} -DOPPO_DIAG=1 -DOPPO_SIM_PRINT)
 set(APP_COMPILER_FLAGS_mch ${OPPO_FLAGS})
 set(APP_COMPILER_FLAGS_mch1l ${OPPO_FLAGS} -DOPPO_ONE_LINE=1)
 set(APP_COMPILER_FLAGS_mch2u ${OPPO_FLAGS} -DOPPO_TWO_USB=1)        # test 3.91: two USB channels   # test: OPPO 0118 line usage (3.90)
-set(APP_COMPILER_FLAGS_mchsim ${OPPO_FLAGS} -DOPPO_SIM_PRINT)      # xsim only
+set(APP_COMPILER_FLAGS_mchsim ${OPPO_FLAGS} -DOPPO_SIM_PRINT)
+set(APP_COMPILER_FLAGS_mchsim0 ${OPPO_FLAGS} -DOPPO_SIM_PRINT -DXUA_I2S_CLK_FROM_PIN=0)   # xsim only: 3.13 clocking, for comparison      # xsim only
 set(APP_COMPILER_FLAGS_dsdsim ${OPPO_FLAGS} -DOPPO_SIM_PRINT -DXUA_SIM_FORCE_DSD)   # xsim only: starts in native DSD64
 set(APP_INCLUDES src)
 # The XMOS libraries (sw_usb_audio v9.2.0 versions) live in ../sandbox; lib_xua there carries our change
