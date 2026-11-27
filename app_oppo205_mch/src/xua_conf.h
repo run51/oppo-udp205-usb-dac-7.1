@@ -19,10 +19,20 @@
 #define XUA_ADAT_RX_EN             (0)
 #define HID_CONTROLS               (0)
 
-/* 8 channels to the 7.1 board's ES9038PRO (4 I2S lines: DATA0 on 1M, then three of 1E/1F/1G/1H), no input. */
+/* Diagnostic firmware (OPPO_DIAG): stereo on DATA0 only, i.e. the same lines as OPPO's firmware (1M, 1N, 1O); the
+ * extra lines 1E-1H are only surveyed, never driven. Later: 8 channels to the 7.1 board's ES9038PRO (4 I2S lines:
+ * DATA0 on 1M, then three of 1E/1F/1G/1H), no input. */
+#ifndef OPPO_DIAG
+#define OPPO_DIAG                  (0)
+#endif
+#if OPPO_DIAG
+#define I2S_CHANS_DAC              (2)
+#define NUM_USB_CHAN_OUT           (2)
+#else
 #define I2S_CHANS_DAC              (8)
-#define I2S_CHANS_ADC              (0)
 #define NUM_USB_CHAN_OUT           (8)
+#endif
+#define I2S_CHANS_ADC              (0)
 #define NUM_USB_CHAN_IN            (0)
 #define CODEC_MASTER               (0)        /* the XMOS drives BCLK and LRCK, as OPPO's firmware does */
 #define XUA_SYNCMODE               XUA_SYNCMODE_ASYNC
@@ -92,9 +102,14 @@
  * waits for VBUS on the chip's USB_VBUS pin, which may not be wired on this board - the USB would never attach. */
 #define XUA_POWERMODE              XUA_POWERMODE_BUS
 
-/* Diagnostic build: the start-up master-clock measurements replace the USB product name (shown by OPPO's DFU tool). */
+/* Diagnostic build: the start-up survey replaces the USB product name (shown by OPPO's DFU tool and Windows), and
+ * the firmware goes back to the factory one by itself if no computer has configured it within 5 minutes of
+ * power-up (it is meant to be read once, then replaced). */
 #ifndef OPPO_REPORT_AS_PRODUCT
-#define OPPO_REPORT_AS_PRODUCT     (1)
+#define OPPO_REPORT_AS_PRODUCT     (OPPO_DIAG)
+#endif
+#ifndef OPPO_DIAG_REVERT_S
+#define OPPO_DIAG_REVERT_S         (OPPO_DIAG ? 300 : 0)
 #endif
 
 #endif

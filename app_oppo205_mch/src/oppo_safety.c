@@ -95,19 +95,39 @@ void oppo_revert_to_factory(void)
     device_reboot();
 }
 
-/* Start-up report (oppo_mclk.c, sent from tile 0): shown as the USB product name, e.g. in OPPO's DFU tool.
- * The bus attach waits for it (XUA_UserPreXUD), 2 s at most. */
+/* Start-up report (oppo_mclk.c, sent from tile 0) followed by the I2C pins (surveyed here on tile 1): shown as the
+ * USB product name, e.g. in OPPO's DFU tool or Windows' device manager. The bus attach waits for it (XUA_UserPreXUD):
+ * the survey can wait about a minute for the master clock. Under 60 characters (lib_xud's string buffer). */
 #include <string.h>
+#include "oppo_mclk.h"
 #ifdef OPPO_SIM_PRINT
 #include <print.h>
 #endif
+#define REPORT_WAIT_S   75
 void XUA_Endpoint0_setProductStr(char *product_str);
 static volatile unsigned g_report_done = 0;
-static char g_report[64];
+static char g_report[OPPO_REPORT_LEN + 8];
+static volatile unsigned g_i2c_done = 0;
+static char g_i2c_pins[3] = "??";
+
+void oppo_set_i2c_pins(char scl, char sda)
+{
+    g_i2c_pins[0] = scl;
+    g_i2c_pins[1] = sda;
+    g_i2c_done = 1;
+}
+
+static inline unsigned now(void) { unsigned t; asm volatile("gettime %0" : "=r"(t)); return t; }
 
 void oppo_set_report(char s[])
 {
-    strncpy(g_report, s, sizeof(g_report) - 1);
+    unsigned t0 = now();
+    while (!g_i2c_done && now() - t0 < XS1_TIMER_HZ / 10)     /* done long before: a few ms after power-up */
+        ;
+    g_report[0] = 0;
+    strncat(g_report, s, OPPO_REPORT_LEN - 1);
+    strcat(g_report, " I2C ");
+    strcat(g_report, g_i2c_pins);
 #if OPPO_REPORT_AS_PRODUCT
     XUA_Endpoint0_setProductStr(g_report);
 #endif
@@ -119,10 +139,10 @@ void oppo_set_report(char s[])
 
 void XUA_UserPreXUD(void)
 {
-    unsigned t0, t;
-    asm volatile("gettime %0" : "=r"(t0));
-    do
+    for (unsigned s = 0; s < REPORT_WAIT_S && !g_report_done; s++)
     {
-        asm volatile("gettime %0" : "=r"(t));
-    } while (!g_report_done && (t - t0) < 2 * XS1_TIMER_HZ);
+        unsigned t0 = now();
+        while (!g_report_done && now() - t0 < XS1_TIMER_HZ)
+            ;
+    }
 }

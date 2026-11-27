@@ -12,7 +12,7 @@ void AudioHwInit()
     if (probed)
         return;
     probed = 1;
-    /* Find which output selects the 44.1 / 48 kHz master clock (see oppo_mclk.c) and report what was seen. */
+    /* Survey the pins and the master clock (oppo_mclk.c), report what was seen (tile 1: USB product name). */
     char report[OPPO_REPORT_LEN];
     oppo_mclk_probe(report, OPPO_REPORT_LEN);
     unsafe
@@ -25,22 +25,12 @@ void AudioHwInit()
 
 void AudioHwConfig(unsigned samFreq, unsigned mClk, unsigned dsdMode, unsigned sampRes_DAC, unsigned sampRes_ADC)
 {
-    timer t;
-    unsigned t0;
-
-    /* Master clock of the right family (no-op if the selection was not found at start-up). */
-    oppo_mclk_select(mClk);
-
-    /* Tell the player: registers first (tile 1), then the interrupt line (4F bit 3, this tile), low for 60 ms -
-     * the player polls it every 20 ms. */
+    /* Diagnostic firmware: nothing is driven for the master clock or the interrupt line (their pins are what the
+     * start-up survey looks for); the player's registers (tile 1) follow the stream format. */
     unsafe
     {
         uc_oppo_link <: (unsigned) OPPO_MSG_FORMAT;
         uc_oppo_link <: samFreq;
         uc_oppo_link <: dsdMode;
     }
-    oppo_irq_set(1);
-    t :> t0;
-    t when timerafter(t0 + 60 * XS1_TIMER_KHZ) :> void;
-    oppo_irq_set(0);
 }

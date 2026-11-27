@@ -12,9 +12,13 @@
 #include "i2c.h"
 #include "oppo_link.h"
 #include "oppo_mclk.h"
+#include "oppo_pins.h"
 
 on tile[XUA_XUD_TILE_NUM]: port p_oppo_scl = PORT_OPPO_I2C_SCL;
 on tile[XUA_XUD_TILE_NUM]: port p_oppo_sda = PORT_OPPO_I2C_SDA;
+/* The same two ports as resource IDs, for the survey (must match PORT_OPPO_I2C_SCL/SDA in oppo205.xn) */
+#define I2C_SCL_ID  XS1_PORT_1C
+#define I2C_SDA_ID  XS1_PORT_1D
 
 unsafe chanend uc_oppo_link;
 
@@ -26,6 +30,7 @@ uint8_t oppo_reg_read(unsigned n);
 void oppo_reg_write(unsigned n, uint8_t v);
 void oppo_regs_set_format(unsigned rate, unsigned dsd);
 unsigned oppo_revert_requested(void);
+void oppo_set_i2c_pins(char scl, char sda);
 
 [[combinable]]
 static void oppo_regs(server i2c_slave_callback_if i2c)
@@ -69,6 +74,18 @@ static void oppo_regs(server i2c_slave_callback_if i2c)
 
 void oppo_player_link(void)
 {
+    /* The I2C pins are a guess (1C/1D, pins 121/122, from OPPO's firmware): survey them first, never driven. An I2C
+     * bus has pull-ups (idle 'H') or traffic ('~'); anything else ('f' driven by nobody, 'L' held low) is not one,
+     * and the slave is not started there (it pulls SDA low to acknowledge). */
+    char scl[1], sda[1];
+    oppo_pin_survey(I2C_SCL_ID, 1, scl);
+    oppo_pin_survey(I2C_SDA_ID, 1, sda);
+    oppo_pin_input(I2C_SCL_ID, OPPO_PULL_NONE);              /* lib_i2c's default: no pull */
+    oppo_pin_input(I2C_SDA_ID, OPPO_PULL_NONE);
+    oppo_set_i2c_pins(scl[0], sda[0]);
+    if ((scl[0] != 'H' && scl[0] != '~') || (sda[0] != 'H' && sda[0] != '~'))
+        return;
+
     i2c_slave_callback_if i_i2c;
     [[combine]]
     par
@@ -81,7 +98,7 @@ void oppo_player_link(void)
 void oppo_supervisor(chanend c_audio, chanend c_recover)
 {
     timer tw;
-    unsigned next, ticks = 0, wd_seconds = 0;
+    unsigned next, ticks = 0, wd_seconds = 0, up_seconds = 0;
     int reverting = 0;
     tw :> next;
 
@@ -126,6 +143,18 @@ void oppo_supervisor(chanend c_audio, chanend c_recover)
                 if (++ticks < 20)
                     break;
                 ticks = 0;
+                up_seconds++;
+#if OPPO_DIAG_REVERT_S
+                /* Diagnostic firmware: meant to be read once from a computer, then replaced. No host has configured
+                 * it within OPPO_DIAG_REVERT_S of power-up (USB not working, or the player used without a computer):
+                 * go back to the factory firmware. */
+                if (!oppo_host_was_active() && up_seconds >= OPPO_DIAG_REVERT_S)
+                {
+                    reverting = 1;
+                    c_recover <: (unsigned) OPPO_REVERT_MAGIC;
+                    break;
+                }
+#endif
                 if (oppo_host_was_active())
                     wd_seconds = 0;                         /* configured since power-up: never fires */
                 else if (oppo_usb_reset_count() != 0)

@@ -274,6 +274,22 @@ index c1350b3d..d957c5c7 100644
          /* Clock bitclock clock block from master clock pin (divided) */
          configure_clock_src_divide(clk_audio_bclk, (port) p_mclk_in, (divide/2));
          configure_port_clock_output(p_bclk, clk_audio_bclk);
+diff --git a/lib_xua/src/core/uac_hwresources.h b/lib_xua/src/core/uac_hwresources.h
+index 4cd6cdf7..293889d5 100644
+--- a/lib_xua/src/core/uac_hwresources.h
++++ b/lib_xua/src/core/uac_hwresources.h
+@@ -8,7 +8,11 @@
+ #define CLKBLK_SPDIF_TX    XS1_CLKBLK_1
+ #define CLKBLK_SPDIF_RX    XS1_CLKBLK_1
+ #define CLKBLK_MCLK        XS1_CLKBLK_2
++#if XUA_DFU_STANDALONE
++#define CLKBLK_FLASHLIB    XS1_CLKBLK_5   /* Clock block for use by flash lib: its own, the audio keeps running during DFU */
++#else
+ #define CLKBLK_FLASHLIB    XS1_CLKBLK_3   /* Clock block for use by flash lib */
++#endif
+ #define CLKBLK_ADAT_RX     XS1_CLKBLK_REF /* Use REF for ADAT_RX on x200/AI series */
+ #define CLKBLK_I2S_BIT     XS1_CLKBLK_3
+ 
 diff --git a/lib_xua/src/core/user/hostactive/hostactive.c b/lib_xua/src/core/user/hostactive/hostactive.c
 index 8c09b9f1..c652dccc 100644
 --- a/lib_xua/src/core/user/hostactive/hostactive.c
