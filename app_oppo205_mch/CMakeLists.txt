@@ -15,7 +15,8 @@ set(APP_COMPILER_FLAGS_diag ${OPPO_FLAGS} -DOPPO_DIAG=1)
 set(APP_COMPILER_FLAGS_sim ${OPPO_FLAGS} -DOPPO_DIAG=1 -DOPPO_SIM_PRINT)
 # - mch:  the multichannel firmware (bin/mch/...), version 0x0300: 8 channels, MCLK select, interrupt to the player.
 set(APP_COMPILER_FLAGS_mch ${OPPO_FLAGS})
-set(APP_COMPILER_FLAGS_mch1l ${OPPO_FLAGS} -DOPPO_ONE_LINE=1)   # test: OPPO 0118 line usage (3.90)
+set(APP_COMPILER_FLAGS_mch1l ${OPPO_FLAGS} -DOPPO_ONE_LINE=1)
+set(APP_COMPILER_FLAGS_mch2u ${OPPO_FLAGS} -DOPPO_TWO_USB=1)        # test 3.91: two USB channels   # test: OPPO 0118 line usage (3.90)
 set(APP_COMPILER_FLAGS_mchsim ${OPPO_FLAGS} -DOPPO_SIM_PRINT)      # xsim only
 set(APP_COMPILER_FLAGS_dsdsim ${OPPO_FLAGS} -DOPPO_SIM_PRINT -DXUA_SIM_FORCE_DSD)   # xsim only: starts in native DSD64
 set(APP_INCLUDES src)

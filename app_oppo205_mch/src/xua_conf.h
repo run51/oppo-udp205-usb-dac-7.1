@@ -28,6 +28,9 @@
 #ifndef OPPO_ONE_LINE
 #define OPPO_ONE_LINE              (0)
 #endif
+#ifndef OPPO_TWO_USB
+#define OPPO_TWO_USB               (0)
+#endif
 #if OPPO_DIAG
 #define I2S_CHANS_DAC              (2)
 #define NUM_USB_CHAN_OUT           (2)
@@ -36,6 +39,12 @@
  * whether the extra lines keep the stereo board's DAC from locking above 96 kHz and in DSD. */
 #define I2S_CHANS_DAC              (2)
 #define NUM_USB_CHAN_OUT           (8)
+#elif OPPO_TWO_USB
+/* Test build (3.91): the 3.13 audio lines (DATA0-4, FL/FR copied to 1H) but only two USB channels, a quarter of the
+ * USB traffic, as OPPO's firmware: does the USB load keep the stereo board's DAC from locking at 176.4 / 192 kHz and
+ * in DSD (DoP at 176.4 kHz)? */
+#define I2S_CHANS_DAC              (10)
+#define NUM_USB_CHAN_OUT           (2)
 #else
 /* 8 USB channels on DATA0-3 (1M 1E 1F 1G) for the 7.1 board, plus DATA4 (1H) for the stereo board's DAC, which reads
  * that line in PCM (service manual: DAC_I2S_DATA4_DSD3): it carries a copy of FL/FR (UserBufferManagement, oppo_stereo.c).
@@ -46,12 +55,16 @@
 #define I2S_CHANS_ADC              (0)
 /* Multichannel: the host sees 7.1 (FL FR FC LFE BL BR SL SR, Windows' order), so its speaker test and surround
  * playback work; DATA0 (1M) carries FL/FR, DATA1-3 the next pairs (line order on 1E-1G to be checked by ear). */
-#if !OPPO_DIAG
+#if OPPO_TWO_USB
+#define XUA_OUT_CHANNEL_CONFIG     (0x00000003)
+#elif !OPPO_DIAG
 #define XUA_OUT_CHANNEL_CONFIG     (0x0000063F)
+#endif
+#if !OPPO_DIAG
 /* DSD up to 5.1 on the board's six DSD lines (oppo205.xn), native (raw DSD alternate setting, as OPPO's firmware)
  * or DoP; up to DSD128 native, DSD64 DoP (MAX_FREQ 192 kHz). USB channel n goes to DSD line n (order to be checked
  * by ear against the player's DSD switches). Our lib_xua change lifts its two-channel limit. */
-#if OPPO_ONE_LINE
+#if OPPO_ONE_LINE || OPPO_TWO_USB
 #define DSD_CHANS_DAC              (2)
 #else
 #define DSD_CHANS_DAC              (6)
@@ -94,8 +107,8 @@
 #endif
 #if OPPO_DIAG
 #define BCD_DEVICE_M               (0)
-#elif OPPO_ONE_LINE
-#define BCD_DEVICE_M               (9)    /* 3.90: one-line test build */
+#elif OPPO_ONE_LINE || OPPO_TWO_USB
+#define BCD_DEVICE_M               (9)    /* 3.9x: test builds */
 #else
 #define BCD_DEVICE_M               (1)    /* 3.10: DSD */
 #endif
@@ -103,6 +116,8 @@
 #define BCD_DEVICE_N               (3)    /* diagnostic 4: pins 93-100 forced one by one, MCLK measured */
 #elif OPPO_ONE_LINE
 #define BCD_DEVICE_N               (0)
+#elif OPPO_TWO_USB
+#define BCD_DEVICE_N               (1)    /* 3.91: two USB channels */
 #else
 #define BCD_DEVICE_N               (3)    /* 3.13: master clock inverted (I2S edges between MCLK edges, like OPPO 0118) */
 #endif
