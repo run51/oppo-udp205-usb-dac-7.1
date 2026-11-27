@@ -25,9 +25,17 @@
 #ifndef OPPO_DIAG
 #define OPPO_DIAG                  (0)
 #endif
+#ifndef OPPO_ONE_LINE
+#define OPPO_ONE_LINE              (0)
+#endif
 #if OPPO_DIAG
 #define I2S_CHANS_DAC              (2)
 #define NUM_USB_CHAN_OUT           (2)
+#elif OPPO_ONE_LINE
+/* Test build (3.90): the multichannel firmware with OPPO's line usage only (PCM on DATA0, DSD on DSD0/DSD1), to see
+ * whether the extra lines keep the stereo board's DAC from locking above 96 kHz and in DSD. */
+#define I2S_CHANS_DAC              (2)
+#define NUM_USB_CHAN_OUT           (8)
 #else
 #define I2S_CHANS_DAC              (8)
 #define NUM_USB_CHAN_OUT           (8)
@@ -40,7 +48,11 @@
 /* DSD up to 5.1 on the board's six DSD lines (oppo205.xn), native (raw DSD alternate setting, as OPPO's firmware)
  * or DoP; up to DSD128 native, DSD64 DoP (MAX_FREQ 192 kHz). USB channel n goes to DSD line n (order to be checked
  * by ear against the player's DSD switches). Our lib_xua change lifts its two-channel limit. */
+#if OPPO_ONE_LINE
+#define DSD_CHANS_DAC              (2)
+#else
 #define DSD_CHANS_DAC              (6)
+#endif
 /* Stream formats (lib_xua allows three, the last one being native DSD): 32-bit PCM (as OPPO's firmware offers),
  * 24-bit PCM, raw DSD. No 16-bit alternate: 16-bit sources go through 24 bits unchanged. */
 #define STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS   (32)
@@ -79,11 +91,15 @@
 #endif
 #if OPPO_DIAG
 #define BCD_DEVICE_M               (0)
+#elif OPPO_ONE_LINE
+#define BCD_DEVICE_M               (9)    /* 3.90: one-line test build */
 #else
 #define BCD_DEVICE_M               (1)    /* 3.10: DSD */
 #endif
 #if OPPO_DIAG
 #define BCD_DEVICE_N               (3)    /* diagnostic 4: pins 93-100 forced one by one, MCLK measured */
+#elif OPPO_ONE_LINE
+#define BCD_DEVICE_N               (0)
 #else
 #define BCD_DEVICE_N               (1)    /* 3.11: 32-bit PCM alternate */
 #endif
