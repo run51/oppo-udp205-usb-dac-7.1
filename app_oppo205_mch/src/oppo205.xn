@@ -32,7 +32,8 @@
             <Port Location="XS1_PORT_1E"  Name="PORT_I2S_DAC1"/>
             <Port Location="XS1_PORT_1F"  Name="PORT_I2S_DAC2"/>
             <Port Location="XS1_PORT_1G"  Name="PORT_I2S_DAC3"/>
-            <Port Location="XS1_PORT_1H"  Name="PORT_LINE_1H"/>
+            <!-- 1H = "DATA4" for the stereo board's DAC in PCM (service manual: DAC_I2S_DATA4_DSD3), DSD3 in DSD -->
+            <Port Location="XS1_PORT_1H"  Name="PORT_I2S_DAC4"/>
             <!-- DSD (service manual fig. 3.3.1.1): XMOS_I2S_BCLK_DSD_CLK, LRCK_DSD0, DATA0_DSD1, DATA1_DSD2, DSD3,
                  DATA2_DSD4, DATA3_DSD5. Same pins as the I2S lines; lib_xua sets them up for DSD by hand. -->
             <Port Location="XS1_PORT_1O"  Name="PORT_DSD_CLK"/>

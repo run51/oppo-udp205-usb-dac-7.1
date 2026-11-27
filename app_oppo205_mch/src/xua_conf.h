@@ -37,7 +37,10 @@
 #define I2S_CHANS_DAC              (2)
 #define NUM_USB_CHAN_OUT           (8)
 #else
-#define I2S_CHANS_DAC              (8)
+/* 8 USB channels on DATA0-3 (1M 1E 1F 1G) for the 7.1 board, plus DATA4 (1H) for the stereo board's DAC, which reads
+ * that line in PCM (service manual: DAC_I2S_DATA4_DSD3): it carries a copy of FL/FR (UserBufferManagement, oppo_stereo.c).
+ * Left floating, 1H picked up the clocks and the stereo DAC took 176.4 kHz PCM for DSD (27/11). */
+#define I2S_CHANS_DAC              (10)
 #define NUM_USB_CHAN_OUT           (8)
 #endif
 #define I2S_CHANS_ADC              (0)
@@ -101,7 +104,7 @@
 #elif OPPO_ONE_LINE
 #define BCD_DEVICE_N               (0)
 #else
-#define BCD_DEVICE_N               (1)    /* 3.11: 32-bit PCM alternate */
+#define BCD_DEVICE_N               (2)    /* 3.12: DATA4 (1H) for the stereo DAC */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
