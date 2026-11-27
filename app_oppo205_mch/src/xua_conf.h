@@ -33,6 +33,11 @@
 #define NUM_USB_CHAN_OUT           (8)
 #endif
 #define I2S_CHANS_ADC              (0)
+/* Multichannel: the host sees 7.1 (FL FR FC LFE BL BR SL SR, Windows' order), so its speaker test and surround
+ * playback work; DATA0 (1M) carries FL/FR, DATA1-3 the next pairs (line order on 1E-1G to be checked by ear). */
+#if !OPPO_DIAG
+#define XUA_OUT_CHANNEL_CONFIG     (0x0000063F)
+#endif
 #define NUM_USB_CHAN_IN            (0)
 #define CODEC_MASTER               (0)        /* the XMOS drives BCLK and LRCK, as OPPO's firmware does */
 #define XUA_SYNCMODE               XUA_SYNCMODE_ASYNC

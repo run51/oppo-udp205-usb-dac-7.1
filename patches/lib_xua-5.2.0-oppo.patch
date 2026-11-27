@@ -1,8 +1,8 @@
 diff --git a/lib_xua/api/xua_conf_default.h b/lib_xua/api/xua_conf_default.h
-index cb000587..d3a4dfd3 100644
+index cb000587..fa448ea5 100644
 --- a/lib_xua/api/xua_conf_default.h
 +++ b/lib_xua/api/xua_conf_default.h
-@@ -1828,6 +1828,42 @@ enum USBEndpointNumber_Out
+@@ -1828,6 +1828,50 @@ enum USBEndpointNumber_Out
      (_NEED_MCLK_FOR_USB && (XUA_AUDIO_IO_TILE_NUM == XUA_XUD_TILE_NUM)) \
  )
  
@@ -31,6 +31,14 @@ index cb000587..d3a4dfd3 100644
 + */
 +#ifndef XUA_DFU_BLOCKING_ERASE
 +#define XUA_DFU_BLOCKING_ERASE (0)
++#endif
++
++/**
++ * @brief bmChannelConfig of the output (host to device) channels: the speaker each USB channel feeds, so that the
++ * host can play surround to them (e.g. 0x63F = 7.1: FL FR FC LFE BL BR SL SR). Default: 0 (no positions).
++ */
++#ifndef XUA_OUT_CHANNEL_CONFIG
++#define XUA_OUT_CHANNEL_CONFIG (0x00000000)
 +#endif
 +
 +/**
@@ -141,6 +149,46 @@ index c3aa3e7c..4c1f4bbc 100755
  
              if(g_curStreamAlt_Out || g_curStreamAlt_In)
              {
+diff --git a/lib_xua/src/core/endpoint0/xua_ep0_descriptors.h b/lib_xua/src/core/endpoint0/xua_ep0_descriptors.h
+index d0eed836..3895669d 100644
+--- a/lib_xua/src/core/endpoint0/xua_ep0_descriptors.h
++++ b/lib_xua/src/core/endpoint0/xua_ep0_descriptors.h
+@@ -993,7 +993,7 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
+             .bAssocTerminal            = 0x00,
+             .bCSourceID                = ID_CLKSEL,
+             .bNrChannels               = NUM_USB_CHAN_OUT,
+-            .bmChannelConfig           = 0x00000000,                               /* TODO. Set me! */
++            .bmChannelConfig           = XUA_OUT_CHANNEL_CONFIG,                               /* TODO. Set me! */
+             .iChannelNames             = offsetof(StringDescTable_t, outputChanStr_1)/sizeof(char *),
+             .bmControls                =  0x0000,
+             .iTerminal                 = offsetof(StringDescTable_t, usbInputTermStr_Audio2)/sizeof(char *)
+@@ -1491,7 +1491,7 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
+         UAC_FORMAT_TYPE_I,                      /* 5  bFormatType */
+         STREAM_FORMAT_OUTPUT_1_DATAFORMAT,      /* 6:10  bmFormats (note this is a bitmap) */
+         HS_STREAM_FORMAT_OUTPUT_1_CHAN_COUNT,   /* 11 bNrChannels */
+-        0x00000000,                             /* 12:14: bmChannelConfig */
++        XUA_OUT_CHANNEL_CONFIG,                             /* 12:14: bmChannelConfig */
+         .iChannelNames                 = offsetof(StringDescTable_t, outputChanStr_1)/sizeof(char *),
+     },
+ 
+@@ -1588,7 +1588,7 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
+         UAC_FORMAT_TYPE_I,                      /* 5  bFormatType */
+         STREAM_FORMAT_OUTPUT_2_DATAFORMAT,      /* 6:10  bmFormats (note this is a bitmap) */
+         HS_STREAM_FORMAT_OUTPUT_2_CHAN_COUNT,   /* 11 bNrChannels */
+-        0x00000000,                             /* 12:14: bmChannelConfig */
++        XUA_OUT_CHANNEL_CONFIG,                             /* 12:14: bmChannelConfig */
+         .iChannelNames                 = (offsetof(StringDescTable_t, outputChanStr_1)/sizeof(char *)),
+     },
+ 
+@@ -1685,7 +1685,7 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
+         UAC_FORMAT_TYPE_I,                      /* 5  bFormatType */
+         STREAM_FORMAT_OUTPUT_3_DATAFORMAT,      /* 6:10  bmFormats (note this is a bitmap) */
+         HS_STREAM_FORMAT_OUTPUT_3_CHAN_COUNT,   /* 11 bNrChannels */
+-        0x00000000,                             /* 12:14: bmChannelConfig */
++        XUA_OUT_CHANNEL_CONFIG,                             /* 12:14: bmChannelConfig */
+         .iChannelNames                 = offsetof(StringDescTable_t, outputChanStr_1)/sizeof(char *),
+     },
+ 
 diff --git a/lib_xua/src/core/main.xc b/lib_xua/src/core/main.xc
 index 08e83835..b5f7b886 100644
 --- a/lib_xua/src/core/main.xc

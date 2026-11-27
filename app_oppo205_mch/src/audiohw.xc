@@ -7,6 +7,7 @@
 
 static int probed = 0;
 
+#if OPPO_DIAG
 void AudioHwInit()
 {
     if (probed)
@@ -37,3 +38,36 @@ void AudioHwConfig(unsigned samFreq, unsigned mClk, unsigned dsdMode, unsigned s
     }
     oppo_format_bump();
 }
+
+#else /* multichannel firmware */
+
+void AudioHwInit()
+{
+    if (probed)
+        return;
+    probed = 1;
+    oppo_mclk_counter_init();       /* MCLK measurement, to wait for the oscillator after a switch */
+    oppo_mclk_sel_init();           /* pin 93 low: 45.1584 MHz */
+    oppo_irq_init();                /* pin 7 high: no interrupt */
+}
+
+void AudioHwConfig(unsigned samFreq, unsigned mClk, unsigned dsdMode, unsigned sampRes_DAC, unsigned sampRes_ADC)
+{
+    timer t;
+    unsigned t0;
+
+    /* Master clock of the stream's family, then the player's registers (tile 1), then the interrupt line low for
+     * 40 ms: the player polls it every 20 ms and reads registers 5/7/9/0x0B, as with OPPO's firmware. */
+    oppo_mclk_select48(mClk == MCLK_48);
+    unsafe
+    {
+        uc_oppo_link <: (unsigned) OPPO_MSG_FORMAT;
+        uc_oppo_link <: samFreq;
+        uc_oppo_link <: dsdMode;
+    }
+    oppo_irq_set(1);
+    t :> t0;
+    t when timerafter(t0 + 40 * XS1_TIMER_KHZ) :> void;
+    oppo_irq_set(0);
+}
+#endif

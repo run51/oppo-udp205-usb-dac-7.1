@@ -362,3 +362,31 @@ void oppo_irq_init(void)
     port_out(PORT_1P, 1);
 }
 void oppo_irq_set(unsigned asserted) { port_out(PORT_1P, asserted ? 0 : 1); }
+
+/* Master clock select (found by diagnostic 4, 27/11): pin 93 = 4E bit 0. Low (its level at rest, held by the board)
+ * = 45.1584 MHz, high = 49.152 MHz. Drive-high mode: bit 0 driven high when set, otherwise left to the pull-down; the
+ * other three pins of 4E (held by the board) are never driven. */
+void oppo_mclk_sel_init(void)
+{
+    res_setc(PORT_4E, XS1_SETC_INUSE_ON);
+    res_setc(PORT_4E, OPPO_PULL_DOWN);
+    port_out(PORT_4E, 0);
+}
+
+/* Returns 1 once the clock of the wanted family is seen on 1L (100 ms at most). */
+int oppo_mclk_select48(int want48)
+{
+    port_out(PORT_4E, want48 ? 1 : 0);
+    unsigned t0 = now();
+#ifdef OPPO_SIM_PRINT
+    while (now() - t0 < XS1_TIMER_KHZ)              /* simulator: no clock at all */
+#else
+    while (now() - t0 < 100 * XS1_TIMER_KHZ)
+#endif
+    {
+        int f = family(measure_khz());
+        if ((want48 && f == 48) || (!want48 && f == 441))
+            return 1;
+    }
+    return 0;
+}

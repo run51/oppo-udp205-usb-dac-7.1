@@ -13,6 +13,9 @@ set(OPPO_FLAGS -O3 -report -lflash -g -Wall -DXUD_OSC_MHZ=12)
 # - sim:  for xsim only (bin/sim/...): short settling times, report printed on the console.
 set(APP_COMPILER_FLAGS_diag ${OPPO_FLAGS} -DOPPO_DIAG=1)
 set(APP_COMPILER_FLAGS_sim ${OPPO_FLAGS} -DOPPO_DIAG=1 -DOPPO_SIM_PRINT)
+# - mch:  the multichannel firmware (bin/mch/...), version 0x0300: 8 channels, MCLK select, interrupt to the player.
+set(APP_COMPILER_FLAGS_mch ${OPPO_FLAGS})
+set(APP_COMPILER_FLAGS_mchsim ${OPPO_FLAGS} -DOPPO_SIM_PRINT)      # xsim only
 set(APP_INCLUDES src)
 # The XMOS libraries (sw_usb_audio v9.2.0 versions) live in ../sandbox; lib_xua there carries our change
 # (XUA_MCLK_COUNT_ON_AUDIO_TILE, see ../patches).

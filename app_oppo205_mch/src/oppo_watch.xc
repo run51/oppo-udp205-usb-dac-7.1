@@ -10,6 +10,9 @@
 
 void oppo_mclk_watch(chanend c_regs)
 {
+#if !OPPO_DIAG
+    return;
+#endif
     timer t;
     unsigned next, last_mhz = 0xFF, last_seq = 0;
     oppo_irq_init();

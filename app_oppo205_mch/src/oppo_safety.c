@@ -146,6 +146,9 @@ void oppo_set_report(char s[])
 
 void XUA_UserPreXUD(void)
 {
+#if !OPPO_REPORT_AS_PRODUCT
+    return;                         /* no start-up report outside the diagnostic firmware */
+#endif
     for (unsigned s = 0; s < REPORT_WAIT_S && !g_report_done; s++)
     {
         unsigned t0 = now();
