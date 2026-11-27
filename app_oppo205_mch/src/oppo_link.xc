@@ -131,6 +131,7 @@ void oppo_supervisor(chanend c_audio, chanend c_recover, chanend c_watch)
     timer tw;
     unsigned next, ticks = 0, wd_seconds = 0, up_seconds = 0;
     int reverting = 0;
+    unsigned last_input = 0x100;      /* none sent yet */
     tw :> next;
 
     while (1)
@@ -157,6 +158,16 @@ void oppo_supervisor(chanend c_audio, chanend c_recover, chanend c_watch)
                     reverting = 1;
                     c_recover <: (unsigned) OPPO_REVERT_MAGIC;     /* tile 0 erases and reboots */
                     break;
+                }
+                {
+                    /* The player's input (register 0x14, 1 = USB): tile 0 drives the master clock select only for
+                     * the USB input; otherwise the player selects it for its own playback. */
+                    unsigned inp = oppo_reg_read(OPPO_REG_INPUT);
+                    if (inp != last_input)
+                    {
+                        last_input = inp;
+                        c_recover <: (unsigned) (OPPO_INPUT_MSG | inp);
+                    }
                 }
                 if (++ticks < 20)
                     break;

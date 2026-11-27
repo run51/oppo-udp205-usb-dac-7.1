@@ -29,8 +29,10 @@
             <Port Location="XS1_PORT_1N"  Name="PORT_I2S_LRCLK"/>
             <Port Location="XS1_PORT_1O"  Name="PORT_I2S_BCLK"/>
             <Port Location="XS1_PORT_1M"  Name="PORT_I2S_DAC0"/>
-            <Port Location="XS1_PORT_1E"  Name="PORT_I2S_DAC1"/>
-            <Port Location="XS1_PORT_1F"  Name="PORT_I2S_DAC2"/>
+            <!-- 27/11 by ear (test-71): centre came out of the rear left speaker and rear left out of the centre, so the
+                 7.1 board's DATA1 is 1F and DATA2 is 1E -->
+            <Port Location="XS1_PORT_1F"  Name="PORT_I2S_DAC1"/>
+            <Port Location="XS1_PORT_1E"  Name="PORT_I2S_DAC2"/>
             <Port Location="XS1_PORT_1G"  Name="PORT_I2S_DAC3"/>
             <!-- 1H = "DATA4" for the stereo board's DAC in PCM (service manual: DAC_I2S_DATA4_DSD3), DSD3 in DSD -->
             <Port Location="XS1_PORT_1H"  Name="PORT_I2S_DAC4"/>

@@ -3,6 +3,7 @@
 #include <platform.h>
 #include "xua.h"
 #include "oppo_link.h"
+#include "oppo_mclk.h"
 
 void oppo_revert_to_factory(void);
 
@@ -14,5 +15,7 @@ void oppo_recovery(chanend c)
         c :> magic;
         if (magic == OPPO_REVERT_MAGIC)
             oppo_revert_to_factory();      /* does not return */
+        else if ((magic & 0xFFFF0000) == OPPO_INPUT_MSG)
+            oppo_mclk_input(magic & 0xFF);
     }
 }

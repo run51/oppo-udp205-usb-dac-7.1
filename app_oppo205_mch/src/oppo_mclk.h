@@ -14,6 +14,7 @@ unsigned oppo_mclk_counter_ready(void);
 void oppo_irq_init(void);
 void oppo_mclk_sel_init(void);
 int oppo_mclk_select48(int want48);
+void oppo_mclk_input(unsigned input);
 void oppo_irq_set(unsigned asserted);
 #ifndef __XC__
 void oppo_flash_layout(char *s, unsigned len);

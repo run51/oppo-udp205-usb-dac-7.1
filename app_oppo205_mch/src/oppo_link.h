@@ -22,6 +22,7 @@
 #define OPPO_REG_COUNT         (0x20)
 
 #define OPPO_REVERT_MAGIC      (0x0BAD5AFE)
+#define OPPO_INPUT_MSG         (0x1A570000)     /* | the player's input (register 0x14), tile 1 -> tile 0 */
 
 /* Messages from the audio tile to the player link (first word) */
 #define OPPO_MSG_FORMAT        (1)      /* then sample rate, DSD mode */
