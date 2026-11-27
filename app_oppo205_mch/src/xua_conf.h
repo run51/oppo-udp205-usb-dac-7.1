@@ -84,6 +84,8 @@
     0x01,                   /* SPI_WIP_BIT_MASK */ \
 }
 
-#define XUA_POWERMODE              XUA_POWERMODE_SELF
+/* Bus-powered, like OPPO's firmware (configuration descriptor bmAttributes 0x80, 500 mA): in self-powered mode XUD
+ * waits for VBUS on the chip's USB_VBUS pin, which may not be wired on this board - the USB would never attach. */
+#define XUA_POWERMODE              XUA_POWERMODE_BUS
 
 #endif
