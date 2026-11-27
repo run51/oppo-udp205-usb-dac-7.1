@@ -119,7 +119,7 @@
 #elif OPPO_TWO_USB
 #define BCD_DEVICE_N               (1)    /* 3.91: two USB channels */
 #else
-#define BCD_DEVICE_N               (4)    /* 3.14: word clock and data clocked from the bit clock pin, like OPPO 0118 */
+#define BCD_DEVICE_N               (5)    /* 3.15: 4E driven like OPPO 0118 (pins held by the board kept), 4F enabled */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40

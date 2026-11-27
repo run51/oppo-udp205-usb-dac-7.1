@@ -364,19 +364,26 @@ void oppo_irq_init(void)
 void oppo_irq_set(unsigned asserted) { port_out(PORT_1P, asserted ? 0 : 1); }
 
 /* Master clock select (found by diagnostic 4, 27/11): pin 93 = 4E bit 0. Low (its level at rest, held by the board)
- * = 45.1584 MHz, high = 49.152 MHz. Drive-high mode: bit 0 driven high when set, otherwise left to the pull-down; the
- * other three pins of 4E (held by the board) are never driven. */
+ * = 45.1584 MHz, high = 49.152 MHz. As OPPO's 0118 does (its 4E/4F helpers: peek the pins, change one bit, output the
+ * whole port): 4E is a push-pull output whose other three pins keep the levels the board holds them at (pin 95 high,
+ * the others low), and 4F is enabled as a plain input (no pull). Until 3.14 the other 4E pins were weakly pulled down,
+ * pin 95 included, while the stereo DAC's clock path failed above 96 kHz (27/11). */
+static unsigned g_4e_rest = 0;
+static inline unsigned port_peek(unsigned r) { unsigned v; asm volatile("peek %0, res[%1]" : "=r"(v) : "r"(r)); return v; }
 void oppo_mclk_sel_init(void)
 {
-    res_setc(PORT_4E, XS1_SETC_INUSE_ON);
-    res_setc(PORT_4E, OPPO_PULL_DOWN);
-    port_out(PORT_4E, 0);
+    res_setc(PORT_4F, XS1_SETC_INUSE_ON);           /* input, no pull, like 0118 */
+    res_setc(PORT_4E, XS1_SETC_INUSE_ON);           /* input, no pull: read what the board holds */
+    res_setc(PORT_4E, OPPO_PULL_NONE);
+    wait_ticks(XS1_TIMER_KHZ / 10);                 /* 100 us */
+    g_4e_rest = port_peek(PORT_4E) & 0xE;
+    port_out(PORT_4E, g_4e_rest);                   /* now an output: bit 0 low (45.1584 MHz), the others as held */
 }
 
 /* Returns 1 once the clock of the wanted family is seen on 1L (100 ms at most). */
 int oppo_mclk_select48(int want48)
 {
-    port_out(PORT_4E, want48 ? 1 : 0);
+    port_out(PORT_4E, g_4e_rest | (want48 ? 1 : 0));
     unsigned t0 = now();
 #ifdef OPPO_SIM_PRINT
     while (now() - t0 < XS1_TIMER_KHZ)              /* simulator: no clock at all */
