@@ -133,10 +133,18 @@ index c3aa3e7c..4c1f4bbc 100755
              if(g_curStreamAlt_Out || g_curStreamAlt_In)
              {
 diff --git a/lib_xua/src/core/main.xc b/lib_xua/src/core/main.xc
-index 08e83835..8260f97e 100644
+index 08e83835..b5f7b886 100644
 --- a/lib_xua/src/core/main.xc
 +++ b/lib_xua/src/core/main.xc
-@@ -121,14 +121,35 @@ on tile[XUA_AUDIO_IO_TILE_NUM] :  in port p_mclk_in                 = PORT_MCLK_
+@@ -37,6 +37,7 @@
+ #include "xua_pdm_mic.h"
+ #endif
+ 
++void XUA_UserPreXUD(void);
+ #if (XUA_DFU_EN == 1)
+ [[distributable]]
+ void DFUHandler(server interface i_dfu i, chanend ?c_user_cmd);
+@@ -121,14 +122,35 @@ on tile[XUA_AUDIO_IO_TILE_NUM] :  in port p_mclk_in                 = PORT_MCLK_
  #define p_mclk_in null
  #endif
  
@@ -174,7 +182,7 @@ index 08e83835..8260f97e 100644
  #endif
  
  #if (XUA_SPDIF_TX_EN)
-@@ -473,6 +494,9 @@ int main()
+@@ -473,6 +495,9 @@ int main()
      chan c_audio_rate_change; /* Notification of new mclk freq to ep_buffer */
  #endif
      chan c_sof;
@@ -184,7 +192,7 @@ index 08e83835..8260f97e 100644
      chan c_xud_out[ENDPOINT_COUNT_OUT];              /* Endpoint channels for XUD */
      chan c_xud_in[ENDPOINT_COUNT_IN];
  
-@@ -499,6 +523,9 @@ int main()
+@@ -499,6 +524,9 @@ int main()
  #endif
  #ifdef __xua_conf_tasks_h_exists__
      #include "xua_conf_tasks.h"
@@ -194,7 +202,17 @@ index 08e83835..8260f97e 100644
  #endif
          USER_MAIN_CORES
          USER_MAIN_TASKS
-@@ -539,7 +566,9 @@ int main()
+@@ -526,6 +554,9 @@ int main()
+ 
+                 unsigned xudPwrCfg = (XUA_POWERMODE == XUA_POWERMODE_SELF) ? XUD_PWR_SELF : XUD_PWR_BUS;
+ 
++                /* Application hook before the device attaches to the bus (e.g. finish start-up measurements) */
++                XUA_UserPreXUD();
++
+                 /* USB interface core */
+                 XUD_Main(c_xud_out, ENDPOINT_COUNT_OUT, c_xud_in, ENDPOINT_COUNT_IN,
+                          c_sof, epTypeTableOut, epTypeTableIn, XUA_USB_BUS_SPEED, xudPwrCfg);
+@@ -539,7 +570,9 @@ int main()
  
                  /* Attach mclk count port to mclk clock-block (for feedback) */
                  //set_port_clock(p_for_mclk_count, clk_audio_mclk);
@@ -205,7 +223,7 @@ index 08e83835..8260f97e 100644
                  set_clock_src(clk_audio_mclk_usb, p_mclk_in_usb);
                  set_port_clock(p_for_mclk_count, clk_audio_mclk_usb);
                  start_clock(clk_audio_mclk_usb);
-@@ -623,8 +652,12 @@ int main()
+@@ -623,8 +656,12 @@ int main()
  #endif
                  , c_spdif_rx, c_adat_rx, c_clk_ctl, c_clk_int
  #if (XUA_XUD_TILE_NUM != 0) && (XUA_AUDIO_IO_TILE_NUM == 0) && (XUA_DFU_EN == 1)
@@ -218,7 +236,7 @@ index 08e83835..8260f97e 100644
  #if (XUA_NUM_PDM_MICS > 0)
                  , c_pdm_pcm
  #endif
-@@ -682,7 +715,7 @@ int main()
+@@ -682,7 +719,7 @@ int main()
  
  
  #if XUA_USB_EN
@@ -256,3 +274,18 @@ index c1350b3d..d957c5c7 100644
          /* Clock bitclock clock block from master clock pin (divided) */
          configure_clock_src_divide(clk_audio_bclk, (port) p_mclk_in, (divide/2));
          configure_port_clock_output(p_bclk, clk_audio_bclk);
+diff --git a/lib_xua/src/core/user/hostactive/hostactive.c b/lib_xua/src/core/user/hostactive/hostactive.c
+index 8c09b9f1..c652dccc 100644
+--- a/lib_xua/src/core/user/hostactive/hostactive.c
++++ b/lib_xua/src/core/user/hostactive/hostactive.c
+@@ -7,3 +7,10 @@ void UserHostActive(int active)
+     return;
+ }
+ 
++
++/* Called on the USB tile just before XUD_Main(): the application may delay the bus attach here. */
++void XUA_UserPreXUD(void) __attribute__ ((weak));
++void XUA_UserPreXUD(void)
++{
++    return;
++}

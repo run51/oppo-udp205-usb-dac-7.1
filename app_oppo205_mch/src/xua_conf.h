@@ -92,4 +92,9 @@
  * waits for VBUS on the chip's USB_VBUS pin, which may not be wired on this board - the USB would never attach. */
 #define XUA_POWERMODE              XUA_POWERMODE_BUS
 
+/* Diagnostic build: the start-up master-clock measurements replace the USB product name (shown by OPPO's DFU tool). */
+#ifndef OPPO_REPORT_AS_PRODUCT
+#define OPPO_REPORT_AS_PRODUCT     (1)
+#endif
+
 #endif

@@ -1,64 +1,37 @@
-// The OPPO player's I2C interface, as the player's driver (bdpdrv1) uses it with OPPO's firmware 0118:
-// one-byte registers, the first byte of a write sets the register pointer, reads continue from it.
+// Tile 1: the OPPO player's I2C interface (as the player's driver, bdpdrv1, uses it with OPPO's firmware 0118:
+// one-byte registers, the first byte of a write sets the register pointer, reads continue from it), and the
+// supervisor (start-up report, stream format, USB watchdog, revert requests).
+//
+// The two run on separate cores and share the registers through oppo_safety.c: lib_i2c's slave waits for SDA high
+// before anything else, so on a wrong pin guess (the I2C pins are not confirmed) only the I2C side stalls - the
+// report, the watchdog and the audio tile's messages keep working.
 #include <xs1.h>
 #include <platform.h>
 #include <stdint.h>
 #include "xua.h"
 #include "i2c.h"
 #include "oppo_link.h"
+#include "oppo_mclk.h"
 
 on tile[XUA_XUD_TILE_NUM]: port p_oppo_scl = PORT_OPPO_I2C_SCL;
 on tile[XUA_XUD_TILE_NUM]: port p_oppo_sda = PORT_OPPO_I2C_SDA;
 
-/* Interrupt line to the player (its GPIO 24, polled every 20 ms, active low): pin not identified yet. */
-#ifdef PORT_OPPO_IRQ
-on tile[XUA_XUD_TILE_NUM]: out port p_oppo_irq = PORT_OPPO_IRQ;
-#endif
-#define IRQ_PULSE_TICKS        (100 * XS1_TIMER_KHZ)   /* 100 ms: the player sees it low at least once, then high */
-
 unsafe chanend uc_oppo_link;
 
+/* oppo_safety.c */
 unsigned oppo_usb_reset_count(void);
 unsigned oppo_host_was_active(void);
-
-/* Sample-rate code of register 5 (from the player's side: OPPO Music decodes the same code from the driver). */
-static uint8_t oppo_rate_code(unsigned rate)
-{
-    switch (rate)
-    {
-        case 44100:  return 0;
-        case 48000:  return 1;
-        case 88200:  return 2;
-        case 96000:  return 3;
-        case 176400: return 4;
-        case 192000: return 5;
-        case 352800: return 6;
-        case 384000: return 7;
-        case 705600: return 8;
-        case 768000: return 9;
-        default:     return 0;
-    }
-}
+void oppo_set_report(char s[]);
+uint8_t oppo_reg_read(unsigned n);
+void oppo_reg_write(unsigned n, uint8_t v);
+void oppo_regs_set_format(unsigned rate, unsigned dsd);
+unsigned oppo_revert_requested(void);
 
 [[combinable]]
-static void oppo_regs(server i2c_slave_callback_if i2c, chanend c_audio, chanend c_recover)
+static void oppo_regs(server i2c_slave_callback_if i2c)
 {
-    uint8_t regs[OPPO_REG_COUNT] = {0};
     unsigned ptr = 0;
     int first = 0;                    /* next written byte is the register pointer */
-    timer t;
-    unsigned irq_end;
-    int irq_on = 0;
-    timer tw;
-    unsigned wd_next, wd_seconds = 0;
-    int recover_armed = 0;              /* 0xA5 written to 0x1F, waiting for 0x5A */
-    tw :> wd_next;
-
-    regs[OPPO_REG_VERSION_HI] = BCD_DEVICE_J;
-    regs[OPPO_REG_VERSION_LO] = (BCD_DEVICE_M << 4) | BCD_DEVICE_N;
-#ifdef PORT_OPPO_IRQ
-    p_oppo_irq <: 1;
-#endif
 
     while (1)
     {
@@ -80,75 +53,91 @@ static void oppo_regs(server i2c_slave_callback_if i2c, chanend c_audio, chanend
                     first = 0;
                 }
                 else
-                {
-                    if (ptr == OPPO_REG_RECOVER)
-                    {
-                        if (recover_armed && data == 0x5A)
-                            c_recover <: (unsigned) OPPO_REVERT_MAGIC;     /* tile 0 erases and reboots */
-                        recover_armed = (data == 0xA5);
-                    }
-                    else if (ptr < OPPO_REG_COUNT)
-                        regs[ptr] = data;      /* 0x14 input, 0x15 PCM/DSD, 0x16 upsampling: kept for now */
-                    ptr++;
-                }
+                    oppo_reg_write(ptr++, data);
                 r = I2C_SLAVE_ACK;
                 break;
 
             case i2c.master_requires_data() -> uint8_t data:
-                data = (ptr < OPPO_REG_COUNT) ? regs[ptr] : 0;
-                ptr++;
+                data = oppo_reg_read(ptr++);
                 break;
 
             case i2c.stop_bit():
-                break;
-
-            /* From AudioHwConfig on the audio tile: a new stream format. */
-            case c_audio :> unsigned rate:
-                unsigned dsd;
-                c_audio :> dsd;
-                regs[OPPO_REG_RATE] = oppo_rate_code(rate);
-                regs[OPPO_REG_DSD_MODE] = dsd ? 1 : 0;
-                regs[OPPO_REG_DSD_SUBMODE] = 0;
-                regs[OPPO_REG_MQA_AUTH] = 0;
-                regs[OPPO_REG_MQA_RATE] = 0;
-#ifdef PORT_OPPO_IRQ
-                p_oppo_irq <: 0;
-#endif
-                t :> irq_end;
-                irq_end += IRQ_PULSE_TICKS;
-                irq_on = 1;
-                break;
-
-            /* USB watchdog, once a second */
-            case tw when timerafter(wd_next) :> void:
-                wd_next += XS1_TIMER_HZ;
-                if (oppo_host_was_active())
-                    wd_seconds = 0;                         /* configured since power-up: never fires */
-                else if (oppo_usb_reset_count() != 0 && wd_seconds < 0xFFFFFFFF)
-                {
-                    wd_seconds++;
-                    if (wd_seconds == OPPO_USB_WATCHDOG_S)
-                        c_recover <: (unsigned) OPPO_REVERT_MAGIC;
-                }
-                break;
-
-            case irq_on => t when timerafter(irq_end) :> void:
-#ifdef PORT_OPPO_IRQ
-                p_oppo_irq <: 1;
-#endif
-                irq_on = 0;
                 break;
         }
     }
 }
 
-void oppo_player_link(chanend c, chanend c_recover)
+void oppo_player_link(void)
 {
     i2c_slave_callback_if i_i2c;
     [[combine]]
     par
     {
         i2c_slave(i_i2c, p_oppo_scl, p_oppo_sda, OPPO_I2C_ADDR);
-        oppo_regs(i_i2c, c, c_recover);
+        oppo_regs(i_i2c);
+    }
+}
+
+void oppo_supervisor(chanend c_audio, chanend c_recover)
+{
+    timer tw;
+    unsigned next, ticks = 0, wd_seconds = 0;
+    int reverting = 0;
+    tw :> next;
+
+    while (1)
+    {
+        select
+        {
+            /* From the audio tile: start-up report, or a new stream format (AudioHwConfig). */
+            case c_audio :> unsigned msg:
+                if (msg == OPPO_MSG_REPORT)
+                {
+                    char s[OPPO_REPORT_LEN];
+                    for (int i = 0; i < OPPO_REPORT_LEN; i++)
+                    {
+                        unsigned ch;
+                        c_audio :> ch;
+                        s[i] = (char) ch;
+                    }
+                    s[OPPO_REPORT_LEN - 1] = 0;
+                    oppo_set_report(s);         /* USB product string, then the bus attach may go on */
+                }
+                else
+                {
+                    unsigned rate, dsd;
+                    c_audio :> rate;
+                    c_audio :> dsd;
+                    oppo_regs_set_format(rate, dsd);
+                }
+                break;
+
+            /* Every 50 ms: the player's revert command; every second: the USB watchdog. */
+            case tw when timerafter(next) :> void:
+                next += 50 * XS1_TIMER_KHZ;
+                if (reverting)
+                    break;
+                if (oppo_revert_requested())
+                {
+                    reverting = 1;
+                    c_recover <: (unsigned) OPPO_REVERT_MAGIC;     /* tile 0 erases and reboots */
+                    break;
+                }
+                if (++ticks < 20)
+                    break;
+                ticks = 0;
+                if (oppo_host_was_active())
+                    wd_seconds = 0;                         /* configured since power-up: never fires */
+                else if (oppo_usb_reset_count() != 0)
+                {
+                    wd_seconds++;
+                    if (wd_seconds == OPPO_USB_WATCHDOG_S)
+                    {
+                        reverting = 1;
+                        c_recover <: (unsigned) OPPO_REVERT_MAGIC;
+                    }
+                }
+                break;
+        }
     }
 }

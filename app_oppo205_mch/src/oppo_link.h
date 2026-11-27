@@ -1,5 +1,6 @@
 // The OPPO player's view of the XMOS: an I2C slave at 0x3C (registers read and written by the player's driver,
-// bdpdrv1) and an interrupt line (the player's GPIO 24, active low) that tells it to read them again.
+// bdpdrv1) and an interrupt line (the player's GPIO 24, active low, XMOS tile 0 port 4F bit 3 through U408) that
+// tells it to read them again.
 #ifndef OPPO_LINK_H
 #define OPPO_LINK_H
 
@@ -20,11 +21,16 @@
 #define OPPO_REG_COUNT         (0x20)
 
 #define OPPO_REVERT_MAGIC      (0x0BAD5AFE)
+
+/* Messages from the audio tile to the player link (first word) */
+#define OPPO_MSG_FORMAT        (1)      /* then sample rate, DSD mode */
+#define OPPO_MSG_REPORT        (2)      /* then OPPO_REPORT_LEN characters: start-up measurements */
 #define OPPO_USB_WATCHDOG_S    (300)    /* host resets the bus but never configures us for 5 min: revert */
 
 #ifdef __XC__
 extern unsafe chanend uc_oppo_link;
-void oppo_player_link(chanend c, chanend c_recover);
+void oppo_player_link(void);
+void oppo_supervisor(chanend c_audio, chanend c_recover);
 void oppo_recovery(chanend c);
 #endif
 
