@@ -84,6 +84,7 @@ void oppo_regs_set_format(unsigned rate, unsigned dsd)
     g_regs[OPPO_REG_DSD_SUBMODE] = 0;
     g_regs[OPPO_REG_MQA_AUTH] = 0;
     g_regs[OPPO_REG_MQA_RATE] = 0;
+    g_regs[OPPO_REG_STREAM] = (uint8_t) dsd;          /* lib_xua's DSD mode, for checks over I2C (never read by the player) */
 }
 
 /* Tile 0 (flash ports 1A-1D): erase every upgrade image so that the factory image boots, then reboot. */
