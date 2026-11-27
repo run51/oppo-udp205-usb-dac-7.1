@@ -96,7 +96,37 @@ void oppo_player_link(void)
     }
 }
 
-void oppo_supervisor(chanend c_audio, chanend c_recover)
+static void oppo_message(chanend c, unsigned msg)
+{
+    if (msg == OPPO_MSG_REPORT)
+    {
+        char s[OPPO_REPORT_LEN];
+        for (int i = 0; i < OPPO_REPORT_LEN; i++)
+        {
+            unsigned ch;
+            c :> ch;
+            s[i] = (char) ch;
+        }
+        s[OPPO_REPORT_LEN - 1] = 0;
+        oppo_set_report(s);         /* USB product string, then the bus attach may go on */
+    }
+    else if (msg == OPPO_MSG_SETREG)
+    {
+        unsigned reg, val;
+        c :> reg;
+        c :> val;
+        oppo_reg_set(reg, val);
+    }
+    else
+    {
+        unsigned rate, dsd;
+        c :> rate;
+        c :> dsd;
+        oppo_regs_set_format(rate, dsd);
+    }
+}
+
+void oppo_supervisor(chanend c_audio, chanend c_recover, chanend c_watch)
 {
     timer tw;
     unsigned next, ticks = 0, wd_seconds = 0, up_seconds = 0;
@@ -109,32 +139,12 @@ void oppo_supervisor(chanend c_audio, chanend c_recover)
         {
             /* From the audio tile: start-up report, or a new stream format (AudioHwConfig). */
             case c_audio :> unsigned msg:
-                if (msg == OPPO_MSG_REPORT)
-                {
-                    char s[OPPO_REPORT_LEN];
-                    for (int i = 0; i < OPPO_REPORT_LEN; i++)
-                    {
-                        unsigned ch;
-                        c_audio :> ch;
-                        s[i] = (char) ch;
-                    }
-                    s[OPPO_REPORT_LEN - 1] = 0;
-                    oppo_set_report(s);         /* USB product string, then the bus attach may go on */
-                }
-                else if (msg == OPPO_MSG_SETREG)
-                {
-                    unsigned reg, val;
-                    c_audio :> reg;
-                    c_audio :> val;
-                    oppo_reg_set(reg, val);
-                }
-                else
-                {
-                    unsigned rate, dsd;
-                    c_audio :> rate;
-                    c_audio :> dsd;
-                    oppo_regs_set_format(rate, dsd);
-                }
+                oppo_message(c_audio, msg);
+                break;
+
+            /* From the MCLK watch (tile 0, diagnostic): register values */
+            case c_watch :> unsigned msg:
+                oppo_message(c_watch, msg);
                 break;
 
             /* Every 50 ms: the player's revert command; every second: the USB watchdog. */

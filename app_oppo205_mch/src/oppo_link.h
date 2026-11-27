@@ -31,7 +31,8 @@
 #ifdef __XC__
 extern unsafe chanend uc_oppo_link;
 void oppo_player_link(void);
-void oppo_supervisor(chanend c_audio, chanend c_recover);
+void oppo_supervisor(chanend c_audio, chanend c_recover, chanend c_watch);
+void oppo_mclk_watch(chanend c_regs);
 void oppo_recovery(chanend c);
 #endif
 

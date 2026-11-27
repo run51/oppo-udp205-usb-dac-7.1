@@ -9,4 +9,20 @@ void oppo_mclk_probe(char *report, unsigned len);
 void oppo_mclk_probe(char report[], unsigned len);
 #endif
 unsigned oppo_mclk_measure_khz(void);
+void oppo_mclk_counter_init(void);
+unsigned oppo_mclk_counter_ready(void);
+void oppo_irq_init(void);
+void oppo_irq_set(unsigned asserted);
+#ifndef __XC__
+void oppo_flash_layout(char *s, unsigned len);
+#else
+void oppo_flash_layout(char s[], unsigned len);
+#endif
+#ifndef __XC__
+void oppo_diag3_report(char *s, unsigned len);
+#else
+void oppo_diag3_report(char s[], unsigned len);
+#endif
+unsigned oppo_format_seq(void);
+void oppo_format_bump(void);
 #endif

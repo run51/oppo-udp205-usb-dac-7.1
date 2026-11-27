@@ -12,16 +12,11 @@ void AudioHwInit()
     if (probed)
         return;
     probed = 1;
-    /* Survey the pins and the master clock (oppo_mclk.c), report what was seen (tile 1: USB product name). */
-    /* Recognisable values for the player to read if 1P turns out to be its interrupt line (see oppo_mclk.c):
-     * rate code 5 (192 kHz), MQA rate code 0x0A (192 kHz); OPPO's firmware at rest gives 0/1 and 0x00/0x08. */
-    unsafe
-    {
-        uc_oppo_link <: (unsigned) OPPO_MSG_SETREG; uc_oppo_link <: (unsigned) OPPO_REG_RATE; uc_oppo_link <: 5u;
-        uc_oppo_link <: (unsigned) OPPO_MSG_SETREG; uc_oppo_link <: (unsigned) OPPO_REG_MQA_RATE; uc_oppo_link <: 0x0Au;
-    }
+    /* Diagnostic 3: flash layout and master clock at start-up (tile 1 shows it as the USB product name); the MCLK
+     * watch (oppo_watch.xc) then reports every change through the player's log. The pin survey and the 1P test of
+     * diagnostics 1 and 2 (oppo_mclk_probe) are done. */
     char report[OPPO_REPORT_LEN];
-    oppo_mclk_probe(report, OPPO_REPORT_LEN);
+    oppo_diag3_report(report, OPPO_REPORT_LEN);
     unsafe
     {
         uc_oppo_link <: (unsigned) OPPO_MSG_REPORT;
@@ -32,12 +27,13 @@ void AudioHwInit()
 
 void AudioHwConfig(unsigned samFreq, unsigned mClk, unsigned dsdMode, unsigned sampRes_DAC, unsigned sampRes_ADC)
 {
-    /* Diagnostic firmware: nothing is driven for the master clock or the interrupt line (their pins are what the
-     * start-up survey looks for); the player's registers (tile 1) follow the stream format. */
+    /* Diagnostic firmware: nothing is driven for the master clock. The player's registers (tile 1) follow the
+     * stream format; the MCLK watch then pulses the interrupt line (1P) so that the player reads them. */
     unsafe
     {
         uc_oppo_link <: (unsigned) OPPO_MSG_FORMAT;
         uc_oppo_link <: samFreq;
         uc_oppo_link <: dsdMode;
     }
+    oppo_format_bump();
 }

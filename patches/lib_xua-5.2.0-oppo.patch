@@ -1,8 +1,8 @@
 diff --git a/lib_xua/api/xua_conf_default.h b/lib_xua/api/xua_conf_default.h
-index cb000587..a173fc4f 100644
+index cb000587..d3a4dfd3 100644
 --- a/lib_xua/api/xua_conf_default.h
 +++ b/lib_xua/api/xua_conf_default.h
-@@ -1828,6 +1828,33 @@ enum USBEndpointNumber_Out
+@@ -1828,6 +1828,42 @@ enum USBEndpointNumber_Out
      (_NEED_MCLK_FOR_USB && (XUA_AUDIO_IO_TILE_NUM == XUA_XUD_TILE_NUM)) \
  )
  
@@ -22,6 +22,15 @@ index cb000587..a173fc4f 100644
 + */
 +#ifndef XUA_DFU_STANDALONE
 +#define XUA_DFU_STANDALONE (0)
++#endif
++
++/**
++ * @brief Erase the whole upgrade area while handling the first DFU_DNLOAD block, as older lib_xua releases did,
++ * instead of answering STATE_DFU_DOWNLOAD_BUSY to GET_STATUS until the erase is done (some Thesycon DFU tools give
++ * up after a few of those). Default: 0.
++ */
++#ifndef XUA_DFU_BLOCKING_ERASE
++#define XUA_DFU_BLOCKING_ERASE (0)
 +#endif
 +
 +/**
@@ -305,3 +314,40 @@ index 8c09b9f1..c652dccc 100644
 +{
 +    return;
 +}
+diff --git a/lib_xua/src/dfu/dfu.xc b/lib_xua/src/dfu/dfu.xc
+index 5402997f..65fb2d68 100644
+--- a/lib_xua/src/dfu/dfu.xc
++++ b/lib_xua/src/dfu/dfu.xc
+@@ -158,6 +158,20 @@ static int DFU_Dnload(unsigned int request_len, unsigned int block_num, const un
+                 flash_cmd_erase_all();
+ 
+                 flash_cmd_start_write_image_in_progress = flash_cmd_start_write_image();
++#if XUA_DFU_BLOCKING_ERASE
++                // Erase the whole upgrade area here, as older lib_xua releases did: some Thesycon DFU tools give up
++                // after a few STATE_DFU_DOWNLOAD_BUSY answers.
++                while (flash_cmd_start_write_image_in_progress > 0)
++                {
++                    flash_cmd_start_write_image_in_progress = flash_cmd_start_write_image();
++                }
++#endif
++                if (flash_cmd_start_write_image_in_progress < 0) // no room for the image (FLASH_MAX_UPGRADE_SIZE): an error
++                {
++                    flash_cmd_start_write_image_in_progress = 1;
++                    DFU_state = STATE_DFU_ERROR;
++                    return 1;
++                }
+ 
+                 if(flash_cmd_start_write_image_in_progress) // flash_cmd_start_write_image() still in progress
+                 {
+@@ -264,6 +278,11 @@ static unsigned transition_dfu_download_state()
+                 break;
+             }
+             flash_cmd_start_write_image_in_progress = flash_cmd_start_write_image();
++            if (flash_cmd_start_write_image_in_progress < 0) // no room for the image: an error, not "still erasing"
++            {
++                flash_cmd_start_write_image_in_progress = 1;
++                return STATE_DFU_ERROR;
++            }
+             tmr :> time;
+         }
+ 

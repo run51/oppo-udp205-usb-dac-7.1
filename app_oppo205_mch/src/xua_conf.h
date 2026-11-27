@@ -66,7 +66,7 @@
 #endif
 #define BCD_DEVICE_M               (0)
 #if OPPO_DIAG
-#define BCD_DEVICE_N               (1)    /* diagnostic 2: 1P tested */
+#define BCD_DEVICE_N               (2)    /* diagnostic 3: flash layout, MCLK watch, DFU fix */
 #else
 #define BCD_DEVICE_N               (0)
 #endif
@@ -106,6 +106,13 @@
     0x01,                   /* SPI_WRSR */ \
     0x01,                   /* SPI_WIP_BIT_MASK */ \
 }
+
+/* DFU writes through OPPO's Thesycon tool (27/11: with lib_xua's defaults the first block failed):
+ * - lib_xua reserves FLASH_MAX_UPGRADE_SIZE (default 512 KB) for the new image: the whole EN25F40, so there was no
+ *   room after the boot loader and the factory image. 128 KB: room for OPPO's 0118 (103 KB) and our images (64 KB).
+ * - The erase is done while handling the first block, as older lib_xua releases did (and OPPO's firmware). */
+#define FLASH_MAX_UPGRADE_SIZE     (128 * 1024)
+#define XUA_DFU_BLOCKING_ERASE     (1)
 
 /* Bus-powered, like OPPO's firmware (configuration descriptor bmAttributes 0x80, 500 mA): in self-powered mode XUD
  * waits for VBUS on the chip's USB_VBUS pin, which may not be wired on this board - the USB would never attach. */

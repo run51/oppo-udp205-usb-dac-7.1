@@ -142,12 +142,7 @@ void oppo_mclk_probe(char *report, unsigned len)
     char pe[4], pf[4], pp[1], pd[4];
     unsigned base, wk[3], st[NCAND];
 
-    /* MCLK counter: a port clocked from MCLK through our own clock block (an input: drives nothing) */
-    res_setc(CLKBLK_DIAG, XS1_SETC_INUSE_ON);
-    res_setclk(CLKBLK_DIAG, PORT_1L);
-    res_setc(PORT_1K, XS1_SETC_INUSE_ON);
-    res_setclk(PORT_1K, CLKBLK_DIAG);
-    res_setc(CLKBLK_DIAG, XS1_SETC_RUN_STARTR);
+    oppo_mclk_counter_init();
 
     /* 1. pins */
     res_setc(PORT_4E, XS1_SETC_INUSE_ON);
@@ -245,4 +240,30 @@ void oppo_mclk_probe(char *report, unsigned len)
     catc(report, len, fam_char(k1p_low));
 }
 
+/* MCLK counter: a port clocked from MCLK through our own clock block (an input: drives nothing) */
+static volatile unsigned counter_ready = 0;
+void oppo_mclk_counter_init(void)
+{
+    if (counter_ready)
+        return;
+    res_setc(CLKBLK_DIAG, XS1_SETC_INUSE_ON);
+    res_setclk(CLKBLK_DIAG, PORT_1L);
+    res_setc(PORT_1K, XS1_SETC_INUSE_ON);
+    res_setclk(PORT_1K, CLKBLK_DIAG);
+    res_setc(CLKBLK_DIAG, XS1_SETC_RUN_STARTR);
+    counter_ready = 1;
+}
+unsigned oppo_mclk_counter_ready(void) { return counter_ready; }
+
 unsigned oppo_mclk_measure_khz(void) { return measure_khz(); }
+
+/* 1P (pin 7) is the interrupt line to the player's GPIO 24, active low (confirmed 27/11 by the player's log with
+ * diagnostic 2): driven high at rest, as OPPO's firmware does; low tells the player to read registers 5/7/9/0x0B
+ * (it reads them every 60 ms while the line stays low). */
+void oppo_irq_init(void)
+{
+    res_setc(PORT_1P, XS1_SETC_INUSE_ON);
+    res_setc(PORT_1P, OPPO_PULL_NONE);
+    port_out(PORT_1P, 1);
+}
+void oppo_irq_set(unsigned asserted) { port_out(PORT_1P, asserted ? 0 : 1); }
