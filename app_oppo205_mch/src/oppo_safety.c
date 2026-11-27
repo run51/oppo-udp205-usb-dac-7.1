@@ -80,7 +80,7 @@ static uint8_t oppo_rate_code(unsigned rate)
 void oppo_regs_set_format(unsigned rate, unsigned dsd)
 {
     g_regs[OPPO_REG_RATE] = oppo_rate_code(rate);
-    g_regs[OPPO_REG_DSD_MODE] = dsd ? 1 : 0;
+    g_regs[OPPO_REG_DSD_MODE] = dsd ? 2 : 0;          /* 2 = DSD (native or DoP: DSD reaches the DACs natively) */
     g_regs[OPPO_REG_DSD_SUBMODE] = 0;
     g_regs[OPPO_REG_MQA_AUTH] = 0;
     g_regs[OPPO_REG_MQA_RATE] = 0;

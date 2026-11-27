@@ -37,6 +37,10 @@
  * playback work; DATA0 (1M) carries FL/FR, DATA1-3 the next pairs (line order on 1E-1G to be checked by ear). */
 #if !OPPO_DIAG
 #define XUA_OUT_CHANNEL_CONFIG     (0x0000063F)
+/* DSD up to 5.1 on the board's six DSD lines (oppo205.xn), native (raw DSD alternate setting, as OPPO's firmware)
+ * or DoP; up to DSD128 native, DSD64 DoP (MAX_FREQ 192 kHz). USB channel n goes to DSD line n (order to be checked
+ * by ear against the player's DSD switches). Our lib_xua change lifts its two-channel limit. */
+#define DSD_CHANS_DAC              (6)
 #endif
 #define NUM_USB_CHAN_IN            (0)
 #define CODEC_MASTER               (0)        /* the XMOS drives BCLK and LRCK, as OPPO's firmware does */
@@ -69,7 +73,11 @@
 #else
 #define BCD_DEVICE_J               (3)
 #endif
+#if OPPO_DIAG
 #define BCD_DEVICE_M               (0)
+#else
+#define BCD_DEVICE_M               (1)    /* 3.10: DSD */
+#endif
 #if OPPO_DIAG
 #define BCD_DEVICE_N               (3)    /* diagnostic 4: pins 93-100 forced one by one, MCLK measured */
 #else

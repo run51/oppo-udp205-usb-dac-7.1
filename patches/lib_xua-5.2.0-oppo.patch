@@ -53,11 +53,108 @@ index cb000587..fa448ea5 100644
  /* Need second mclk -
   - USB is enabled and present on a different tile than audio, a second mclk will be needed for USB feedback calculation
   - SPDIF TX is enabled and present on a different tile than audio */
+diff --git a/lib_xua/src/core/audiohub/audiohub_dsd.h b/lib_xua/src/core/audiohub/audiohub_dsd.h
+index a447c1c6..e677a5c9 100644
+--- a/lib_xua/src/core/audiohub/audiohub_dsd.h
++++ b/lib_xua/src/core/audiohub/audiohub_dsd.h
+@@ -6,37 +6,38 @@ extern buffered out port:32 p_dsd_dac[DSD_CHANS_DAC];
+ extern buffered out port:32 p_dsd_clk;
+ #endif
+ 
+-/* This function performs the DSD native loop and outputs a 32b DSD stream per loop */
+-static inline void DoDsdNative(unsigned samplesOut[], unsigned &dsdSample_l, unsigned &dsdSample_r, unsigned divide)
++/* This function performs the DSD native loop and outputs a 32b DSD stream per loop (one word per DSD channel) */
++static inline void DoDsdNative(unsigned samplesOut[], unsigned dsdSample[DSD_CHANS_DAC], unsigned divide)
+ {
+-     /* 8 bits per chan, 1st 1-bit sample in MSB */
+-    dsdSample_l =  samplesOut[0];
+-    dsdSample_r =  samplesOut[1];
+-    dsdSample_r = bitrev(byterev(dsdSample_r));
+-    dsdSample_l = bitrev(byterev(dsdSample_l));
+-
+-    asm volatile("out res[%0], %1"::"r"(p_dsd_dac[0]),"r"(dsdSample_l));
+-    asm volatile("out res[%0], %1"::"r"(p_dsd_dac[1]),"r"(dsdSample_r));
++    /* 8 bits per chan, 1st 1-bit sample in MSB */
++#pragma loop unroll
++    for (int i = 0; i < DSD_CHANS_DAC; i++)
++    {
++        dsdSample[i] = bitrev(byterev(samplesOut[i]));
++        asm volatile("out res[%0], %1"::"r"(p_dsd_dac[i]),"r"(dsdSample[i]));
++    }
+ }
+ 
+ /* This function performs the DOP loop and collects 16b of DSD per loop
+    and outputs a 32b word into the port buffer every other cycle. */
+-static inline void DoDsdDop(int &everyOther, unsigned samplesOut[], unsigned &dsdSample_l, unsigned &dsdSample_r, unsigned divide)
++static inline void DoDsdDop(int &everyOther, unsigned samplesOut[], unsigned dsdSample[DSD_CHANS_DAC], unsigned divide)
+ {
+     if(!everyOther)
+     {
+-        dsdSample_l = ((samplesOut[0] & 0xffff00) << 8);
+-        dsdSample_r = ((samplesOut[1] & 0xffff00) << 8);
++#pragma loop unroll
++        for (int i = 0; i < DSD_CHANS_DAC; i++)
++            dsdSample[i] = ((samplesOut[i] & 0xffff00) << 8);
+         everyOther = 1;
+     }
+     else
+     {
+         everyOther = 0;
+-        dsdSample_l =  dsdSample_l | ((samplesOut[0] & 0xffff00) >> 8);
+-        dsdSample_r =  dsdSample_r | ((samplesOut[1] & 0xffff00) >> 8);
+-
+-        asm volatile("out res[%0], %1"::"r"(p_dsd_dac[0]),"r"(bitrev(dsdSample_l)));
+-        asm volatile("out res[%0], %1"::"r"(p_dsd_dac[1]),"r"(bitrev(dsdSample_r)));
++#pragma loop unroll
++        for (int i = 0; i < DSD_CHANS_DAC; i++)
++        {
++            dsdSample[i] = dsdSample[i] | ((samplesOut[i] & 0xffff00) >> 8);
++            asm volatile("out res[%0], %1"::"r"(p_dsd_dac[i]),"r"(bitrev(dsdSample[i])));
++        }
+     }
+ }
+ 
 diff --git a/lib_xua/src/core/audiohub/xua_audiohub.xc b/lib_xua/src/core/audiohub/xua_audiohub.xc
-index 6478103f..ec34cf21 100755
+index 6478103f..183de674 100755
 --- a/lib_xua/src/core/audiohub/xua_audiohub.xc
 +++ b/lib_xua/src/core/audiohub/xua_audiohub.xc
-@@ -709,7 +709,7 @@ void check_and_enter_dfu(unsigned curSamFreq, chanend c_aud, server interface i_
+@@ -74,7 +74,11 @@ void InitPorts_master
+     buffered in port:32  (&?p_i2s_adc)[I2S_WIRES_ADC]);
+ 
+ 
++#if defined(XUA_SIM_FORCE_DSD) && (DSD_CHANS_DAC > 0)
++unsigned dsdMode = DSD_MODE_NATIVE;   /* simulator only: start in native DSD to exercise the DSD ports */
++#else
+ unsigned dsdMode = DSD_MODE_OFF;
++#endif
+ 
+ #if (DSD_CHANS_DAC != 0) && (NUM_USB_CHAN_OUT > 0)
+ #include "audiohub_dsd.h"
+@@ -206,8 +210,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+     unsigned dsdMarker = DSD_MARKER_2;    /* This alternates between DSD_MARKER_1 and DSD_MARKER_2 */
+     int dsdCount = 0;
+     int everyOther = 1;
+-    unsigned dsdSample_l = 0x96960000;
+-    unsigned dsdSample_r = 0x96960000;
++    unsigned dsdSample[DSD_CHANS_DAC];
++    for (int i = 0; i < DSD_CHANS_DAC; i++)
++        dsdSample[i] = 0x96960000;
+ #endif
+     unsigned underflowWord = 0;
+ 
+@@ -300,9 +305,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+         {
+ #if (DSD_CHANS_DAC != 0) && (NUM_USB_CHAN_OUT > 0)
+             if(dsdMode == DSD_MODE_NATIVE)
+-                DoDsdNative(samplesOut, dsdSample_l, dsdSample_r, divide);
++                DoDsdNative(samplesOut, dsdSample, divide);
+             else if(dsdMode == DSD_MODE_DOP)
+-                DoDsdDop(everyOther, samplesOut, dsdSample_l, dsdSample_r, divide);
++                DoDsdDop(everyOther, samplesOut, dsdSample, divide);
+             else
+ #endif
+             {
+@@ -709,7 +714,7 @@ void check_and_enter_dfu(unsigned curSamFreq, chanend c_aud, server interface i_
             [[combine]]
              par
              {
@@ -66,6 +163,18 @@ index 6478103f..ec34cf21 100755
                  DFUHandler(dfuInterface, null);
  #endif
                  /* This never exits because we set DFU mode*/
+@@ -754,7 +759,11 @@ void XUA_AudioHub(chanend ?c_aud, clock ?clk_audio_mclk, clock ?clk_audio_bclk,
+     unsigned adatSmuxMode = 0;
+     unsigned adatMultiple = 0;
+ #endif
++#if defined(XUA_SIM_FORCE_DSD) && (DSD_CHANS_DAC > 0)
++    unsigned curSamFreq = 88200;          /* DSD64 native word rate */
++#else
+     unsigned curSamFreq = DEFAULT_FREQ * AUD_TO_USB_RATIO;
++#endif
+     unsigned curSamRes_DAC = STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS; /* Default to something reasonable */
+     unsigned curSamRes_ADC = STREAM_FORMAT_INPUT_1_RESOLUTION_BITS; /* Default to something reasonable - note, currently this never changes*/
+     unsigned command = XUA_AUDCTL_NO_COMMAND;
 diff --git a/lib_xua/src/core/buffer/ep/ep_buffer.xc b/lib_xua/src/core/buffer/ep/ep_buffer.xc
 index 2e33f890..c8e919ab 100644
 --- a/lib_xua/src/core/buffer/ep/ep_buffer.xc
@@ -302,6 +411,37 @@ index 08e83835..b5f7b886 100644
          /* Run flash code on its own - hope it gets combined */
          //#warning Running DFU flash code on its own
          on stdcore[0]: DFUHandler(dfuInterface, null);
+diff --git a/lib_xua/src/core/ports/audioports.c b/lib_xua/src/core/ports/audioports.c
+index 6f018998..adb238dc 100644
+--- a/lib_xua/src/core/ports/audioports.c
++++ b/lib_xua/src/core/ports/audioports.c
+@@ -17,7 +17,25 @@ port p_dsd_dac[DSD_CHANS_DAC] = {
+                 PORT_DSD_DAC1,
+ #endif
+ #if (DSD_CHANS_DAC > 2)
+-#error > 2 DSD chans currently not supported
++                PORT_DSD_DAC2,
++#endif
++#if (DSD_CHANS_DAC > 3)
++                PORT_DSD_DAC3,
++#endif
++#if (DSD_CHANS_DAC > 4)
++                PORT_DSD_DAC4,
++#endif
++#if (DSD_CHANS_DAC > 5)
++                PORT_DSD_DAC5,
++#endif
++#if (DSD_CHANS_DAC > 6)
++                PORT_DSD_DAC6,
++#endif
++#if (DSD_CHANS_DAC > 7)
++                PORT_DSD_DAC7,
++#endif
++#if (DSD_CHANS_DAC > 8)
++#error > 8 DSD chans currently not supported
+ #endif
+ #if (DSD_CHANS_DAC > 0)
+                 };
 diff --git a/lib_xua/src/core/ports/audioports.xc b/lib_xua/src/core/ports/audioports.xc
 index c1350b3d..d957c5c7 100644
 --- a/lib_xua/src/core/ports/audioports.xc

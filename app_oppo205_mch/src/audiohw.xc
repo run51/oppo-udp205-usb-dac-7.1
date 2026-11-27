@@ -61,8 +61,10 @@ void AudioHwConfig(unsigned samFreq, unsigned mClk, unsigned dsdMode, unsigned s
     oppo_mclk_select48(mClk == MCLK_48);
     unsafe
     {
+        /* In DSD, lib_xua gives the DSD bit rate (2822400 for DSD64): the player expects the rate code of the 32-bit
+         * word rate (2 = 88.2 kHz for DSD64, as OPPO's firmware reports it). */
         uc_oppo_link <: (unsigned) OPPO_MSG_FORMAT;
-        uc_oppo_link <: samFreq;
+        uc_oppo_link <: (dsdMode ? samFreq / 32 : samFreq);
         uc_oppo_link <: dsdMode;
     }
     oppo_irq_set(1);
