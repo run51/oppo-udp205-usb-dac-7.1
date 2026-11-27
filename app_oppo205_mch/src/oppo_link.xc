@@ -29,6 +29,7 @@ void oppo_set_report(char s[]);
 uint8_t oppo_reg_read(unsigned n);
 void oppo_reg_write(unsigned n, uint8_t v);
 void oppo_regs_set_format(unsigned rate, unsigned dsd);
+void oppo_reg_set(unsigned n, unsigned v);
 unsigned oppo_revert_requested(void);
 void oppo_set_i2c_pins(char scl, char sda);
 
@@ -119,6 +120,13 @@ void oppo_supervisor(chanend c_audio, chanend c_recover)
                     }
                     s[OPPO_REPORT_LEN - 1] = 0;
                     oppo_set_report(s);         /* USB product string, then the bus attach may go on */
+                }
+                else if (msg == OPPO_MSG_SETREG)
+                {
+                    unsigned reg, val;
+                    c_audio :> reg;
+                    c_audio :> val;
+                    oppo_reg_set(reg, val);
                 }
                 else
                 {

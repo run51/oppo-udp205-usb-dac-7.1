@@ -51,6 +51,13 @@ void oppo_reg_write(unsigned n, uint8_t v)
 
 unsigned oppo_revert_requested(void) { return g_revert_request; }
 
+/* From the audio tile (diagnostic): any register but the version and the revert one. */
+void oppo_reg_set(unsigned n, unsigned v)
+{
+    if (n < OPPO_REG_COUNT && n != OPPO_REG_VERSION_HI && n != OPPO_REG_VERSION_LO && n != OPPO_REG_RECOVER)
+        g_regs[n] = (uint8_t) v;
+}
+
 /* Sample-rate code of register 5 (OPPO Music decodes the same code from the player's driver). */
 static uint8_t oppo_rate_code(unsigned rate)
 {

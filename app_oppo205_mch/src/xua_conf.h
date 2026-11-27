@@ -65,7 +65,11 @@
 #define BCD_DEVICE_J               (3)
 #endif
 #define BCD_DEVICE_M               (0)
+#if OPPO_DIAG
+#define BCD_DEVICE_N               (1)    /* diagnostic 2: 1P tested */
+#else
 #define BCD_DEVICE_N               (0)
+#endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
  * (4 Mbit, JEDEC 0x1C3113), not in libflash's default list: same description as in OPPO's firmware 0118. */

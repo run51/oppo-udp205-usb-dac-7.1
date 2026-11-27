@@ -25,6 +25,7 @@
 /* Messages from the audio tile to the player link (first word) */
 #define OPPO_MSG_FORMAT        (1)      /* then sample rate, DSD mode */
 #define OPPO_MSG_REPORT        (2)      /* then OPPO_REPORT_LEN characters: start-up measurements */
+#define OPPO_MSG_SETREG        (3)      /* then register, value (diagnostic: values the player then reads) */
 #define OPPO_USB_WATCHDOG_S    (300)    /* host resets the bus but never configures us for 5 min: revert */
 
 #ifdef __XC__

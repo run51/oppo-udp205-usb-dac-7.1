@@ -12,9 +12,9 @@
 //    start the oscillators only once its USB DAC input is selected).
 // 3. Everything goes back to an input with the weak pull-down, and the result is reported (USB product name).
 //
-// Report, e.g. "OPPO ffff ffff f ffff|45|444|4944 4444 4|E1>9":
+// Report, e.g. "OPPO ffff ffff f ffff|45|444|494444444|E1>9|1P49":
 //   pins 4E0-3 4F0-3 1P 1E1F1G1H | MCLK at rest (MHz) | weak pull-up on 4E, 4F, 1P | each free pin driven high
-//   (4E0-3 4F0-3 1P) | select found. MCLK per test: 4 = 45.1584 MHz family, 9 = 49.152 MHz family, - = no clock,
+//   (4E0-3 4F0-3 1P) | select found | 1P driven high, then low (see test_1p). MCLK per test: 4 = 45.1584 MHz family, 9 = 49.152 MHz family, - = no clock,
 //   ? = another frequency, x = not tested (pin not free). Select: "E1>9" = 4E bit 1 high gives 49.152 MHz,
 //   "E1+F2" = 4E bit 1 enables 45.1584 MHz and 4F bit 2 enables 49.152 MHz, "?" = not found.
 #include <xs1.h>
@@ -36,9 +36,11 @@
 #ifdef OPPO_SIM_PRINT
 #define SETTLE_TICKS   (30 * XS1_TIMER_KHZ / 100)  /* simulator: 0.3 ms */
 #define WAIT_TRIES     0
+#define PULSE_TICKS    (XS1_TIMER_KHZ)              /* simulator: 1 ms */
 #else
 #define SETTLE_TICKS   (30 * XS1_TIMER_KHZ)        /* 30 ms: oscillator start-up after an enable */
 #define WAIT_TRIES     30                          /* about a minute (each try takes up to 1.8 s) */
+#define PULSE_TICKS    (300 * XS1_TIMER_KHZ)        /* 300 ms: the player polls its GPIO 24 every 20 ms */
 #endif
 
 static inline void res_setc(unsigned r, unsigned v) { asm volatile("setc res[%0], %1" :: "r"(r), "r"(v)); }
@@ -112,6 +114,26 @@ static unsigned strong_test(unsigned port, unsigned mask)
     return k;
 }
 
+/* 1P (pin 7): firmware 0118 drives it itself, both levels (its audio loop sets it on format changes), so it is
+ * driven here regardless of the survey: high, then low for 300 ms, then high again, measuring MCLK at each level.
+ * Either it selects the master clock (the 45.1584 MHz oscillator's enable pin seemed linked to it on the board), or
+ * it is the interrupt line to the player (its GPIO 24, active low): the player then reads registers 5/7/9/0x0B,
+ * which the audio tile set to recognisable values just before (it logs them). Left an input, as found. */
+static void test_1p(unsigned *k_high, unsigned *k_low)
+{
+    res_setc(PORT_1P, OPPO_PULL_NONE);          /* still an input: nothing driven yet */
+    port_out(PORT_1P, 1);                       /* its level at rest */
+    wait_ticks(SETTLE_TICKS);
+    *k_high = measure_khz();
+    port_out(PORT_1P, 0);
+    wait_ticks(SETTLE_TICKS);
+    *k_low = measure_khz();
+    wait_ticks(PULSE_TICKS - SETTLE_TICKS);
+    port_out(PORT_1P, 1);
+    wait_ticks(PULSE_TICKS);
+    oppo_pin_input(PORT_1P, OPPO_PULL_DOWN);
+}
+
 static void cat(char *s, unsigned len, const char *t) { strncat(s, t, len - strlen(s) - 1); }
 static void catc(char *s, unsigned len, char c) { char t[2] = {c, 0}; cat(s, len, t); }
 
@@ -164,6 +186,9 @@ void oppo_mclk_probe(char *report, unsigned len)
         wait_ticks(XS1_TIMER_HZ - 3 * SETTLE_TICKS);
     }
 
+    unsigned k1p_high, k1p_low;
+    test_1p(&k1p_high, &k1p_low);
+
     /* select: one output that switches the family, or one enable per oscillator */
     int sel_kind = 0, sa = -1, sb = -1, fb = family(base);
     if (fb == 441 || fb == 48)
@@ -209,13 +234,15 @@ void oppo_mclk_probe(char *report, unsigned len)
     catc(report, len, '|');
     for (unsigned i = 0; i < NCAND; i++)
     {
-        if (i == 4 || i == 8) catc(report, len, ' ');
         catc(report, len, st[i] == NOT_TESTED ? 'x' : fam_char(st[i]));
     }
     catc(report, len, '|');
     if (sel_kind == 1) { cat(report, len, cand[sa].name); catc(report, len, '>'); catc(report, len, fam_char(st[sa])); }
     else if (sel_kind == 2) { cat(report, len, cand[sa].name); catc(report, len, '+'); cat(report, len, cand[sb].name); }
     else catc(report, len, '?');
+    cat(report, len, "|1P");
+    catc(report, len, fam_char(k1p_high));
+    catc(report, len, fam_char(k1p_low));
 }
 
 unsigned oppo_mclk_measure_khz(void) { return measure_khz(); }
