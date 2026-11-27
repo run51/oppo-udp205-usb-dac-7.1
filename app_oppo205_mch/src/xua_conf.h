@@ -41,6 +41,10 @@
  * or DoP; up to DSD128 native, DSD64 DoP (MAX_FREQ 192 kHz). USB channel n goes to DSD line n (order to be checked
  * by ear against the player's DSD switches). Our lib_xua change lifts its two-channel limit. */
 #define DSD_CHANS_DAC              (6)
+/* Stream formats (lib_xua allows three, the last one being native DSD): 32-bit PCM (as OPPO's firmware offers),
+ * 24-bit PCM, raw DSD. No 16-bit alternate: 16-bit sources go through 24 bits unchanged. */
+#define STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS   (32)
+#define STREAM_FORMAT_OUTPUT_2_RESOLUTION_BITS   (24)
 #endif
 #define NUM_USB_CHAN_IN            (0)
 #define CODEC_MASTER               (0)        /* the XMOS drives BCLK and LRCK, as OPPO's firmware does */
@@ -81,7 +85,7 @@
 #if OPPO_DIAG
 #define BCD_DEVICE_N               (3)    /* diagnostic 4: pins 93-100 forced one by one, MCLK measured */
 #else
-#define BCD_DEVICE_N               (0)
+#define BCD_DEVICE_N               (1)    /* 3.11: 32-bit PCM alternate */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
