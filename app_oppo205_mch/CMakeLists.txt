@@ -7,7 +7,7 @@ project(app_oppo205_mch)
 set(APP_HW_TARGET oppo205.xn)
 set(APP_DEPENDENT_MODULES "lib_xua(5.2.0)"
                           "lib_i2c(6.4.0)")
-set(APP_COMPILER_FLAGS -O3 -report -lflash -g -Wall)
+set(APP_COMPILER_FLAGS -O3 -report -lflash -g -Wall -DXUD_OSC_MHZ=12)
 set(APP_INCLUDES src)
 # The XMOS libraries (sw_usb_audio v9.2.0 versions) live in ../sandbox; lib_xua there carries our change
 # (XUA_MCLK_COUNT_ON_AUDIO_TILE, see ../patches).

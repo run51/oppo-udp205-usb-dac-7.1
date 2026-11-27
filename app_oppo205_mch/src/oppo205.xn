@@ -14,7 +14,8 @@
   <Packages>
     <Package id="0" Type="XS2-UnA-512-TQ128">
       <Nodes>
-        <Node Id="0" InPackageId="0" Type="XS2-L16A-512" Oscillator="24MHz" SystemFrequency="500MHz" referencefrequency="100MHz">
+        <!-- X101 is a 12.000 MHz crystal (read on the board 27/11), not the 24 MHz of the XMOS reference board -->
+        <Node Id="0" InPackageId="0" Type="XS2-L16A-512" Oscillator="12MHz" SystemFrequency="500MHz" referencefrequency="100MHz">
           <Boot>
             <Source Location="SPI:bootFlash"/>
           </Boot>
@@ -54,7 +55,7 @@
             <Port Location="XS1_PORT_1D"  Name="PORT_OPPO_I2C_SDA"/>
           </Tile>
         </Node>
-        <Node Id="1" InPackageId="1" Type="periph:XS1-SU" Reference="usb_tile" Oscillator="24MHz">
+        <Node Id="1" InPackageId="1" Type="periph:XS1-SU" Reference="usb_tile" Oscillator="12MHz">
         </Node>
       </Nodes>
       <Links>

@@ -23,6 +23,10 @@ takes 1E..1K) and the MQA decoder on tile 1, so only one data line (stereo) is u
 U401/U402 (SN74LVC257A) select MT8581 (A) or XMOS (B), switched by the player (GPIO 22). Three of 1E-1H are
 DATA1-3, one is DSD3: a tone test will tell which.
 
+## Board facts read on the components (27/11)
+- X101 = 12.000 MHz crystal (the XMOS reference board uses 24 MHz): oppo205.xn says 12MHz for both nodes.
+- MCLK oscillators XU2 45.158 MHz, XO3 49.152 MHz; boot flash U105 cFeon EN25F40.
+
 ## Still open
 - MCLK reaches tile 0 only (pin 91 <-> pin 13 open, measured in ohms 27/11): lib_xua is changed
   (patches/lib_xua-5.2.0-mclk-count-on-audio-tile.patch, option XUA_MCLK_COUNT_ON_AUDIO_TILE): a tile-0 task
