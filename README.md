@@ -26,8 +26,9 @@ DATA1-3, one is DSD3: a tone test will tell which.
 ## Still open
 - MCLK on tile 1 (lib_xua needs it on the USB tile for the async feedback): pin 13 (tile-1 1L) not found with the
   beeper; to re-check in ohms. If absent: count MCLK on tile 0 (16B) and pass it to tile 1 (lib_xua change).
-- I2C to the player (slave 0x3C): probably tile-1 1C/1D (pins 121/122, from OPPO's firmware); interrupt line to the
-  player's GPIO 24: pin unknown (U408 / Q307 near CN4 are candidates).
+- I2C to the player (slave 0x3C): probably tile-1 1C/1D (pins 121/122, from OPPO's firmware), not confirmed.
+- Interrupt line to the player's GPIO 24: XMOS pin 100 = tile-0 port 4F bit 3, through U408 (TI dual buffer) - so it
+  must be driven from tile 0, and the other 4F bits (pins 96, 98, 99) must keep OPPO's levels (meaning unknown).
 - 44.1/48 kHz family MCLK selection (U104 and two oscillators; 4E/4F GPIO in OPPO's firmware?).
 - SPI flash part number (U105) for xflash.
 - Player side: the driver mutes channels 3-8 of the 7.1 DAC for the XMOS source (ES9038_Set_Volume_MCH): kernel
