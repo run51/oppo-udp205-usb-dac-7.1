@@ -66,7 +66,7 @@
 #endif
 #define BCD_DEVICE_M               (0)
 #if OPPO_DIAG
-#define BCD_DEVICE_N               (2)    /* diagnostic 3: flash layout, MCLK watch, DFU fix */
+#define BCD_DEVICE_N               (3)    /* diagnostic 4: pins 93-100 forced one by one, MCLK measured */
 #else
 #define BCD_DEVICE_N               (0)
 #endif

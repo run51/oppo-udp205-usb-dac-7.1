@@ -240,6 +240,101 @@ void oppo_mclk_probe(char *report, unsigned len)
     catc(report, len, fam_char(k1p_low));
 }
 
+/* Diagnostic 4: which of pins 93-100 (4E, 4F) selects the 49.152 MHz oscillator. Every pin was found held by
+ * something (survey of diagnostic 1: 'H' or 'L', none free), so each is forced to the opposite level for 10 ms
+ * while the rest of its port is driven to the level it already holds (no fight on those), and MCLK is measured near
+ * the end. Pairs follow if no single pin gives the 48 kHz family. A pin that moves on its own ('~') is never
+ * driven; a free one ('f') is taken as low. Everything is an input with the weak pull-down again afterwards. */
+#ifdef OPPO_SIM_PRINT
+#define FORCE_SETTLE   (XS1_TIMER_KHZ / 10)
+#define FORCE_RECOVER  (XS1_TIMER_KHZ / 10)
+#else
+#define FORCE_SETTLE   (8 * XS1_TIMER_KHZ)      /* + 1 ms of measurement: 9 ms forced */
+#define FORCE_RECOVER  (30 * XS1_TIMER_KHZ)     /* an oscillator restarting after its enable came back */
+#endif
+
+static unsigned held_e, held_f, live_e, live_f;
+
+/* Pin index 0-7: 4E bits 0-3 (pins 93 94 95 97), 4F bits 0-3 (pins 96 98 99 100) */
+static unsigned force(unsigned flip_e, unsigned flip_f)
+{
+    if (flip_e) { res_setc(PORT_4E, OPPO_PULL_NONE); port_out(PORT_4E, held_e ^ flip_e); }
+    if (flip_f) { res_setc(PORT_4F, OPPO_PULL_NONE); port_out(PORT_4F, held_f ^ flip_f); }
+    wait_ticks(FORCE_SETTLE);
+    unsigned k = measure_khz();
+    if (flip_e) oppo_pin_input(PORT_4E, OPPO_PULL_DOWN);
+    if (flip_f) oppo_pin_input(PORT_4F, OPPO_PULL_DOWN);
+    wait_ticks(FORCE_RECOVER);
+    return k;
+}
+
+static const char *pin_name[8] = {"E0", "E1", "E2", "E3", "F0", "F1", "F2", "F3"};
+static unsigned bit_e(int i) { return i < 4 ? 1u << i : 0; }
+static unsigned bit_f(int i) { return i >= 4 ? 1u << (i - 4) : 0; }
+static int usable(int i) { return i < 4 ? !(live_e & (1u << i)) : !(live_f & (1u << (i - 4))); }
+
+/* e.g. "OPPO LLHL LLLH|45|4-44 4494|E2+F1>9" */
+void oppo_force_test(char *report, unsigned len)
+{
+    char ce[4], cf[4], r[8];
+    oppo_mclk_counter_init();
+    res_setc(PORT_4E, XS1_SETC_INUSE_ON);
+    res_setc(PORT_4F, XS1_SETC_INUSE_ON);
+    oppo_pin_survey(PORT_4E, 4, ce);
+    oppo_pin_survey(PORT_4F, 4, cf);
+    held_e = held_f = live_e = live_f = 0;
+    for (int b = 0; b < 4; b++)
+    {
+        if (ce[b] == 'H') held_e |= 1u << b;
+        if (ce[b] == '~') live_e |= 1u << b;
+        if (cf[b] == 'H') held_f |= 1u << b;
+        if (cf[b] == '~') live_f |= 1u << b;
+    }
+    wait_ticks(SETTLE_TICKS);
+    unsigned base = measure_khz();
+    int fb = family(base), found = 0, pa = -1, pb = -1, first_other = -1;
+    unsigned other_khz = 0;
+    for (int i = 0; i < 8; i++)
+    {
+        if (!usable(i)) { r[i] = 'x'; continue; }
+        unsigned k = force(bit_e(i), bit_f(i));
+        r[i] = fam_char(k);
+        if (family(k) == -1 && first_other < 0) { first_other = i; other_khz = k; }
+        if (!found && family(k) != fb && family(k) > 0) { found = 1; pa = i; }
+    }
+    if (!found)
+        for (int i = 0; i < 8 && !found; i++)
+            for (int j = i + 1; j < 8 && !found; j++)
+            {
+                if (!usable(i) || !usable(j)) continue;
+                unsigned k = force(bit_e(i) | bit_e(j), bit_f(i) | bit_f(j));
+                if (family(k) != fb && family(k) > 0) { found = 2; pa = i; pb = j; }
+            }
+
+    report[0] = 0;
+    cat(report, len, "OPPO ");
+    for (int b = 0; b < 4; b++) catc(report, len, ce[b]);
+    catc(report, len, ' ');
+    for (int b = 0; b < 4; b++) catc(report, len, cf[b]);
+    catc(report, len, '|');
+    {
+        unsigned m = (base + 500) / 1000;
+        catc(report, len, '0' + (m / 10) % 10); catc(report, len, '0' + m % 10);
+    }
+    catc(report, len, '|');
+    for (int i = 0; i < 8; i++) { if (i == 4) catc(report, len, ' '); catc(report, len, r[i]); }
+    catc(report, len, '|');
+    if (found == 1) { cat(report, len, pin_name[pa]); catc(report, len, '>'); catc(report, len, fb == 441 ? '9' : '4'); }
+    else if (found == 2) { cat(report, len, pin_name[pa]); catc(report, len, '+'); cat(report, len, pin_name[pb]); catc(report, len, '>'); catc(report, len, fb == 441 ? '9' : '4'); }
+    else catc(report, len, '?');
+    if (first_other >= 0)
+    {
+        unsigned m = (other_khz + 500) / 1000;
+        catc(report, len, '|'); cat(report, len, pin_name[first_other]); catc(report, len, '=');
+        catc(report, len, '0' + (m / 10) % 10); catc(report, len, '0' + m % 10);
+    }
+}
+
 /* MCLK counter: a port clocked from MCLK through our own clock block (an input: drives nothing) */
 static volatile unsigned counter_ready = 0;
 void oppo_mclk_counter_init(void)

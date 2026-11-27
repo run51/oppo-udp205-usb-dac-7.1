@@ -23,6 +23,11 @@ void oppo_diag3_report(char *s, unsigned len);
 #else
 void oppo_diag3_report(char s[], unsigned len);
 #endif
+#ifndef __XC__
+void oppo_force_test(char *report, unsigned len);
+#else
+void oppo_force_test(char report[], unsigned len);
+#endif
 unsigned oppo_format_seq(void);
 void oppo_format_bump(void);
 #endif

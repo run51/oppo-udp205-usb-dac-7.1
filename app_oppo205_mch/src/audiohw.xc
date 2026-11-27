@@ -12,11 +12,11 @@ void AudioHwInit()
     if (probed)
         return;
     probed = 1;
-    /* Diagnostic 3: flash layout and master clock at start-up (tile 1 shows it as the USB product name); the MCLK
-     * watch (oppo_watch.xc) then reports every change through the player's log. The pin survey and the 1P test of
-     * diagnostics 1 and 2 (oppo_mclk_probe) are done. */
+    /* Diagnostic 4: which of pins 93-100 selects the 49.152 MHz oscillator (oppo_force_test); the MCLK watch
+     * (oppo_watch.xc) still reports every change through the player's log. Earlier diagnostics: pin survey and 1P
+     * (oppo_mclk_probe), flash layout (oppo_diag3_report). */
     char report[OPPO_REPORT_LEN];
-    oppo_diag3_report(report, OPPO_REPORT_LEN);
+    oppo_force_test(report, OPPO_REPORT_LEN);
     unsafe
     {
         uc_oppo_link <: (unsigned) OPPO_MSG_REPORT;
