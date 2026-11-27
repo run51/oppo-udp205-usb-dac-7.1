@@ -1,8 +1,8 @@
 diff --git a/lib_xua/api/xua_conf_default.h b/lib_xua/api/xua_conf_default.h
-index cb000587..fa448ea5 100644
+index cb000587..0d67b641 100644
 --- a/lib_xua/api/xua_conf_default.h
 +++ b/lib_xua/api/xua_conf_default.h
-@@ -1828,6 +1828,50 @@ enum USBEndpointNumber_Out
+@@ -1828,6 +1828,61 @@ enum USBEndpointNumber_Out
      (_NEED_MCLK_FOR_USB && (XUA_AUDIO_IO_TILE_NUM == XUA_XUD_TILE_NUM)) \
  )
  
@@ -46,6 +46,17 @@ index cb000587..fa448ea5 100644
 + * 100 MHz reference instead, so that AudioHub never blocks on a dead MCLK (wrong rate, but the device stays
 + * responsive). Default: 0.
 + */
++/**
++ * @brief Invert the master clock input before deriving the I2S clocks from it (xcore master), so that the I2S lines
++ * change half a master clock period away from the master clock edges. For boards that reclock the I2S lines with the
++ * master clock downstream.
++ *
++ * Default: 0 (disabled)
++ */
++#ifndef XUA_MCLK_INVERT
++#define XUA_MCLK_INVERT (0)
++#endif
++
 +#ifndef XUA_MCLK_FALLBACK_REF
 +#define XUA_MCLK_FALLBACK_REF (0)
 +#endif
@@ -443,11 +454,19 @@ index 6f018998..adb238dc 100644
  #if (DSD_CHANS_DAC > 0)
                  };
 diff --git a/lib_xua/src/core/ports/audioports.xc b/lib_xua/src/core/ports/audioports.xc
-index c1350b3d..d957c5c7 100644
+index c1350b3d..77667b8e 100644
 --- a/lib_xua/src/core/ports/audioports.xc
 +++ b/lib_xua/src/core/ports/audioports.xc
-@@ -70,6 +70,24 @@ void ConfigAudioPorts(
+@@ -68,8 +68,32 @@ void ConfigAudioPorts(
+     }
+ #endif
  
++#if XUA_MCLK_INVERT
++    /* Board option: the bit clock, word clock and data change half a master clock period away from the master clock
++     * edges (for boards that reclock the I2S lines with the master clock downstream) */
++    set_port_inv(p_mclk_in);
++#endif
++
      unsafe
      {
 +#if XUA_MCLK_FALLBACK_REF

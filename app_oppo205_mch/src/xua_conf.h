@@ -104,7 +104,7 @@
 #elif OPPO_ONE_LINE
 #define BCD_DEVICE_N               (0)
 #else
-#define BCD_DEVICE_N               (2)    /* 3.12: DATA4 (1H) for the stereo DAC */
+#define BCD_DEVICE_N               (3)    /* 3.13: master clock inverted (I2S edges between MCLK edges, like OPPO 0118) */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
@@ -148,6 +148,10 @@
  *   room after the boot loader and the factory image. 128 KB: room for OPPO's 0118 (103 KB) and our images (64 KB).
  * - The erase is done while handling the first block, as older lib_xua releases did (and OPPO's firmware). */
 #define FLASH_MAX_UPGRADE_SIZE     (128 * 1024)
+/* OPPO's firmware 0118 inverts the master clock input (1L) before deriving the I2S clocks from it, so that the I2S
+ * lines change half an MCLK period away from the MCLK edges. Without it the stereo board's DAC does not lock when the
+ * bit clock is MCLK/4 (176.4 / 192 kHz), while it does at MCLK/8 and below (27/11). */
+#define XUA_MCLK_INVERT            (1)
 #define XUA_DFU_BLOCKING_ERASE     (1)
 
 /* Bus-powered, like OPPO's firmware (configuration descriptor bmAttributes 0x80, 500 mA): in self-powered mode XUD
