@@ -63,6 +63,27 @@ Ways back to OPPO's factory firmware (all erase our upgrade image, then reboot):
 2. USB watchdog: a host resets the bus but never configures us for 5 minutes after power-up (OPPO_USB_WATCHDOG_S).
 3. The player's I2C: write 0xA5 then 0x5A to register 0x1F of 0x3C (needs the I2C pins to be right).
 Bus-powered declaration like OPPO's (no dependence on the VBUS pin).
+- With XUA_DFU_STANDALONE the flash library gets its own clock block (5): block 3 is the I2S bit clock, which keeps
+  running during DFU (checked in the image: p_flash ends with 0x506).
+- Tile 1: the supervisor (report, watchdog, revert requests, stream format) runs apart from the I2C slave, which
+  waits for SDA high before anything else: a wrong I2C pin guess cannot stall the safety features.
+
+## Diagnostic firmware (27/11, build config "diag", image out/oppo205_diag_upgrade.bin)
+Stereo only, on OPPO's own lines (1M DATA0, 1N LRCK, 1O BCLK): electrically what firmware 0118 does, plus:
+1. Pin survey, nothing driven (oppo_pins.c): 4E0-3, 4F0-3, 1P, 1E-1H (tile 0) and 1C/1D (tile 1) are read as
+   inputs with the weak pull-down, then the weak pull-up. 'f' = follows both (driven by nobody), 'H'/'L' = held
+   by another chip or a resistor, '~' = a live signal. Why: OPPO's firmware has 4E/4F set/clear helpers
+   (0x40124 -> 4F, 0x4016a -> 4E) but no caller was found, so these pins may not be outputs on this board.
+2. MCLK: frequency on 1L at rest, with the weak pull-up on all of 4E, 4F, 1P, then with each 'f' pin driven high
+   alone (drive-high mode: the other pins of the port stay undriven). A pin held by another chip is never driven.
+   No clock at all: retried for about a minute (the player may start the oscillators with its USB DAC input).
+3. I2C slave started only if 1C/1D look like an I2C bus ('H' or '~').
+4. Report as the USB product name (<60 characters, lib_xud's string buffer is 120 bytes of UTF-16), e.g.
+   "OPPO ffff ffff f ffff|45|444|4944 4444 4|E1>9 I2C HH": pins 4E0-3 4F0-3 1P 1E-1H | MCLK at rest (MHz) | weak
+   pull-up 4E 4F 1P | each free pin high (4E0-3 4F0-3 1P; 4 = 45.1584 family, 9 = 49.152, - none, ? other,
+   x not tested) | select found | I2C pins. The USB attach waits for it (75 s at most).
+5. Goes back to the factory firmware by itself if no host configured it within 5 minutes of power-up.
+Nothing is driven for MCLK select or the interrupt after the survey. Do not play audio with it.
 
 ## Safety rule
 Nothing is flashed before: MCLK routing settled, I2C pins confirmed and a recovery path in the firmware (a player
