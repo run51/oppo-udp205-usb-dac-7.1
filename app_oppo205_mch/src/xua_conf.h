@@ -119,7 +119,7 @@
 #elif OPPO_TWO_USB
 #define BCD_DEVICE_N               (1)    /* 3.91: two USB channels */
 #else
-#define BCD_DEVICE_N               (5)    /* 3.15: 4E driven like OPPO 0118 (pins held by the board kept), 4F enabled */
+#define BCD_DEVICE_N               (6)    /* 3.16: software bit clock (data port clocked by MCLK), like OPPO 0118 */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
@@ -172,6 +172,12 @@
  * DAC unlocked at 192 kHz (27/11). */
 #ifndef XUA_I2S_CLK_FROM_PIN
 #define XUA_I2S_CLK_FROM_PIN       (1)
+#endif
+/* ... and generates the bit clock as a data port clocked by the master clock, fed with a 1100... pattern (its audio
+ * loop wrote the pattern; here a task of its own does), rather than as a clock block's output. 3.15 (4E/4F driven as
+ * 0118 does) still left the stereo DAC without a usable bit clock at 192 kHz while 0118's same 12.288 MHz reaches it. */
+#ifndef XUA_I2S_BCLK_SOFT
+#define XUA_I2S_BCLK_SOFT          (1)
 #endif
 #define XUA_DFU_BLOCKING_ERASE     (1)
 

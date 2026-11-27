@@ -1,8 +1,8 @@
 diff --git a/lib_xua/api/xua_conf_default.h b/lib_xua/api/xua_conf_default.h
-index cb000587..5038696c 100644
+index cb000587..f6c44189 100644
 --- a/lib_xua/api/xua_conf_default.h
 +++ b/lib_xua/api/xua_conf_default.h
-@@ -1828,6 +1828,71 @@ enum USBEndpointNumber_Out
+@@ -1828,6 +1828,85 @@ enum USBEndpointNumber_Out
      (_NEED_MCLK_FOR_USB && (XUA_AUDIO_IO_TILE_NUM == XUA_XUD_TILE_NUM)) \
  )
  
@@ -65,6 +65,20 @@ index cb000587..5038696c 100644
 + */
 +#ifndef XUA_I2S_CLK_FROM_PIN
 +#define XUA_I2S_CLK_FROM_PIN (0)
++#endif
++
++/**
++ * @brief xcore master: generate the bit clock (and the DSD clock) as XMOS's older reference designs did: a data port
++ * clocked by the master clock, fed with a 1100... pattern by a task of its own (the application runs
++ * xua_bclk_soft_task() on the audio tile). Needs XUA_I2S_CLK_FROM_PIN.
++ *
++ * Default: 0 (disabled)
++ */
++#ifndef XUA_I2S_BCLK_SOFT
++#define XUA_I2S_BCLK_SOFT (0)
++#endif
++#if XUA_I2S_BCLK_SOFT && !XUA_I2S_CLK_FROM_PIN
++#error "XUA_I2S_BCLK_SOFT needs XUA_I2S_CLK_FROM_PIN"
 +#endif
 +
 +#ifndef XUA_MCLK_FALLBACK_REF
@@ -135,11 +149,36 @@ index a447c1c6..e677a5c9 100644
      }
  }
  
+diff --git a/lib_xua/src/core/audiohub/audiohub_initport.xc b/lib_xua/src/core/audiohub/audiohub_initport.xc
+index dad0b155..59193b92 100644
+--- a/lib_xua/src/core/audiohub/audiohub_initport.xc
++++ b/lib_xua/src/core/audiohub/audiohub_initport.xc
+@@ -84,8 +84,10 @@ void InitPorts_master(buffered _XUA_CLK_DIR port:32 p_lrclk, buffered _XUA_CLK_D
+     } /* if (!dsdMode) */
+     else
+     {
++#if !XUA_I2S_BCLK_SOFT
+         /* p_dsd_clk must start high */
+         p_dsd_clk <: 0x80000000;
++#endif
+     }
+ #endif
+ }
 diff --git a/lib_xua/src/core/audiohub/xua_audiohub.xc b/lib_xua/src/core/audiohub/xua_audiohub.xc
-index 6478103f..183de674 100755
+index 6478103f..05ae2e72 100755
 --- a/lib_xua/src/core/audiohub/xua_audiohub.xc
 +++ b/lib_xua/src/core/audiohub/xua_audiohub.xc
-@@ -74,7 +74,11 @@ void InitPorts_master
+@@ -41,6 +41,9 @@
+ #endif
+ 
+ #include "xua_commands.h"
++#if XUA_I2S_BCLK_SOFT
++void xua_bclk_soft_pause(void);
++#endif
+ #include "xc_ptr.h"
+ 
+ #define DEBUG_UNIT XUA_AUDIOHUB
+@@ -74,7 +77,11 @@ void InitPorts_master
      buffered in port:32  (&?p_i2s_adc)[I2S_WIRES_ADC]);
  
  
@@ -151,7 +190,7 @@ index 6478103f..183de674 100755
  
  #if (DSD_CHANS_DAC != 0) && (NUM_USB_CHAN_OUT > 0)
  #include "audiohub_dsd.h"
-@@ -206,8 +210,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -206,8 +213,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
      unsigned dsdMarker = DSD_MARKER_2;    /* This alternates between DSD_MARKER_1 and DSD_MARKER_2 */
      int dsdCount = 0;
      int everyOther = 1;
@@ -163,7 +202,7 @@ index 6478103f..183de674 100755
  #endif
      unsigned underflowWord = 0;
  
-@@ -300,9 +305,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -300,9 +308,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
          {
  #if (DSD_CHANS_DAC != 0) && (NUM_USB_CHAN_OUT > 0)
              if(dsdMode == DSD_MODE_NATIVE)
@@ -175,7 +214,25 @@ index 6478103f..183de674 100755
              else
  #endif
              {
-@@ -709,7 +714,7 @@ void check_and_enter_dfu(unsigned curSamFreq, chanend c_aud, server interface i_
+@@ -530,9 +538,17 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+ #if (I2S_CHANS_ADC != 0) || (I2S_CHANS_DAC != 0)
+                 // Set clocks low
+                 p_lrclk <: 0;
++#if XUA_I2S_BCLK_SOFT
++                xua_bclk_soft_pause();
++#else
+                 p_bclk <: 0;
+ #endif
++#endif
++#if XUA_I2S_BCLK_SOFT
++                xua_bclk_soft_pause();
++#else
+                 p_dsd_clk <: 0;
++#endif
+                 return 0;
+             }
+ #endif
+@@ -709,7 +725,7 @@ void check_and_enter_dfu(unsigned curSamFreq, chanend c_aud, server interface i_
             [[combine]]
              par
              {
@@ -184,7 +241,7 @@ index 6478103f..183de674 100755
                  DFUHandler(dfuInterface, null);
  #endif
                  /* This never exits because we set DFU mode*/
-@@ -754,7 +759,11 @@ void XUA_AudioHub(chanend ?c_aud, clock ?clk_audio_mclk, clock ?clk_audio_bclk,
+@@ -754,7 +770,11 @@ void XUA_AudioHub(chanend ?c_aud, clock ?clk_audio_mclk, clock ?clk_audio_bclk,
      unsigned adatSmuxMode = 0;
      unsigned adatMultiple = 0;
  #endif
@@ -196,6 +253,43 @@ index 6478103f..183de674 100755
      unsigned curSamRes_DAC = STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS; /* Default to something reasonable */
      unsigned curSamRes_ADC = STREAM_FORMAT_INPUT_1_RESOLUTION_BITS; /* Default to something reasonable - note, currently this never changes*/
      unsigned command = XUA_AUDCTL_NO_COMMAND;
+diff --git a/lib_xua/src/core/audiohub/xua_audiohub_st.h b/lib_xua/src/core/audiohub/xua_audiohub_st.h
+index 08fdcfe0..27c42911 100644
+--- a/lib_xua/src/core/audiohub/xua_audiohub_st.h
++++ b/lib_xua/src/core/audiohub/xua_audiohub_st.h
+@@ -2,6 +2,9 @@
+ // This Software is subject to the terms of the XMOS Public Licence: Version 1.
+ 
+ #include "xua_commands.h"
++#if XUA_I2S_BCLK_SOFT
++void xua_bclk_soft_pause(void);
++#endif
+ 
+ static inline void StartSampleTransfer(chanend ?c_aud, const unsigned underflowWord)
+ {
+@@ -26,14 +29,22 @@ static inline void CompleteSampleTransferUsbChans(chanend ?c_aud, const int read
+ #if (I2S_CHANS_ADC != 0 || I2S_CHANS_DAC != 0)
+             /* Set clocks low */
+             p_lrclk <: 0;
++#if XUA_I2S_BCLK_SOFT
++            xua_bclk_soft_pause();
++#else
+             p_bclk <: 0;
++#endif
+ #endif
+         }
+         else
+         {
+ #if(DSD_CHANS_DAC != 0)
+             /* DSD Clock might not be shared with lrclk or bclk... */
++#if XUA_I2S_BCLK_SOFT
++            xua_bclk_soft_pause();
++#else
+             p_dsd_clk <: 0;
++#endif
+ #endif
+         }
+ #endif
 diff --git a/lib_xua/src/core/buffer/ep/ep_buffer.xc b/lib_xua/src/core/buffer/ep/ep_buffer.xc
 index 2e33f890..c8e919ab 100644
 --- a/lib_xua/src/core/buffer/ep/ep_buffer.xc
@@ -464,13 +558,17 @@ index 6f018998..adb238dc 100644
  #if (DSD_CHANS_DAC > 0)
                  };
 diff --git a/lib_xua/src/core/ports/audioports.xc b/lib_xua/src/core/ports/audioports.xc
-index c1350b3d..08c60a48 100644
+index c1350b3d..b86fdecd 100644
 --- a/lib_xua/src/core/ports/audioports.xc
 +++ b/lib_xua/src/core/ports/audioports.xc
-@@ -6,6 +6,19 @@
+@@ -6,6 +6,23 @@
  #include "audioports.h"
  #include "xassert.h"
  
++#if XUA_I2S_BCLK_SOFT
++void xua_bclk_soft_pause(void);
++void xua_bclk_soft_run(unsigned res_id, unsigned divide);
++#endif
 +#if XUA_I2S_CLK_FROM_PIN
 +/* Board option (CODEC_MASTER == 0): the word clock and the data ports are clocked by a second clock block whose source
 + * is the bit clock PIN, as in XMOS's older reference design (OPPO's 0118 firmware), instead of by the bit clock's own
@@ -487,10 +585,13 @@ index c1350b3d..08c60a48 100644
  void ConfigAudioPorts(
  #if (I2S_CHANS_DAC != 0) || (DSD_CHANS_DAC != 0)
      buffered out port:32 p_i2s_dac[],
-@@ -45,6 +58,10 @@ void ConfigAudioPorts(
+@@ -45,6 +62,13 @@ void ConfigAudioPorts(
  
      /* Note this call to stop_clock() will pause forever if the port clocking the clock-block is not low.
       * deliver() should return with this being the case */
++#if XUA_I2S_BCLK_SOFT
++    xua_bclk_soft_pause();          /* leaves the bit clock pin low */
++#endif
 +#if XUA_I2S_CLK_FROM_PIN
 +    /* While the bit clock still runs: a clock block stops on a low source */
 +    pin_clk_stop();
@@ -498,7 +599,7 @@ index c1350b3d..08c60a48 100644
      stop_clock(clk_audio_bclk);
  
      /* When in DSD mode p_lrclk is null, so check here (allows code reuse) */
-@@ -68,8 +85,32 @@ void ConfigAudioPorts(
+@@ -68,11 +92,47 @@ void ConfigAudioPorts(
      }
  #endif
  
@@ -510,6 +611,9 @@ index c1350b3d..08c60a48 100644
 +
      unsafe
      {
+-        /* Clock bitclock clock block from master clock pin (divided) */
+-        configure_clock_src_divide(clk_audio_bclk, (port) p_mclk_in, (divide/2));
++        int have_mclk = 1;
 +#if XUA_MCLK_FALLBACK_REF
 +        /* Does the master clock toggle? Sample its pin for 20 us (any MCLK above 100 kHz shows both levels). */
 +        int seen0 = 0, seen1 = 0;
@@ -523,15 +627,29 @@ index c1350b3d..08c60a48 100644
 +            if (v) seen1 = 1; else seen0 = 1;
 +            t :> now;
 +        } while (!(seen0 && seen1) && (now - t0) < 2000);
-+        if (!(seen0 && seen1))
++        have_mclk = seen0 && seen1;
++#endif
++#if XUA_I2S_BCLK_SOFT
++        if (!have_mclk)
++            configure_clock_ref(clk_audio_bclk, 1);                     /* no MCLK: 50 MHz, the ports never block */
++        else
++            configure_clock_src(clk_audio_bclk, (port) p_mclk_in);      /* the master clock, undivided */
++        /* The bit clock pin is a data port clocked by the master clock (fed by xua_bclk_soft_task) */
++        set_port_mode_data(p_bclk);
++        configure_out_port_no_ready(p_bclk, clk_audio_bclk, 0);
++#else
++        if (!have_mclk)
 +            /* No MCLK: bit clock from the 100 MHz reference so that the ports never block */
 +            configure_clock_ref(clk_audio_bclk, (divide/2));
 +        else
-+#endif
-         /* Clock bitclock clock block from master clock pin (divided) */
-         configure_clock_src_divide(clk_audio_bclk, (port) p_mclk_in, (divide/2));
++            /* Clock bitclock clock block from master clock pin (divided) */
++            configure_clock_src_divide(clk_audio_bclk, (port) p_mclk_in, (divide/2));
          configure_port_clock_output(p_bclk, clk_audio_bclk);
-@@ -130,8 +171,28 @@ void ConfigAudioPorts(
++#endif
+     }
+ 
+     if(!isnull(p_lrclk))
+@@ -130,8 +190,35 @@ void ConfigAudioPorts(
      }
  #endif
  
@@ -557,9 +675,74 @@ index c1350b3d..08c60a48 100644
 +#if XUA_I2S_CLK_FROM_PIN && (CODEC_MASTER == 0)
 +    asm volatile("setc res[%0], %1" :: "r"(XUA_I2S_PIN_CLKBLK), "r"(XS1_SETC_RUN_STARTR));
 +#endif
++#if XUA_I2S_BCLK_SOFT && (CODEC_MASTER == 0)
++    {
++        unsigned id;
++        asm volatile("mov %0, %1" : "=r"(id) : "r"(p_bclk));
++        xua_bclk_soft_run(id, divide);
++    }
++#endif
  
  #endif //#if (I2S_CHANS_DAC != 0) || (I2S_CHANS_ADC != 0)
  }
+diff --git a/lib_xua/src/core/ports/bclk_soft.c b/lib_xua/src/core/ports/bclk_soft.c
+new file mode 100644
+index 00000000..f9a2343f
+--- /dev/null
++++ b/lib_xua/src/core/ports/bclk_soft.c
+@@ -0,0 +1,52 @@
++// Copyright 2026. This Software is subject to the terms of the XMOS Public Licence: Version 1.
++// XUA_I2S_BCLK_SOFT: the bit clock (or DSD clock) is a data port clocked by the master clock, fed with a 1100...
++// pattern by a task of its own, as XMOS's older reference design generated it (OPPO's 0118 firmware). With
++// XUA_I2S_CLK_FROM_PIN the word clock and data ports are clocked from that pin. The audio hub pauses the task before
++// it touches the port (reconfiguration, clocks low) and restarts it with the new divide.
++#include <xs1.h>
++#include "xua.h"
++
++#if XUA_I2S_BCLK_SOFT
++static volatile unsigned g_run = 0;     /* 1: the task outputs g_pat on g_port */
++static volatile unsigned g_req = 0;     /* pause request number */
++static volatile unsigned g_ack = 0;     /* last pause request the task saw while not outputting */
++static volatile unsigned g_pat = 0;
++static volatile unsigned g_port = 0;
++
++void xua_bclk_soft_task(void)
++{
++    for (;;)
++    {
++        if (g_run)
++            asm volatile("out res[%0], %1" :: "r"(g_port), "r"(g_pat));    /* blocks until the port has room */
++        else
++            g_ack = g_req;
++    }
++}
++
++/* Returns once the task has stopped writing the port (the pin is left low: the pattern's last bit is 0). */
++void xua_bclk_soft_pause(void)
++{
++    if (!g_run)
++        return;
++    g_run = 0;
++    unsigned r = g_req + 1;
++    g_req = r;
++    while (g_ack != r)
++        ;
++}
++
++/* divide = master clock periods per bit clock period (2..32, even). The port's clock must already run. */
++void xua_bclk_soft_run(unsigned res_id, unsigned divide)
++{
++    unsigned p = 0;
++    if (divide < 2)
++        divide = 2;
++    for (unsigned i = 0; i < 32; i++)
++        if ((i % divide) < divide / 2)
++            p |= 1u << i;          /* out shifts LSB first: high half first, so bit 31 is low */
++    g_port = res_id;
++    g_pat = p;
++    g_run = 1;
++}
++#endif
 diff --git a/lib_xua/src/core/uac_hwresources.h b/lib_xua/src/core/uac_hwresources.h
 index 4cd6cdf7..293889d5 100644
 --- a/lib_xua/src/core/uac_hwresources.h
