@@ -83,6 +83,8 @@
  *   alt 4  DSD raw     5.1   up to DSD128      (176.4 kHz words: 6 x 4 x 24 = 576 bytes)
  *   alt 5  DSD raw     7.1   up to DSD128      (192 kHz words: 8 x 4 x 25 = 800 bytes; channels 7-8 unused, the
  *                                               board has six DSD lines)
+ *   alt 6  PCM 24-bit  5.1   up to 384 kHz     (3-byte samples: 6 x 3 x 49 = 882 bytes; 32-bit samples would need
+ *                                               1176 bytes)
  * Linux enables native DSD (DSD_U32_BE) on every raw alternate of OPPO devices (vendor 0x22D9) and picks the
  * alternate by channel count (alts 3 and 4). OPPO's Windows driver (Thesycon, bdp 3.34) offers native DSD only for
  * the selected PCM format's raw twin of the same channel count (its first one): alt 5 is the 7.1 format's twin, so
@@ -90,32 +92,38 @@
  * setting (or the driver's automatic mode, registry StreamFormatSelectionMode = 2). The packet sizes are the
  * driver's own check: ceil(rate / 8000) + 1 samples. The hub gets only the format's channels (XUA_COMPACT_OUT) and
  * in stereo drives DATA0 (1M) and its copy on 1H only. */
-#define OUTPUT_FORMAT_COUNT                      (5)
+#define OUTPUT_FORMAT_COUNT                      (6)
 #define STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS   (32)
 #define STREAM_FORMAT_OUTPUT_2_RESOLUTION_BITS   (32)
 #define STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS   (32)
 #define STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS   (32)
 #define STREAM_FORMAT_OUTPUT_5_RESOLUTION_BITS   (32)
+#define STREAM_FORMAT_OUTPUT_6_RESOLUTION_BITS   (24)
+#define HS_STREAM_FORMAT_OUTPUT_6_SUBSLOT_BYTES  (3)
 #define STREAM_FORMAT_OUTPUT_1_DATAFORMAT        UAC_FORMAT_TYPEI_PCM
 #define STREAM_FORMAT_OUTPUT_2_DATAFORMAT        UAC_FORMAT_TYPEI_PCM
 #define STREAM_FORMAT_OUTPUT_3_DATAFORMAT        UAC_FORMAT_TYPEI_RAW_DATA
 #define STREAM_FORMAT_OUTPUT_4_DATAFORMAT        UAC_FORMAT_TYPEI_RAW_DATA
 #define STREAM_FORMAT_OUTPUT_5_DATAFORMAT        UAC_FORMAT_TYPEI_RAW_DATA
+#define STREAM_FORMAT_OUTPUT_6_DATAFORMAT        UAC_FORMAT_TYPEI_PCM
 #define HS_STREAM_FORMAT_OUTPUT_1_CHAN_COUNT     (8)
 #define HS_STREAM_FORMAT_OUTPUT_2_CHAN_COUNT     (2)
 #define HS_STREAM_FORMAT_OUTPUT_3_CHAN_COUNT     (2)
 #define HS_STREAM_FORMAT_OUTPUT_4_CHAN_COUNT     (6)
 #define HS_STREAM_FORMAT_OUTPUT_5_CHAN_COUNT     (8)
+#define HS_STREAM_FORMAT_OUTPUT_6_CHAN_COUNT     (6)
 #define HS_STREAM_FORMAT_OUTPUT_1_MAX_FREQ       (192000)
 #define HS_STREAM_FORMAT_OUTPUT_2_MAX_FREQ       (768000)
 #define HS_STREAM_FORMAT_OUTPUT_3_MAX_FREQ       (768000)
 #define HS_STREAM_FORMAT_OUTPUT_4_MAX_FREQ       (176400)
 #define HS_STREAM_FORMAT_OUTPUT_5_MAX_FREQ       (192000)
+#define HS_STREAM_FORMAT_OUTPUT_6_MAX_FREQ       (384000)
 #define XUA_OUT_CHANNEL_CONFIG_1                 (0x0000063F)   /* FL FR FC LFE BL BR SL SR */
 #define XUA_OUT_CHANNEL_CONFIG_2                 (0x00000003)   /* FL FR */
 #define XUA_OUT_CHANNEL_CONFIG_3                 (0x00000003)
 #define XUA_OUT_CHANNEL_CONFIG_4                 (0x0000003F)   /* FL FR FC LFE BL BR */
 #define XUA_OUT_CHANNEL_CONFIG_5                 (0x0000063F)   /* FL FR FC LFE BL BR SL SR */
+#define XUA_OUT_CHANNEL_CONFIG_6                 (0x0000003F)   /* FL FR FC LFE BL BR */
 #define XUA_COMPACT_OUT                          (1)
 #ifndef XUA_COMPACT_OUT_EXTRA_WIRE
 #define XUA_COMPACT_OUT_EXTRA_WIRE               (4)            /* 1H: the copy of FL/FR (oppo_stereo.c) */
@@ -176,7 +184,7 @@
 #else
 #undef BCD_DEVICE_M
 #define BCD_DEVICE_M               (3)    /* 3.3x: stereo formats up to 768 kHz / DSD512 next to 7.1 */
-#define BCD_DEVICE_N               (4)    /* 3.34 */
+#define BCD_DEVICE_N               (5)    /* 3.35 */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
