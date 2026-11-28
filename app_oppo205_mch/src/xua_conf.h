@@ -69,10 +69,49 @@
 #else
 #define DSD_CHANS_DAC              (6)
 #endif
-/* Stream formats (lib_xua allows three, the last one being native DSD): 32-bit PCM (as OPPO's firmware offers),
- * 24-bit PCM, raw DSD. No 16-bit alternate: 16-bit sources go through 24 bits unchanged. */
+#if OPPO_ONE_LINE || OPPO_TWO_USB
+/* Test builds: 32-bit PCM, 24-bit PCM, raw DSD */
 #define STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS   (32)
 #define STREAM_FORMAT_OUTPUT_2_RESOLUTION_BITS   (24)
+#else
+/* 3.30: four stream formats (our lib_xua change allows four, each with its own channel count, highest rate and
+ * channel configuration), the stereo ones reaching OPPO's own limits (0118: PCM 768 kHz, DSD512), within USB 2.0's
+ * 1024 bytes per microframe:
+ *   alt 1  PCM 32-bit  7.1   up to 192 kHz     (8 x 4 x 25 = 800 bytes)
+ *   alt 2  PCM 32-bit  2.0   up to 768 kHz     (2 x 4 x 97 = 776 bytes; DoP up to DSD256)
+ *   alt 3  DSD raw     2.0   up to DSD512      (705.6 kHz words: 2 x 4 x 90 = 720 bytes)
+ *   alt 4  DSD raw     5.1   up to DSD128      (176.4 kHz words: 6 x 4 x 24 = 576 bytes)
+ * Linux enables native DSD (DSD_U32_BE) on every raw alternate of OPPO devices (vendor 0x22D9). The hub gets only
+ * the format's channels (XUA_COMPACT_OUT) and in stereo drives DATA0 (1M) and its copy on 1H only. */
+#define OUTPUT_FORMAT_COUNT                      (4)
+#define STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS   (32)
+#define STREAM_FORMAT_OUTPUT_2_RESOLUTION_BITS   (32)
+#define STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS   (32)
+#define STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS   (32)
+#define STREAM_FORMAT_OUTPUT_1_DATAFORMAT        UAC_FORMAT_TYPEI_PCM
+#define STREAM_FORMAT_OUTPUT_2_DATAFORMAT        UAC_FORMAT_TYPEI_PCM
+#define STREAM_FORMAT_OUTPUT_3_DATAFORMAT        UAC_FORMAT_TYPEI_RAW_DATA
+#define STREAM_FORMAT_OUTPUT_4_DATAFORMAT        UAC_FORMAT_TYPEI_RAW_DATA
+#define HS_STREAM_FORMAT_OUTPUT_1_CHAN_COUNT     (8)
+#define HS_STREAM_FORMAT_OUTPUT_2_CHAN_COUNT     (2)
+#define HS_STREAM_FORMAT_OUTPUT_3_CHAN_COUNT     (2)
+#define HS_STREAM_FORMAT_OUTPUT_4_CHAN_COUNT     (6)
+#define HS_STREAM_FORMAT_OUTPUT_1_MAX_FREQ       (192000)
+#define HS_STREAM_FORMAT_OUTPUT_2_MAX_FREQ       (768000)
+#define HS_STREAM_FORMAT_OUTPUT_3_MAX_FREQ       (705600)
+#define HS_STREAM_FORMAT_OUTPUT_4_MAX_FREQ       (176400)
+#define XUA_OUT_CHANNEL_CONFIG_1                 (0x0000063F)   /* FL FR FC LFE BL BR SL SR */
+#define XUA_OUT_CHANNEL_CONFIG_2                 (0x00000003)   /* FL FR */
+#define XUA_OUT_CHANNEL_CONFIG_3                 (0x00000003)
+#define XUA_OUT_CHANNEL_CONFIG_4                 (0x0000003F)   /* FL FR FC LFE BL BR */
+#define XUA_COMPACT_OUT                          (1)
+#ifndef XUA_COMPACT_OUT_EXTRA_WIRE
+#define XUA_COMPACT_OUT_EXTRA_WIRE               (4)            /* 1H: the copy of FL/FR (oppo_stereo.c) */
+#endif
+#ifndef XUA_PIPELINED_XFER
+#define XUA_PIPELINED_XFER                       (1)            /* stereo: samples requested one frame ahead */
+#endif
+#endif
 #endif
 #define NUM_USB_CHAN_IN            (0)
 #define CODEC_MASTER               (0)        /* the XMOS drives BCLK and LRCK, as OPPO's firmware does */
@@ -87,7 +126,11 @@
 #define MCLK_441                   (1024*44100)   /* 45.1584 MHz */
 #define MCLK_48                    (1024*48000)   /* 49.152 MHz */
 #define MIN_FREQ                   (44100)
+#if OPPO_DIAG || OPPO_ONE_LINE || OPPO_TWO_USB
 #define MAX_FREQ                   (192000)
+#else
+#define MAX_FREQ                   (768000)       /* 3.30: stereo formats up to 768 kHz / DSD512 */
+#endif
 
 /* Same identity as OPPO's firmware, so that OPPO's Windows driver and its DFU tool still work. */
 #define VENDOR_ID                  (0x22D9)
@@ -120,8 +163,8 @@
 #define BCD_DEVICE_N               (1)    /* 3.91: two USB channels */
 #else
 #undef BCD_DEVICE_M
-#define BCD_DEVICE_M               (2)    /* 3.2x: the board switches (4E/4F) driven as OPPO 0118 does */
-#define BCD_DEVICE_N               (1)    /* 3.21 */
+#define BCD_DEVICE_M               (3)    /* 3.3x: stereo formats up to 768 kHz / DSD512 next to 7.1 */
+#define BCD_DEVICE_N               (0)    /* 3.30 */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
@@ -165,25 +208,21 @@
  *   room after the boot loader and the factory image. 128 KB: room for OPPO's 0118 (103 KB) and our images (64 KB).
  * - The erase is done while handling the first block, as older lib_xua releases did (and OPPO's firmware). */
 #define FLASH_MAX_UPGRADE_SIZE     (128 * 1024)
-/* OPPO's firmware 0118 inverts the master clock input (1L) before deriving the I2S clocks from it, so that the I2S
- * lines change half an MCLK period away from the MCLK edges. Without it the stereo board's DAC does not lock when the
- * bit clock is MCLK/4 (176.4 / 192 kHz), while it does at MCLK/8 and below (27/11). */
+/* I2S clocks exactly as OPPO's 0118 makes them (its ConfigAudioPorts at 0x42402, decoded 28/11): master clock input
+ * inverted (setc 0x600f on 1L), bit clock = a clock block dividing it (divide 1 at 768 kHz: BCLK = MCLK), output on
+ * 1O, word clock and data clocked by that same clock block - lib_xua's own scheme plus the inversion. The stereo DAC's
+ * failure above 96 kHz was the board switches (4F, 3.21), not the clocks: the software bit clock and the pin-clocked
+ * word clock tried in 3.14-3.16 are off again (they cannot do BCLK = MCLK anyway). */
 #define XUA_MCLK_INVERT            (1)
-/* 0118 (XMOS's older reference design) also clocks the word clock and the data from the bit clock PIN (a second clock
- * block), not from the bit clock's clock block. 3.13 (MCLK inverted) and 3.91 (two USB channels) still left the stereo
- * DAC unlocked at 192 kHz (27/11). */
 #ifndef XUA_I2S_CLK_FROM_PIN
-#define XUA_I2S_CLK_FROM_PIN       (1)
+#define XUA_I2S_CLK_FROM_PIN       (0)
 #endif
-/* ... and generates the bit clock as a data port clocked by the master clock, fed with a 1100... pattern (its audio
- * loop wrote the pattern; here a task of its own does), rather than as a clock block's output. 3.15 (4E/4F driven as
- * 0118 does) still left the stereo DAC without a usable bit clock at 192 kHz while 0118's same 12.288 MHz reaches it. */
 /* 3.19: report the free tile-0 pins in registers (oppo_watch.xc) */
 #ifndef OPPO_PIN_WATCH
 #define OPPO_PIN_WATCH             (1)
 #endif
 #ifndef XUA_I2S_BCLK_SOFT
-#define XUA_I2S_BCLK_SOFT          (1)
+#define XUA_I2S_BCLK_SOFT          (0)
 #endif
 #define XUA_DFU_BLOCKING_ERASE     (1)
 

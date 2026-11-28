@@ -37,13 +37,15 @@
             <!-- 1H = "DATA4" for the stereo board's DAC in PCM (service manual: DAC_I2S_DATA4_DSD3), DSD3 in DSD -->
             <Port Location="XS1_PORT_1H"  Name="PORT_I2S_DAC4"/>
             <!-- DSD (service manual fig. 3.3.1.1): XMOS_I2S_BCLK_DSD_CLK, LRCK_DSD0, DATA0_DSD1, DATA1_DSD2, DSD3,
-                 DATA2_DSD4, DATA3_DSD5. Same pins as the I2S lines; lib_xua sets them up for DSD by hand. -->
+                 DATA2_DSD4, DATA3_DSD5. Same pins as the I2S lines; lib_xua sets them up for DSD by hand. DATA1_DSD2
+                 and DATA2_DSD4 are single nets, so the 27/11 finding (DATA1 is 1F, DATA2 is 1E) holds for DSD2/DSD4
+                 too (3.30; 3.10 to 3.21 had them the other way round, which only matters for multichannel DSD) -->
             <Port Location="XS1_PORT_1O"  Name="PORT_DSD_CLK"/>
             <Port Location="XS1_PORT_1N"  Name="PORT_DSD_DAC0"/>
             <Port Location="XS1_PORT_1M"  Name="PORT_DSD_DAC1"/>
-            <Port Location="XS1_PORT_1E"  Name="PORT_DSD_DAC2"/>
+            <Port Location="XS1_PORT_1F"  Name="PORT_DSD_DAC2"/>
             <Port Location="XS1_PORT_1H"  Name="PORT_DSD_DAC3"/>
-            <Port Location="XS1_PORT_1F"  Name="PORT_DSD_DAC4"/>
+            <Port Location="XS1_PORT_1E"  Name="PORT_DSD_DAC4"/>
             <Port Location="XS1_PORT_1G"  Name="PORT_DSD_DAC5"/>
             <Port Location="XS1_PORT_1P"  Name="PORT_DSD_PCM_FLAG"/>
             <!-- MCLK timestamps for the USB feedback: MCLK only reaches tile 0 (pin 91 <-> 13 open), like OPPO's 16B counter -->

@@ -1,8 +1,168 @@
 diff --git a/lib_xua/api/xua_conf_default.h b/lib_xua/api/xua_conf_default.h
-index cb000587..f6c44189 100644
+index cb000587..c4db226f 100644
 --- a/lib_xua/api/xua_conf_default.h
 +++ b/lib_xua/api/xua_conf_default.h
-@@ -1828,6 +1828,85 @@ enum USBEndpointNumber_Out
+@@ -856,8 +856,8 @@
+     #endif
+ #endif
+ 
+-#if(OUTPUT_FORMAT_COUNT > 3)
+-    #error only OUTPUT_FORMAT_COUNT of 3 or less supported
++#if(OUTPUT_FORMAT_COUNT > 4)
++    #error only OUTPUT_FORMAT_COUNT of 4 or less supported
+ #endif
+ 
+ #if defined(NATIVE_DSD) && (OUTPUT_FORMAT_COUNT == 1)
+@@ -918,6 +918,10 @@
+     #endif
+ #endif
+ 
++#ifndef STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS
++    #define STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS          32
++#endif
++
+ /* Default resolutions for HS */
+ #ifndef HS_STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS
+     #define HS_STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS   STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS
+@@ -930,6 +934,9 @@
+ #ifndef  HS_STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS
+     #define HS_STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS   STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS
+ #endif
++#ifndef  HS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS
++    #define HS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS   STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS
++#endif
+ 
+ /* Default resolutions for FS (same as HS) */
+ #ifndef FS_STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS
+@@ -943,6 +950,9 @@
+ #ifndef FS_STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS
+     #define FS_STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS   STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS
+ #endif
++#ifndef FS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS
++    #define FS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS   STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS
++#endif
+ 
+ /* Default sample subslot sizes (based on resolution) */
+ 
+@@ -996,6 +1006,13 @@
+         #define HS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES        (HS_STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS/8)
+     #endif
+ #endif
++#ifndef HS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES
++    #if (HS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS == 24)
++        #define HS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES        4
++    #else
++        #define HS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES        (HS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS/8)
++    #endif
++#endif
+ 
+ /* Default sub-slot sizes for full-speed operation */
+ 
+@@ -1035,6 +1052,9 @@
+ #ifndef FS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES
+     #define FS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES            (FS_STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS/8)
+ #endif
++#ifndef FS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES
++    #define FS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES            (FS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS/8)
++#endif
+ 
+ /* Setup default audio data formats */
+ 
+@@ -1077,6 +1097,14 @@
+     #endif
+ #endif
+ 
++#ifndef STREAM_FORMAT_OUTPUT_4_DATAFORMAT
++    #if (NATIVE_DSD_FORMAT_NUM == 4)
++        #define STREAM_FORMAT_OUTPUT_4_DATAFORMAT               UAC_FORMAT_TYPEI_RAW_DATA
++    #else
++        #define STREAM_FORMAT_OUTPUT_4_DATAFORMAT               UAC_FORMAT_TYPEI_PCM
++    #endif
++#endif
++
+ /***** INPUT STREAMS FORMAT ******/
+ 
+ /**
+@@ -1160,6 +1188,25 @@
+     #define HS_STREAM_FORMAT_OUTPUT_3_CHAN_COUNT            NUM_USB_CHAN_OUT
+ #endif
+ 
++#ifndef HS_STREAM_FORMAT_OUTPUT_4_CHAN_COUNT
++    #define HS_STREAM_FORMAT_OUTPUT_4_CHAN_COUNT            NUM_USB_CHAN_OUT
++#endif
++
++/* Our change: highest sample rate of each output format (its maximum packet size), and its channel configuration
++ * (bmChannelConfig). Defaults: MAX_FREQ and XUA_OUT_CHANNEL_CONFIG. */
++#ifndef HS_STREAM_FORMAT_OUTPUT_1_MAX_FREQ
++    #define HS_STREAM_FORMAT_OUTPUT_1_MAX_FREQ              MAX_FREQ
++#endif
++#ifndef HS_STREAM_FORMAT_OUTPUT_2_MAX_FREQ
++    #define HS_STREAM_FORMAT_OUTPUT_2_MAX_FREQ              MAX_FREQ
++#endif
++#ifndef HS_STREAM_FORMAT_OUTPUT_3_MAX_FREQ
++    #define HS_STREAM_FORMAT_OUTPUT_3_MAX_FREQ              MAX_FREQ
++#endif
++#ifndef HS_STREAM_FORMAT_OUTPUT_4_MAX_FREQ
++    #define HS_STREAM_FORMAT_OUTPUT_4_MAX_FREQ              MAX_FREQ
++#endif
++
+ /**
+  * @brief Sample sub-slot size (bytes) of input stream Alternate 1 when running in high-speed
+  *
+@@ -1588,12 +1635,21 @@ enum USBEndpointNumber_Out
+     #endif
+ #endif
+ 
++#if (OUTPUT_FORMAT_COUNT > 3)
++    #if !defined(HS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS) || \
++                                        !defined(HS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES) || \
++                                        !defined(STREAM_FORMAT_OUTPUT_4_DATAFORMAT)
++        #error HS_OUTPUT_STREAM_4 not properly defined
++    #endif
++#endif
++
+ /* Some defines that allow us to remove unused code */
+ 
+ /* Useful for dropping lower part of macs in volume processing... */
+ #if (FS_STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS > 24) || (HS_STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS > 24) || \
+     (((FS_STREAM_FORMAT_OUTPUT_2_RESOLUTION_BITS > 24) || (HS_STREAM_FORMAT_OUTPUT_2_RESOLUTION_BITS > 24)) && (OUTPUT_FORMAT_COUNT > 1)) || \
+-    (((FS_STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS > 24) || (HS_STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS > 24)) && (OUTPUT_FORMAT_COUNT > 2))
++    (((FS_STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS > 24) || (HS_STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS > 24)) && (OUTPUT_FORMAT_COUNT > 2)) || \
++    (((FS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS > 24) || (HS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS > 24)) && (OUTPUT_FORMAT_COUNT > 3))
+     #define STREAM_FORMAT_OUTPUT_RESOLUTION_32BIT_USED 1
+ #else
+     #define STREAM_FORMAT_OUTPUT_RESOLUTION_32BIT_USED 0
+@@ -1602,7 +1658,8 @@ enum USBEndpointNumber_Out
+ /* SUBSLOT defines useful for removing packing/unpacking code in USB buffering code */
+ #if (FS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES == 2) || (FS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES == 2) || \
+     (FS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES == 2) || (HS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES == 2) || \
+-    (HS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES == 2) || (HS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES == 2)
++    (HS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES == 2) || (HS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES == 2) || \
++    ((OUTPUT_FORMAT_COUNT > 3) && ((HS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES == 2) || (FS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES == 2)))
+     #define STREAM_FORMAT_OUTPUT_SUBSLOT_2_USED 1
+ #else
+     #define STREAM_FORMAT_OUTPUT_SUBSLOT_2_USED 0
+@@ -1610,7 +1667,8 @@ enum USBEndpointNumber_Out
+ 
+ #if (FS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES == 3) || (FS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES == 3) || \
+     (FS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES == 3) || (HS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES == 3) || \
+-    (HS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES == 3) || (HS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES == 3)
++    (HS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES == 3) || (HS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES == 3) || \
++    ((OUTPUT_FORMAT_COUNT > 3) && ((HS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES == 3) || (FS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES == 3)))
+     #define STREAM_FORMAT_OUTPUT_SUBSLOT_3_USED 1
+ #else
+     #define STREAM_FORMAT_OUTPUT_SUBSLOT_3_USED 0
+@@ -1618,7 +1676,8 @@ enum USBEndpointNumber_Out
+ 
+ #if (FS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES == 4) || (FS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES == 4) || \
+     (FS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES == 4) || (HS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES == 4) || \
+-    (HS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES == 4) || (HS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES == 4)
++    (HS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES == 4) || (HS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES == 4) || \
++    ((OUTPUT_FORMAT_COUNT > 3) && ((HS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES == 4) || (FS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES == 4)))
+     #define STREAM_FORMAT_OUTPUT_SUBSLOT_4_USED 1
+ #else
+     #define STREAM_FORMAT_OUTPUT_SUBSLOT_4_USED 0
+@@ -1828,6 +1887,133 @@ enum USBEndpointNumber_Out
      (_NEED_MCLK_FOR_USB && (XUA_AUDIO_IO_TILE_NUM == XUA_XUD_TILE_NUM)) \
  )
  
@@ -40,6 +200,18 @@ index cb000587..f6c44189 100644
 +#ifndef XUA_OUT_CHANNEL_CONFIG
 +#define XUA_OUT_CHANNEL_CONFIG (0x00000000)
 +#endif
++#ifndef XUA_OUT_CHANNEL_CONFIG_1
++#define XUA_OUT_CHANNEL_CONFIG_1 XUA_OUT_CHANNEL_CONFIG
++#endif
++#ifndef XUA_OUT_CHANNEL_CONFIG_2
++#define XUA_OUT_CHANNEL_CONFIG_2 XUA_OUT_CHANNEL_CONFIG
++#endif
++#ifndef XUA_OUT_CHANNEL_CONFIG_3
++#define XUA_OUT_CHANNEL_CONFIG_3 XUA_OUT_CHANNEL_CONFIG
++#endif
++#ifndef XUA_OUT_CHANNEL_CONFIG_4
++#define XUA_OUT_CHANNEL_CONFIG_4 XUA_OUT_CHANNEL_CONFIG
++#endif
 +
 +/**
 + * @brief If the master clock input does not toggle when the I2S ports are set up, clock the bit clock from the
@@ -63,6 +235,42 @@ index cb000587..f6c44189 100644
 + *
 + * Default: 0 (disabled)
 + */
++/**
++ * @brief Compact output transfer: the decoupler sends the audio hub only the channels of the selected output stream
++ * format (announced with each stream start) instead of NUM_USB_CHAN_OUT samples per frame. In formats of at most two
++ * channels the hub drives I2S line 0 only (and XUA_COMPACT_OUT_EXTRA_WIRE); DSD lines past the format's channels get the
++ * DSD silence pattern. For formats with
++ * fewer channels at much higher rates (stereo 768 kHz / DSD512 next to 7.1 192 kHz).
++ *
++ * Default: 0 (disabled)
++ */
++#ifndef XUA_COMPACT_OUT
++#define XUA_COMPACT_OUT (0)
++#endif
++
++/**
++ * @brief With XUA_COMPACT_OUT, an I2S line kept running in a stereo format besides line 0 (-1: none). Its samples are
++ * whatever the application puts in samplesOut[2 * line] / [2 * line + 1] (UserBufferManagement).
++ */
++#ifndef XUA_COMPACT_OUT_EXTRA_WIRE
++#define XUA_COMPACT_OUT_EXTRA_WIRE (-1)
++#endif
++
++/**
++ * @brief With XUA_COMPACT_OUT, formats of at most two channels (stereo PCM up to 768 kHz, stereo DSD512) exchange
++ * samples with the decoupler one frame ahead: the request for the next frame's samples is sent as soon as this frame's
++ * samples are in, so that the decoupler's interrupt runs while the audio hub outputs the frame. Without it the hub
++ * waits for the decoupler's answer at the end of every frame (a frame lasts 1.3 us at 768 kHz).
++ *
++ * Default: 0 (disabled)
++ */
++#ifndef XUA_PIPELINED_XFER
++#define XUA_PIPELINED_XFER (0)
++#endif
++#if XUA_PIPELINED_XFER && !XUA_COMPACT_OUT
++#error XUA_PIPELINED_XFER needs XUA_COMPACT_OUT
++#endif
++
 +#ifndef XUA_I2S_CLK_FROM_PIN
 +#define XUA_I2S_CLK_FROM_PIN (0)
 +#endif
@@ -89,12 +297,17 @@ index cb000587..f6c44189 100644
   - USB is enabled and present on a different tile than audio, a second mclk will be needed for USB feedback calculation
   - SPDIF TX is enabled and present on a different tile than audio */
 diff --git a/lib_xua/src/core/audiohub/audiohub_dsd.h b/lib_xua/src/core/audiohub/audiohub_dsd.h
-index a447c1c6..e677a5c9 100644
+index a447c1c6..1bdeb432 100644
 --- a/lib_xua/src/core/audiohub/audiohub_dsd.h
 +++ b/lib_xua/src/core/audiohub/audiohub_dsd.h
-@@ -6,37 +6,38 @@ extern buffered out port:32 p_dsd_dac[DSD_CHANS_DAC];
+@@ -5,38 +5,51 @@
+ extern buffered out port:32 p_dsd_dac[DSD_CHANS_DAC];
  extern buffered out port:32 p_dsd_clk;
  #endif
++#if XUA_COMPACT_OUT
++extern unsigned g_audNumChans;
++#define DSD_SILENCE_WORD (0x69696969)
++#endif
  
 -/* This function performs the DSD native loop and outputs a 32b DSD stream per loop */
 -static inline void DoDsdNative(unsigned samplesOut[], unsigned &dsdSample_l, unsigned &dsdSample_r, unsigned divide)
@@ -113,7 +326,11 @@ index a447c1c6..e677a5c9 100644
 +#pragma loop unroll
 +    for (int i = 0; i < DSD_CHANS_DAC; i++)
 +    {
++#if XUA_COMPACT_OUT
++        dsdSample[i] = (i < g_audNumChans) ? bitrev(byterev(samplesOut[i])) : DSD_SILENCE_WORD;
++#else
 +        dsdSample[i] = bitrev(byterev(samplesOut[i]));
++#endif
 +        asm volatile("out res[%0], %1"::"r"(p_dsd_dac[i]),"r"(dsdSample[i]));
 +    }
  }
@@ -144,7 +361,11 @@ index a447c1c6..e677a5c9 100644
 +        for (int i = 0; i < DSD_CHANS_DAC; i++)
 +        {
 +            dsdSample[i] = dsdSample[i] | ((samplesOut[i] & 0xffff00) >> 8);
++#if XUA_COMPACT_OUT
++            asm volatile("out res[%0], %1"::"r"(p_dsd_dac[i]),"r"((i < g_audNumChans) ? bitrev(dsdSample[i]) : DSD_SILENCE_WORD));
++#else
 +            asm volatile("out res[%0], %1"::"r"(p_dsd_dac[i]),"r"(bitrev(dsdSample[i])));
++#endif
 +        }
      }
  }
@@ -165,7 +386,7 @@ index dad0b155..59193b92 100644
  #endif
  }
 diff --git a/lib_xua/src/core/audiohub/xua_audiohub.xc b/lib_xua/src/core/audiohub/xua_audiohub.xc
-index 6478103f..05ae2e72 100755
+index 6478103f..efc890a8 100755
 --- a/lib_xua/src/core/audiohub/xua_audiohub.xc
 +++ b/lib_xua/src/core/audiohub/xua_audiohub.xc
 @@ -41,6 +41,9 @@
@@ -178,7 +399,24 @@ index 6478103f..05ae2e72 100755
  #include "xc_ptr.h"
  
  #define DEBUG_UNIT XUA_AUDIOHUB
-@@ -74,7 +77,11 @@ void InitPorts_master
+@@ -51,6 +54,16 @@
+ #endif
+ 
+ unsigned samplesOut[XUA_MAX(NUM_USB_CHAN_OUT, I2S_CHANS_DAC)];
++#if XUA_COMPACT_OUT
++/* Channels per frame from the decoupler and I2S lines driven, for the current output format (our change) */
++#ifdef XUA_SIM_FORCE_CHANS
++unsigned g_audNumChans = XUA_SIM_FORCE_CHANS;            /* simulator only */
++unsigned g_audWires = (XUA_SIM_FORCE_CHANS + 1) / 2;
++#else
++unsigned g_audNumChans = NUM_USB_CHAN_OUT;
++unsigned g_audWires = I2S_WIRES_DAC;
++#endif
++#endif
+ 
+ /* Two buffers for ADC data to allow for DAC and ADC I2S ports being offset */
+ #define IN_CHAN_COUNT (I2S_CHANS_ADC + XUA_NUM_PDM_MICS + (8*XUA_ADAT_RX_EN) + (2*XUA_SPDIF_RX_EN))
+@@ -74,7 +87,11 @@ void InitPorts_master
      buffered in port:32  (&?p_i2s_adc)[I2S_WIRES_ADC]);
  
  
@@ -190,7 +428,7 @@ index 6478103f..05ae2e72 100755
  
  #if (DSD_CHANS_DAC != 0) && (NUM_USB_CHAN_OUT > 0)
  #include "audiohub_dsd.h"
-@@ -206,8 +213,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -206,8 +223,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
      unsigned dsdMarker = DSD_MARKER_2;    /* This alternates between DSD_MARKER_1 and DSD_MARKER_2 */
      int dsdCount = 0;
      int everyOther = 1;
@@ -202,7 +440,42 @@ index 6478103f..05ae2e72 100755
  #endif
      unsigned underflowWord = 0;
  
-@@ -300,9 +308,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -225,6 +243,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+         underflowWord = 0x96969696;
+     }
+ #endif
++#ifdef XUA_SIM_UNDERFLOW_WORD
++    underflowWord = XUA_SIM_UNDERFLOW_WORD;   /* simulator only: a pattern on the data lines without a host */
++#endif
+ 
+     unsigned audioToUsbRatioCounter = 0;
+ #if (XUA_NUM_PDM_MICS > 0)
+@@ -250,6 +271,10 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+ 
+     UserBufferManagementInit(curSamFreq);
+ 
++#ifdef XUA_SIM_PROBE
++    /* simulator only: probe port on (here, after the start-up pin survey, which leaves the ports it drives off) */
++    asm volatile("setc res[%0], 8" :: "r"(XS1_PORT_1I));
++#endif
+     /* Get initial samples for first I2S output */
+     unsigned command = DoSampleTransfer(c_aud, readBuffNo, underflowWord);
+ 
+@@ -279,6 +304,13 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+         return command;
+     }
+ 
++#if XUA_PIPELINED_XFER
++    /* Two channels or fewer: one frame ahead, first request now (our change) */
++    const int ahead = XUA_USB_EN && (g_audNumChans <= 2);
++    if(ahead)
++        StartSampleTransfer(c_aud, underflowWord);
++#endif
++
+     /* Main Audio I/O loop */
+     while (1)
+     {
+@@ -300,9 +332,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
          {
  #if (DSD_CHANS_DAC != 0) && (NUM_USB_CHAN_OUT > 0)
              if(dsdMode == DSD_MODE_NATIVE)
@@ -214,7 +487,44 @@ index 6478103f..05ae2e72 100755
              else
  #endif
              {
-@@ -530,9 +538,17 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -370,6 +402,18 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+ 
+ #if (I2S_CHANS_DAC != 0)
+                 index = 0;
++#if XUA_COMPACT_OUT
++                /* Stereo format: line 0 (and the application's extra line) only; the others keep their last word, a
++                 * zero from InitPorts (our change) */
++                if(g_audWires == 1)
++                {
++                    p_i2s_dac[0] <: bitrev(samplesOut[frameCount]);
++#if (XUA_COMPACT_OUT_EXTRA_WIRE >= 0)
++                    p_i2s_dac[XUA_COMPACT_OUT_EXTRA_WIRE] <: bitrev(samplesOut[frameCount + 2 * XUA_COMPACT_OUT_EXTRA_WIRE]);
++#endif
++                }
++                else
++#endif
+ #pragma loop unroll
+                 /* Output "even" channel to DAC (i.e. left) */
+                 for(int i = 0; i < I2S_CHANS_DAC; i+=I2S_CHANS_PER_FRAME)
+@@ -497,6 +541,17 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+ 
+                 index = 0;
+ #if (I2S_CHANS_DAC != 0)
++#if XUA_COMPACT_OUT
++                /* Stereo format: line 0 (and the application's extra line) only (our change) */
++                if(g_audWires == 1)
++                {
++                    p_i2s_dac[0] <: bitrev(samplesOut[frameCount]);
++#if (XUA_COMPACT_OUT_EXTRA_WIRE >= 0)
++                    p_i2s_dac[XUA_COMPACT_OUT_EXTRA_WIRE] <: bitrev(samplesOut[frameCount + 2 * XUA_COMPACT_OUT_EXTRA_WIRE]);
++#endif
++                }
++                else
++#endif
+                 /* Output "odd" channel to DAC (i.e. right) */
+ #pragma loop unroll
+                 for(int i = 0; i < I2S_CHANS_DAC; i+=I2S_CHANS_PER_FRAME)
+@@ -530,9 +585,27 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
  #if (I2S_CHANS_ADC != 0) || (I2S_CHANS_DAC != 0)
                  // Set clocks low
                  p_lrclk <: 0;
@@ -229,10 +539,65 @@ index 6478103f..05ae2e72 100755
 +#else
                  p_dsd_clk <: 0;
 +#endif
++#if XUA_PIPELINED_XFER
++                if(ahead)
++                {
++                    /* Collect the answer to the outstanding request (one frame dropped at a DoP switch) */
++                    unsigned cmd;
++                    CompleteSampleTransferUsbChans(c_aud, readBuffNo, cmd);
++                    if(cmd != XUA_AUDCTL_NO_COMMAND)
++                        return cmd;
++                }
++#endif
                  return 0;
              }
  #endif
-@@ -709,7 +725,7 @@ void check_and_enter_dfu(unsigned curSamFreq, chanend c_aud, server interface i_
+@@ -548,6 +621,16 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+                     /* Do samples transfer */
+                     /* The below looks a bit odd but forces the compiler to inline twice */
+                     unsigned command;
++#if XUA_PIPELINED_XFER
++                    if(ahead)
++                    {
++                        if(readBuffNo)
++                            command = DoSampleTransferAhead(c_aud, 1, underflowWord);
++                        else
++                            command = DoSampleTransferAhead(c_aud, 0, underflowWord);
++                    }
++                    else
++#endif
+                     if(readBuffNo)
+                         command = DoSampleTransfer(c_aud, 1, underflowWord);
+                     else
+@@ -597,12 +680,27 @@ static void receive_command(unsigned command,
+          */
+         dsdMode = inuint(c_aud);
+         curSamRes_DAC = inuint(c_aud);
++#if XUA_COMPACT_OUT
++        {
++            unsigned n = inuint(c_aud);
++            if((n == 0) || (n > NUM_USB_CHAN_OUT))
++                n = NUM_USB_CHAN_OUT;
++            g_audNumChans = n;
++            g_audWires = (n + 1) / 2;
++            for(int i = n; i < NUM_USB_CHAN_OUT; i++)
++                samplesOut[i] = 0;
++        }
++#endif
+         audioActive = 1;
+         debug_printf("aud stream start\n");
+     }
+     else if (command == XUA_AUD_SET_AUDIO_STOP)
+     {
+         debug_printf("aud stream stop\n");
++#if XUA_COMPACT_OUT
++        g_audNumChans = NUM_USB_CHAN_OUT;
++        g_audWires = I2S_WIRES_DAC;
++#endif
+         if(XUA_LOW_POWER_NON_STREAMING)
+         {
+             audioActive = 0;
+@@ -709,7 +807,7 @@ void check_and_enter_dfu(unsigned curSamFreq, chanend c_aud, server interface i_
             [[combine]]
              par
              {
@@ -241,11 +606,13 @@ index 6478103f..05ae2e72 100755
                  DFUHandler(dfuInterface, null);
  #endif
                  /* This never exits because we set DFU mode*/
-@@ -754,7 +770,11 @@ void XUA_AudioHub(chanend ?c_aud, clock ?clk_audio_mclk, clock ?clk_audio_bclk,
+@@ -754,7 +852,13 @@ void XUA_AudioHub(chanend ?c_aud, clock ?clk_audio_mclk, clock ?clk_audio_bclk,
      unsigned adatSmuxMode = 0;
      unsigned adatMultiple = 0;
  #endif
-+#if defined(XUA_SIM_FORCE_DSD) && (DSD_CHANS_DAC > 0)
++#if defined(XUA_SIM_FORCE_RATE)
++    unsigned curSamFreq = XUA_SIM_FORCE_RATE;    /* simulator only: start at this (word) rate */
++#elif defined(XUA_SIM_FORCE_DSD) && (DSD_CHANS_DAC > 0)
 +    unsigned curSamFreq = 88200;          /* DSD64 native word rate */
 +#else
      unsigned curSamFreq = DEFAULT_FREQ * AUD_TO_USB_RATIO;
@@ -254,7 +621,7 @@ index 6478103f..05ae2e72 100755
      unsigned curSamRes_ADC = STREAM_FORMAT_INPUT_1_RESOLUTION_BITS; /* Default to something reasonable - note, currently this never changes*/
      unsigned command = XUA_AUDCTL_NO_COMMAND;
 diff --git a/lib_xua/src/core/audiohub/xua_audiohub_st.h b/lib_xua/src/core/audiohub/xua_audiohub_st.h
-index 08fdcfe0..27c42911 100644
+index 08fdcfe0..0f56cc8f 100644
 --- a/lib_xua/src/core/audiohub/xua_audiohub_st.h
 +++ b/lib_xua/src/core/audiohub/xua_audiohub_st.h
 @@ -2,6 +2,9 @@
@@ -290,6 +657,190 @@ index 08fdcfe0..27c42911 100644
  #endif
          }
  #endif
+@@ -46,12 +57,20 @@ static inline void CompleteSampleTransferUsbChans(chanend ?c_aud, const int read
+     else
+     {
+ #if NUM_USB_CHAN_OUT > 0
++#if XUA_COMPACT_OUT
++        for(int i = 0; i < g_audNumChans; i++)
++        {
++            int tmp = inuint(c_aud);
++            samplesOut[i] = tmp;
++        }
++#else
+ #pragma loop unroll
+         for(int i = 0; i < NUM_USB_CHAN_OUT; i++)
+         {
+             int tmp = inuint(c_aud);
+             samplesOut[i] = tmp;
+         }
++#endif
+ #else
+         inuint(c_aud);
+ #endif
+@@ -94,6 +113,25 @@ static inline void CheckForCmdNoUsbChans(chanend ?c_aud, const int readBuffNo, u
+ 
+ 
+ 
++#if XUA_PIPELINED_XFER
++/* One frame ahead (our change): receive the answer to the request sent at the end of the previous frame, then send the
++ * request for the next frame unless the answer was a command (no request is then outstanding). */
++static inline unsigned DoSampleTransferAhead(chanend ?c_aud, const int readBuffNo, const unsigned underflowWord)
++{
++    unsigned command;
++#ifdef XUA_SIM_PROBE
++    asm volatile("out res[%0], %1" :: "r"(XS1_PORT_1I), "r"(1));  /* simulator only: transfer start */
++#endif
++    CompleteSampleTransferUsbChans(c_aud, readBuffNo, command);
++    if(command == XUA_AUDCTL_NO_COMMAND)
++        StartSampleTransfer(c_aud, underflowWord);
++#ifdef XUA_SIM_PROBE
++    asm volatile("out res[%0], %1" :: "r"(XS1_PORT_1I), "r"(0));  /* simulator only: transfer end */
++#endif
++    return command;
++}
++#endif
++
+ static inline unsigned DoSampleTransfer(chanend ?c_aud, const int readBuffNo, const unsigned underflowWord)
+ {
+     if(XUA_USB_EN)
+@@ -101,8 +139,14 @@ static inline unsigned DoSampleTransfer(chanend ?c_aud, const int readBuffNo, co
+         unsigned command;
+         if((NUM_USB_CHAN_OUT > 0) || (NUM_USB_CHAN_IN > 0))
+         {
++#ifdef XUA_SIM_PROBE
++            asm volatile("out res[%0], %1" :: "r"(XS1_PORT_1I), "r"(1));  /* simulator only: transfer start */
++#endif
+             StartSampleTransfer(c_aud, underflowWord);                  /* Send first token to fire ISR in decouple */
+             CompleteSampleTransferUsbChans(c_aud, readBuffNo, command); /* Check for command & transfer the samples & UBM */
++#ifdef XUA_SIM_PROBE
++            asm volatile("out res[%0], %1" :: "r"(XS1_PORT_1I), "r"(0));  /* simulator only: transfer end */
++#endif
+         }
+         else
+         {
+diff --git a/lib_xua/src/core/buffer/decouple/decouple.xc b/lib_xua/src/core/buffer/decouple/decouple.xc
+index c180d574..b1d6198a 100644
+--- a/lib_xua/src/core/buffer/decouple/decouple.xc
++++ b/lib_xua/src/core/buffer/decouple/decouple.xc
+@@ -43,6 +43,13 @@ unsafe
+ #if (XUA_USB_BUS_SPEED == 2)
+ int g_numUsbChan_In = NUM_USB_CHAN_IN; /* Number of channels to/from the USB bus - initialised to HS for UAC2.0 */
+ int g_numUsbChan_Out = NUM_USB_CHAN_OUT;
++#if XUA_COMPACT_OUT
++#ifdef XUA_SIM_FORCE_CHANS
++static unsigned g_chansToAudio = XUA_SIM_FORCE_CHANS;  /* simulator only */
++#else
++static unsigned g_chansToAudio = NUM_USB_CHAN_OUT;    /* samples per frame the audio hub expects (our change) */
++#endif
++#endif
+ int g_curSubSlot_Out = HS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES;
+ int g_curSubSlot_In  = HS_STREAM_FORMAT_INPUT_1_SUBSLOT_BYTES;
+ int sampsToWrite = DEFAULT_FREQ/8000;  /* HS assumed here. Expect to be junked during a overflow before stream start */
+@@ -183,6 +190,16 @@ static inline void SendSamples4(chanend c_mix_out)
+             _send_sample_4(c_mix_out, i);
+         }
+     }
++#if (OUTPUT_FORMAT_COUNT > 3)
++    else if(g_numUsbChan_Out == HS_STREAM_FORMAT_OUTPUT_4_CHAN_COUNT)
++    {
++        #pragma loop unroll
++        for(int i = 0; i < HS_STREAM_FORMAT_OUTPUT_4_CHAN_COUNT; i++)
++        {
++            _send_sample_4(c_mix_out, i);
++        }
++    }
++#endif
+     else
+     {
+         #pragma loop unroll
+@@ -203,6 +220,18 @@ void handle_audio_request(chanend c_mix_out)
+     g_curSubSlot_In = get_device_to_usb_bit_res() >> 3;
+ #endif
+ 
++#ifdef XUA_SIM_PROBE
++    {
++        /* simulator only: probe port on at the first interrupt (after the start-up pin survey), then ISR entry */
++        static int probe_on = 0;
++        if(!probe_on)
++        {
++            asm volatile("setc res[%0], 8" :: "r"(XS1_PORT_1A));
++            probe_on = 1;
++        }
++        asm volatile("out res[%0], %1" :: "r"(XS1_PORT_1A), "r"(1));
++    }
++#endif
+     /* Input word that triggered interrupt and handshake back */
+     unsigned underflowSample = inuint(c_mix_out);
+ 
+@@ -215,7 +244,11 @@ void handle_audio_request(chanend c_mix_out)
+     {
+ #pragma xta endpoint "out_underflow"
+         /* We're still pre-buffering, send out 0 samps */
++#if XUA_COMPACT_OUT
++        for(int i = 0; i < g_chansToAudio; i++)
++#else
+         for(int i = 0; i < NUM_USB_CHAN_OUT; i++)
++#endif
+         {
+             outuint(c_mix_out, underflowSample);
+         }
+@@ -338,7 +371,11 @@ __builtin_unreachable();
+ 
+         } /* switch(g_curSubSlot_Out) */
+ 
++#if XUA_COMPACT_OUT
++        for(int i = g_numUsbChan_Out; i < (int) g_chansToAudio; i++)
++#else
+         for(int i = 0; i < NUM_USB_CHAN_OUT - g_numUsbChan_Out; i++)
++#endif
+         {
+             outuint(c_mix_out, 0);
+         }
+@@ -627,6 +664,9 @@ __builtin_unreachable();
+             g_aud_from_host_rdptr+=4;
+         }
+     }
++#ifdef XUA_SIM_PROBE
++    asm volatile("out res[%0], %1" :: "r"(XS1_PORT_1A), "r"(0));  /* simulator only: ISR exit */
++#endif
+ }
+ 
+ #if (NUM_USB_CHAN_IN > 0)
+@@ -677,10 +717,17 @@ static void check_and_signal_stream_event_to_audio(chanend c_mix_out, unsigned d
+             outct(c_mix_out, XUA_AUD_SET_AUDIO_START);
+             outuint(c_mix_out, dsdMode);
+             outuint(c_mix_out, sampResOut);
++#if XUA_COMPACT_OUT
++            g_chansToAudio = g_output_stream_active ? g_numUsbChan_Out : NUM_USB_CHAN_OUT;
++            outuint(c_mix_out, g_chansToAudio);
++#endif
+         }
+         else
+         {
+             outct(c_mix_out, XUA_AUD_SET_AUDIO_STOP);
++#if XUA_COMPACT_OUT
++            g_chansToAudio = NUM_USB_CHAN_OUT;
++#endif
+         }
+         chkct(c_mix_out, XS1_CT_END);
+     }
+@@ -908,6 +955,15 @@ void XUA_Buffer_Decouple(chanend c_mix_out
+                 /* Change in OUT channel count - note we expect this on every stream start event */
+                 DISABLE_INTERRUPTS();
+                 SET_SHARED_GLOBAL(g_streamChange_flag, XUA_AUDCTL_NO_COMMAND);
++#if XUA_COMPACT_OUT
++                /* Format change without a stop in between: stop the hub first so that it restarts with the new
++                 * channel count (our change) */
++                if(g_output_stream_active)
++                {
++                    g_output_stream_active = 0;
++                    check_and_signal_stream_event_to_audio(c_mix_out, dsdMode, sampResOut);
++                }
++#endif
+                 GET_SHARED_GLOBAL(g_numUsbChan_Out, g_formatChange_NumChans);
+                 GET_SHARED_GLOBAL(g_curSubSlot_Out, g_formatChange_SubSlot);
+                 GET_SHARED_GLOBAL(dataFormatOut, g_formatChange_DataFormat);
 diff --git a/lib_xua/src/core/buffer/ep/ep_buffer.xc b/lib_xua/src/core/buffer/ep/ep_buffer.xc
 index 2e33f890..c8e919ab 100644
 --- a/lib_xua/src/core/buffer/ep/ep_buffer.xc
@@ -330,7 +881,7 @@ index 2e33f890..c8e919ab 100644
                  /* Get MCLK count */
                  asm volatile(" getts %0, res[%1]" : "=r" (u_tmp) : "r" (p_off_mclk));
 diff --git a/lib_xua/src/core/endpoint0/xua_endpoint0.c b/lib_xua/src/core/endpoint0/xua_endpoint0.c
-index c3aa3e7c..4c1f4bbc 100755
+index c3aa3e7c..ed463875 100755
 --- a/lib_xua/src/core/endpoint0/xua_endpoint0.c
 +++ b/lib_xua/src/core/endpoint0/xua_endpoint0.c
 @@ -84,6 +84,7 @@ extern void device_reboot(void);
@@ -341,7 +892,67 @@ index c3aa3e7c..4c1f4bbc 100755
  unsigned int notify_audio_stop_for_DFU = 0;
  
  /* Global volume and mute tables */
-@@ -536,12 +537,14 @@ void XUA_Endpoint0_init(chanend c_ep0_out, chanend c_ep0_in, NULLABLE_RESOURCE(c
+@@ -137,6 +138,9 @@ const unsigned g_subSlot_Out_HS[OUTPUT_FORMAT_COUNT]    = {HS_STREAM_FORMAT_OUTP
+ #if(OUTPUT_FORMAT_COUNT > 2)
+                                                             HS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES
+ #endif
++#if(OUTPUT_FORMAT_COUNT > 3)
++                                                            ,HS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES
++#endif
+ };
+ 
+ const unsigned g_subSlot_Out_FS[OUTPUT_FORMAT_COUNT]    = {FS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES,
+@@ -146,6 +150,9 @@ const unsigned g_subSlot_Out_FS[OUTPUT_FORMAT_COUNT]    = {FS_STREAM_FORMAT_OUTP
+ #if(OUTPUT_FORMAT_COUNT > 2)
+                                                             FS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES
+ #endif
++#if(OUTPUT_FORMAT_COUNT > 3)
++                                                            ,FS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES
++#endif
+ };
+ 
+ const unsigned g_subSlot_In_HS[INPUT_FORMAT_COUNT]      = {HS_STREAM_FORMAT_INPUT_1_SUBSLOT_BYTES,
+@@ -174,6 +181,9 @@ const unsigned g_sampRes_Out_HS[OUTPUT_FORMAT_COUNT]    = {HS_STREAM_FORMAT_OUTP
+ #if(OUTPUT_FORMAT_COUNT > 2)
+                                                             HS_STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS
+ #endif
++#if(OUTPUT_FORMAT_COUNT > 3)
++                                                            ,HS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS
++#endif
+ };
+ 
+ const unsigned g_sampRes_Out_FS[OUTPUT_FORMAT_COUNT]    = {FS_STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS,
+@@ -183,6 +193,9 @@ const unsigned g_sampRes_Out_FS[OUTPUT_FORMAT_COUNT]    = {FS_STREAM_FORMAT_OUTP
+ #if(OUTPUT_FORMAT_COUNT > 2)
+                                                             FS_STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS
+ #endif
++#if(OUTPUT_FORMAT_COUNT > 3)
++                                                            ,FS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS
++#endif
+ };
+ 
+ const unsigned g_sampRes_In_HS[INPUT_FORMAT_COUNT]     = {HS_STREAM_FORMAT_INPUT_1_RESOLUTION_BITS,
+@@ -211,6 +224,9 @@ const unsigned g_dataFormat_Out[OUTPUT_FORMAT_COUNT]    = {STREAM_FORMAT_OUTPUT_
+ #if(OUTPUT_FORMAT_COUNT > 2)
+                                                             STREAM_FORMAT_OUTPUT_3_DATAFORMAT
+ #endif
++#if(OUTPUT_FORMAT_COUNT > 3)
++                                                            ,STREAM_FORMAT_OUTPUT_4_DATAFORMAT
++#endif
+ };
+ 
+ const unsigned g_dataFormat_In[INPUT_FORMAT_COUNT]      = {STREAM_FORMAT_INPUT_1_DATAFORMAT,
+@@ -239,6 +255,9 @@ const unsigned g_chanCount_Out_HS[OUTPUT_FORMAT_COUNT]       = {HS_STREAM_FORMAT
+ #if(OUTPUT_FORMAT_COUNT > 2)
+                                                             HS_STREAM_FORMAT_OUTPUT_3_CHAN_COUNT
+ #endif
++#if(OUTPUT_FORMAT_COUNT > 3)
++                                                            ,HS_STREAM_FORMAT_OUTPUT_4_CHAN_COUNT
++#endif
+ };
+ 
+ // TODO Move to lib_xud
+@@ -536,12 +555,14 @@ void XUA_Endpoint0_init(chanend c_ep0_out, chanend c_ep0_in, NULLABLE_RESOURCE(c
      /* Check if device has started in DFU mode */
      if (DFUReportResetState(null))
      {
@@ -356,7 +967,7 @@ index c3aa3e7c..4c1f4bbc 100755
          DFU_mode_active = 1;
      }
  #endif
-@@ -843,7 +846,7 @@ void XUA_Endpoint0_loop(XUD_Result_t result, USB_SetupPacket_t sp, chanend c_ep0
+@@ -843,7 +864,7 @@ void XUA_Endpoint0_loop(XUD_Result_t result, USB_SetupPacket_t sp, chanend c_ep0
  
                          /* If running in application mode stop audio */
                          /* Don't interupt audio for save and restore cmds */
@@ -365,7 +976,43 @@ index c3aa3e7c..4c1f4bbc 100755
                          {
                              /* Send STOP_AUDIO_FOR_DFU command. This will either pass through
                               * buffering system (i.e. ep_buffer/decouple) if the device has USB audio
-@@ -1213,6 +1216,7 @@ void XUA_Endpoint0_loop(XUD_Result_t result, USB_SetupPacket_t sp, chanend c_ep0
+@@ -1095,6 +1116,17 @@ void XUA_Endpoint0_loop(XUD_Result_t result, USB_SetupPacket_t sp, chanend c_ep0
+                 cfgDesc_Audio2.Audio_Out_Fb_Endpoint_3.bInterval = FEEDBACK_INTERVAL_HS;
+ #endif
+ #endif // (OUTPUT_FORMAT_COUNT > 2)
++#if (OUTPUT_FORMAT_COUNT > 3)
++                cfgDesc_Audio2.Audio_Out_Format_4.bSubslotSize = HS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES;
++                cfgDesc_Audio2.Audio_Out_Format_4.bBitResolution = HS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS;
++                cfgDesc_Audio2.Audio_Out_Endpoint_4.wMaxPacketSize = HS_STREAM_FORMAT_OUTPUT_4_EP_DESC_WMAXPACKETSIZE;
++                cfgDesc_Audio2.Audio_Out_ClassStreamInterface_4.bNrChannels = HS_STREAM_FORMAT_OUTPUT_4_CHAN_COUNT;
++#if (NUM_USB_CHAN_IN == 0) || defined(UAC_FORCE_FEEDBACK_EP) && (XUA_SYNCMODE == XUA_SYNCMODE_ASYNC)
++                /* Async feedback endpoint descriptor change between FS and HS */
++                cfgDesc_Audio2.Audio_Out_Fb_Endpoint_4.wMaxPacketSize = FEEDBACK_MAX_PACKET_SIZE_HS;
++                cfgDesc_Audio2.Audio_Out_Fb_Endpoint_4.bInterval = FEEDBACK_INTERVAL_HS;
++#endif
++#endif // (OUTPUT_FORMAT_COUNT > 3)
+ #endif // (NUM_USB_CHAN_OUT > 0)
+ 
+ #if (NUM_USB_CHAN_IN > 0)
+@@ -1148,6 +1180,17 @@ void XUA_Endpoint0_loop(XUD_Result_t result, USB_SetupPacket_t sp, chanend c_ep0
+                 cfgDesc_Audio2.Audio_Out_Fb_Endpoint_3.bInterval = FEEDBACK_INTERVAL_FS;
+ #endif
+ #endif // (OUTPUT_FORMAT_COUNT > 2)
++#if (OUTPUT_FORMAT_COUNT > 3)
++                cfgDesc_Audio2.Audio_Out_Format_4.bSubslotSize = FS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES;
++                cfgDesc_Audio2.Audio_Out_Format_4.bBitResolution = FS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS;
++                cfgDesc_Audio2.Audio_Out_Endpoint_4.wMaxPacketSize = FS_STREAM_FORMAT_OUTPUT_4_MAXPACKETSIZE;
++                cfgDesc_Audio2.Audio_Out_ClassStreamInterface_4.bNrChannels = NUM_USB_CHAN_OUT_FS;
++#if (NUM_USB_CHAN_IN == 0) || defined(UAC_FORCE_FEEDBACK_EP) && (XUA_SYNCMODE == XUA_SYNCMODE_ASYNC)
++                /* Async feedback endpoint descriptor change between FS and HS */
++                cfgDesc_Audio2.Audio_Out_Fb_Endpoint_4.wMaxPacketSize = FEEDBACK_MAX_PACKET_SIZE_FS;
++                cfgDesc_Audio2.Audio_Out_Fb_Endpoint_4.bInterval = FEEDBACK_INTERVAL_FS;
++#endif
++#endif // (OUTPUT_FORMAT_COUNT > 3)
+ #endif // (NUM_USB_CHAN_OUT > 0)
+ 
+ #if (NUM_USB_CHAN_IN > 0)
+@@ -1213,6 +1256,7 @@ void XUA_Endpoint0_loop(XUD_Result_t result, USB_SetupPacket_t sp, chanend c_ep0
          if(busState == XUD_BUS_RESET)
          {
              g_curUsbSpeed = XUD_ResetEndpoint(ep0_out, &ep0_in);
@@ -374,10 +1021,48 @@ index c3aa3e7c..4c1f4bbc 100755
              if(g_curStreamAlt_Out || g_curStreamAlt_In)
              {
 diff --git a/lib_xua/src/core/endpoint0/xua_ep0_descriptors.h b/lib_xua/src/core/endpoint0/xua_ep0_descriptors.h
-index d0eed836..3895669d 100644
+index d0eed836..5a240a5e 100644
 --- a/lib_xua/src/core/endpoint0/xua_ep0_descriptors.h
 +++ b/lib_xua/src/core/endpoint0/xua_ep0_descriptors.h
-@@ -993,7 +993,7 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
+@@ -585,6 +585,7 @@ unsigned char devQualDesc_Null[] =
+ #define HS_STREAM_FORMAT_OUTPUT_1_EP_DESC_WMAXPACKETSIZE (HS_STREAM_FORMAT_OUTPUT_1_MAXPACKETSIZE)
+ #define HS_STREAM_FORMAT_OUTPUT_2_EP_DESC_WMAXPACKETSIZE (HS_STREAM_FORMAT_OUTPUT_2_MAXPACKETSIZE)
+ #define HS_STREAM_FORMAT_OUTPUT_3_EP_DESC_WMAXPACKETSIZE (HS_STREAM_FORMAT_OUTPUT_3_MAXPACKETSIZE)
++#define HS_STREAM_FORMAT_OUTPUT_4_EP_DESC_WMAXPACKETSIZE (HS_STREAM_FORMAT_OUTPUT_4_MAXPACKETSIZE)
+ 
+ #if (XUD_USB_ISO_MAX_TXNS_PER_MICROFRAME > 1) /* HiBW enabled*/
+     #if (MAX_HS_STREAM_PACKETSIZE > 1024) /* Configure wMaxPacketSize for multiple transactions per transfer*/
+@@ -616,6 +617,12 @@ unsigned char devQualDesc_Null[] =
+     #undef HS_STREAM_FORMAT_OUTPUT_3_EP_DESC_WMAXPACKETSIZE
+     #define HS_STREAM_FORMAT_OUTPUT_3_EP_DESC_WMAXPACKETSIZE (1024)
+     #endif
++
++    #if (HS_STREAM_FORMAT_OUTPUT_4_MAXPACKETSIZE > 1024)
++    #warning HS_STREAM_FORMAT_OUTPUT_4_MAXPACKETSIZE > 1024
++    #undef HS_STREAM_FORMAT_OUTPUT_4_EP_DESC_WMAXPACKETSIZE
++    #define HS_STREAM_FORMAT_OUTPUT_4_EP_DESC_WMAXPACKETSIZE (1024)
++    #endif
+ #endif
+ 
+ // INPUT
+@@ -755,6 +762,16 @@ typedef struct
+     USB_Descriptor_Endpoint_t                   Audio_Out_Fb_Endpoint_3;
+ #endif
+ #endif // OUTPUT_FORMAT_COUNT > 2
++#if (OUTPUT_FORMAT_COUNT > 3)
++    USB_Descriptor_Interface_t                  Audio_Out_StreamInterface_Alt4;
++    USB_Descriptor_Audio_Interface_AS_t         Audio_Out_ClassStreamInterface_4;
++    USB_Descriptor_Audio_Format_Type1_t         Audio_Out_Format_4;
++    USB_Descriptor_Endpoint_t                   Audio_Out_Endpoint_4;
++    USB_Descriptor_Audio_Class_AS_Endpoint_t    Audio_Out_ClassEndpoint_4;
++#if (NUM_USB_CHAN_IN == 0) || defined(UAC_FORCE_FEEDBACK_EP) && (XUA_SYNCMODE == XUA_SYNCMODE_ASYNC)
++    USB_Descriptor_Endpoint_t                   Audio_Out_Fb_Endpoint_4;
++#endif
++#endif // OUTPUT_FORMAT_COUNT > 3
+ #endif // NUM_USB_CHAN_OUT > 0
+ #if (NUM_USB_CHAN_IN > 0)
+     /* Audio Streaming: Input stream */
+@@ -993,7 +1010,7 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
              .bAssocTerminal            = 0x00,
              .bCSourceID                = ID_CLKSEL,
              .bNrChannels               = NUM_USB_CHAN_OUT,
@@ -386,33 +1071,138 @@ index d0eed836..3895669d 100644
              .iChannelNames             = offsetof(StringDescTable_t, outputChanStr_1)/sizeof(char *),
              .bmControls                =  0x0000,
              .iTerminal                 = offsetof(StringDescTable_t, usbInputTermStr_Audio2)/sizeof(char *)
-@@ -1491,7 +1491,7 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
+@@ -1491,7 +1508,7 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
          UAC_FORMAT_TYPE_I,                      /* 5  bFormatType */
          STREAM_FORMAT_OUTPUT_1_DATAFORMAT,      /* 6:10  bmFormats (note this is a bitmap) */
          HS_STREAM_FORMAT_OUTPUT_1_CHAN_COUNT,   /* 11 bNrChannels */
 -        0x00000000,                             /* 12:14: bmChannelConfig */
-+        XUA_OUT_CHANNEL_CONFIG,                             /* 12:14: bmChannelConfig */
++        XUA_OUT_CHANNEL_CONFIG_1,                             /* 12:14: bmChannelConfig */
          .iChannelNames                 = offsetof(StringDescTable_t, outputChanStr_1)/sizeof(char *),
      },
  
-@@ -1588,7 +1588,7 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
+@@ -1588,7 +1605,7 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
          UAC_FORMAT_TYPE_I,                      /* 5  bFormatType */
          STREAM_FORMAT_OUTPUT_2_DATAFORMAT,      /* 6:10  bmFormats (note this is a bitmap) */
          HS_STREAM_FORMAT_OUTPUT_2_CHAN_COUNT,   /* 11 bNrChannels */
 -        0x00000000,                             /* 12:14: bmChannelConfig */
-+        XUA_OUT_CHANNEL_CONFIG,                             /* 12:14: bmChannelConfig */
++        XUA_OUT_CHANNEL_CONFIG_2,                             /* 12:14: bmChannelConfig */
          .iChannelNames                 = (offsetof(StringDescTable_t, outputChanStr_1)/sizeof(char *)),
      },
  
-@@ -1685,7 +1685,7 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
+@@ -1685,7 +1702,7 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
          UAC_FORMAT_TYPE_I,                      /* 5  bFormatType */
          STREAM_FORMAT_OUTPUT_3_DATAFORMAT,      /* 6:10  bmFormats (note this is a bitmap) */
          HS_STREAM_FORMAT_OUTPUT_3_CHAN_COUNT,   /* 11 bNrChannels */
 -        0x00000000,                             /* 12:14: bmChannelConfig */
-+        XUA_OUT_CHANNEL_CONFIG,                             /* 12:14: bmChannelConfig */
++        XUA_OUT_CHANNEL_CONFIG_3,                             /* 12:14: bmChannelConfig */
          .iChannelNames                 = offsetof(StringDescTable_t, outputChanStr_1)/sizeof(char *),
      },
  
+@@ -1753,6 +1770,104 @@ USB_Config_Descriptor_Audio2_t cfgDesc_Audio2=
+     },
+ #endif
+ #endif /* OUTPUT_FORMAT_COUNT > 2 */
++#if (OUTPUT_FORMAT_COUNT > 3)
++    /* Standard AS Interface Descriptor (4.9.1) (Alt) */
++    .Audio_Out_StreamInterface_Alt4 =
++    {
++        0x09,                             /* 0  bLength: (in bytes, 9) */
++        USB_DESCTYPE_INTERFACE,           /* 1  bDescriptorType: INTERFACE */
++        INTERFACE_NUMBER_AUDIO_OUTPUT,    /* 2  bInterfaceNumber: Number of interface */
++        4,                                /* 3  bAlternateSetting */
++#if (NUM_USB_CHAN_IN == 0) || defined(UAC_FORCE_FEEDBACK_EP) && (XUA_SYNCMODE == XUA_SYNCMODE_ASYNC)
++        2,                                /* 4  bNumEndpoints */
++#else
++        1,                                /* 4  bNumEndpoints */
++#endif
++        USB_CLASS_AUDIO,                  /* 5  bInterfaceClass: AUDIO */
++        UAC_INT_SUBCLASS_AUDIOSTREAMING,  /* 6  bInterfaceSubClass: AUDIO_STREAMING */
++        UAC_INT_PROTOCOL_IP_VERSION_02_00,/* 7  bInterfaceProtocol: IP_VERSION_02_00 */
++        4,                                /* 8  iInterface: (Sting index) */
++     },
++
++    /* Class Specific AS Interface Descriptor */
++    .Audio_Out_ClassStreamInterface_4 =
++    {
++        0x10,                                   /* 0  bLength: 16 */
++        UAC_CS_DESCTYPE_INTERFACE,              /* 1  bDescriptorType: 0x24 */
++        UAC_CS_AS_INTERFACE_SUBTYPE_AS_GENERAL, /* 2  bDescriptorSubType */
++        ID_IT_USB,                              /* 3  bTerminalLink (Linked to USB input terminal) */
++        0x00,                                   /* 4  bmControls */
++        UAC_FORMAT_TYPE_I,                      /* 5  bFormatType */
++        STREAM_FORMAT_OUTPUT_4_DATAFORMAT,      /* 6:10  bmFormats (note this is a bitmap) */
++        HS_STREAM_FORMAT_OUTPUT_4_CHAN_COUNT,   /* 11 bNrChannels */
++        XUA_OUT_CHANNEL_CONFIG_4,                             /* 12:14: bmChannelConfig */
++        .iChannelNames                 = offsetof(StringDescTable_t, outputChanStr_1)/sizeof(char *),
++    },
++
++    /* Type 1 Format Type Descriptor */
++    .Audio_Out_Format_4 =
++    {
++        .bLength                       = 0x06,
++        .bDescriptorType               = UAC_CS_DESCTYPE_INTERFACE,
++        .bDescriptorSubtype            = UAC_CS_AS_INTERFACE_SUBTYPE_FORMAT_TYPE,
++        .bFormatType                   = UAC_FORMAT_TYPE_I,
++        .bSubslotSize                  = HS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES,
++        .bBitResolution                = HS_STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS,
++    },
++
++    /* Standard AS Isochronous Audio Data Endpoint Descriptor (4.10.1.1) */
++    .Audio_Out_Endpoint_4 =
++    {
++        .bLength                       = 0x07,
++        .bDescriptorType               = USB_DESCTYPE_ENDPOINT,
++        .bEndpointAddress              = ENDPOINT_ADDRESS_OUT_AUDIO,
++#if (XUA_SYNCMODE == XUA_SYNCMODE_ADAPT)
++        .bmAttributes                   = ISO_EP_ATTRIBUTES_ADAPTIVE,
++#elif (XUA_SYNCMODE == XUA_SYNCMODE_ASYNC)
++    #if (NUM_USB_CHAN_IN == 0) || defined(UAC_FORCE_FEEDBACK_EP)
++        .bmAttributes                   = ISO_EP_ATTRIBUTES_ASYNC,         /* Iso, Async, data endpoint */
++    #else
++        .bmAttributes                   = ISO_EP_IMPL_ATTRIBUTES_ASYNC,    /* Feedback data endpoint */
++    #endif
++#elif (XUA_SYNCMODE == XUA_SYNCMODE_SYNC)
++        .bmAttributes                   = ISO_EP_ATTRIBUTES_SYNC,          /* Iso, Sync, data endpoint */
++#else
++    #error "Bad XUA_SYNCMODE"
++#endif
++        .wMaxPacketSize                = HS_STREAM_FORMAT_OUTPUT_4_EP_DESC_WMAXPACKETSIZE,
++        .bInterval                     = 1,
++    },
++
++    /* Class-Specific AS Isochronous Audio Data Endpoint Descriptor (4.10.1.2) */
++    .Audio_Out_ClassEndpoint_4 =
++    {
++        .bLength                       = 0x08,
++        .bDescriptorType               = UAC_CS_DESCTYPE_ENDPOINT,
++        .bDescriptorSubtype            = 0x01,
++        .bmAttributes                  = 0x00,
++        .bmControls                    = 0x00,                 /* (Bitmap: Pitch control, over/underun etc) */
++        .bLockDelayUnits               = _XUA_B_LOCK_DELAY_UNITS,
++        .wLockDelay                    = _XUA_W_LOCK_DELAY,
++    },
++
++#if (NUM_USB_CHAN_IN == 0) || defined(UAC_FORCE_FEEDBACK_EP) && (XUA_SYNCMODE == XUA_SYNCMODE_ASYNC)
++    .Audio_Out_Fb_Endpoint_4 =
++    {
++        .bLength                       = 0x07,
++        .bDescriptorType               = USB_DESCTYPE_ENDPOINT,
++        .bEndpointAddress              = ENDPOINT_ADDRESS_IN_FEEDBACK,
++        .bmAttributes                  = 17,                   /* (bitmap)  */
++        /* Note, this will be updated at run time based on the bus speed by endpoint 0 code */
++#if (XUA_USB_BUS_SPEED == 1)
++        .wMaxPacketSize                = FEEDBACK_MAX_PACKET_SIZE_FS,
++        .bInterval                     = FEEDBACK_INTERVAL_FS,
++#else
++        .wMaxPacketSize                = FEEDBACK_MAX_PACKET_SIZE_HS,
++        .bInterval                     = FEEDBACK_INTERVAL_HS,
++#endif
++    },
++#endif
++#endif /* OUTPUT_FORMAT_COUNT > 3 */
+ #endif /* OUTPUT */
+ #if (NUM_USB_CHAN_IN > 0)
+     /* Zero bandwith alternative 0 */
 diff --git a/lib_xua/src/core/main.xc b/lib_xua/src/core/main.xc
 index 08e83835..b5f7b886 100644
 --- a/lib_xua/src/core/main.xc
@@ -558,7 +1348,7 @@ index 6f018998..adb238dc 100644
  #if (DSD_CHANS_DAC > 0)
                  };
 diff --git a/lib_xua/src/core/ports/audioports.xc b/lib_xua/src/core/ports/audioports.xc
-index c1350b3d..b86fdecd 100644
+index c1350b3d..9bbc846a 100644
 --- a/lib_xua/src/core/ports/audioports.xc
 +++ b/lib_xua/src/core/ports/audioports.xc
 @@ -6,6 +6,23 @@
@@ -599,7 +1389,7 @@ index c1350b3d..b86fdecd 100644
      stop_clock(clk_audio_bclk);
  
      /* When in DSD mode p_lrclk is null, so check here (allows code reuse) */
-@@ -68,11 +92,47 @@ void ConfigAudioPorts(
+@@ -68,11 +92,48 @@ void ConfigAudioPorts(
      }
  #endif
  
@@ -639,8 +1429,9 @@ index c1350b3d..b86fdecd 100644
 +        configure_out_port_no_ready(p_bclk, clk_audio_bclk, 0);
 +#else
 +        if (!have_mclk)
-+            /* No MCLK: bit clock from the 100 MHz reference so that the ports never block */
-+            configure_clock_ref(clk_audio_bclk, (divide/2));
++            /* No MCLK: bit clock from the 100 MHz reference so that the ports never block. 100 MHz / (2 x divide) is
++             * within 2 % of the real MCLK / divide (49.152 MHz / divide), so that the simulator runs at real rates. */
++            configure_clock_ref(clk_audio_bclk, divide);
 +        else
 +            /* Clock bitclock clock block from master clock pin (divided) */
 +            configure_clock_src_divide(clk_audio_bclk, (port) p_mclk_in, (divide/2));
@@ -649,7 +1440,7 @@ index c1350b3d..b86fdecd 100644
      }
  
      if(!isnull(p_lrclk))
-@@ -130,8 +190,35 @@ void ConfigAudioPorts(
+@@ -130,8 +191,35 @@ void ConfigAudioPorts(
      }
  #endif
  
@@ -811,3 +1602,89 @@ index 5402997f..65fb2d68 100644
              tmr :> time;
          }
  
+diff --git a/lib_xua/src/packet_sizes.h b/lib_xua/src/packet_sizes.h
+index 95698532..3412de3d 100644
+--- a/lib_xua/src/packet_sizes.h
++++ b/lib_xua/src/packet_sizes.h
+@@ -8,15 +8,23 @@
+ #define XUA_MAX(a,b) (((a)>(b))?(a):(b))
+ #define XUA_MIN(a,b) (((a)<(b))?(a):(b))
+ #define XUA_MAX3(a, b, c) (XUA_MAX(XUA_MAX((a), (b)), (c)))
++#define XUA_MAX4(a, b, c, d) (XUA_MAX(XUA_MAX3((a), (b), (c)), (d)))
+ 
+ /// High speed
+ /* Output packet sizes: high-speed */
+ #define MAX_SAMPLES_PER_MICROFRAME_HS (((MAX_FREQ+7999)/8000)+1)
+ #define MAX_PACKET_SIZE_MULT_OUT_HS (MAX_SAMPLES_PER_MICROFRAME_HS * NUM_USB_CHAN_OUT)
+ 
+-#define HS_STREAM_FORMAT_OUTPUT_1_MAXPACKETSIZE (MAX_PACKET_SIZE_MULT_OUT_HS * HS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES)
+-#define HS_STREAM_FORMAT_OUTPUT_2_MAXPACKETSIZE (MAX_PACKET_SIZE_MULT_OUT_HS * HS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES)
+-#define HS_STREAM_FORMAT_OUTPUT_3_MAXPACKETSIZE (MAX_PACKET_SIZE_MULT_OUT_HS * HS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES)
++/* Our change: each format's own highest rate and channel count (a stereo format can go higher than a 7.1 one) */
++#define HS_OUT_SAMPS_PER_UFRAME(f) ((((f)+7999)/8000)+1)
++#define HS_STREAM_FORMAT_OUTPUT_1_MAXPACKETSIZE (HS_OUT_SAMPS_PER_UFRAME(HS_STREAM_FORMAT_OUTPUT_1_MAX_FREQ) * HS_STREAM_FORMAT_OUTPUT_1_CHAN_COUNT * HS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES)
++#define HS_STREAM_FORMAT_OUTPUT_2_MAXPACKETSIZE (HS_OUT_SAMPS_PER_UFRAME(HS_STREAM_FORMAT_OUTPUT_2_MAX_FREQ) * HS_STREAM_FORMAT_OUTPUT_2_CHAN_COUNT * HS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES)
++#define HS_STREAM_FORMAT_OUTPUT_3_MAXPACKETSIZE (HS_OUT_SAMPS_PER_UFRAME(HS_STREAM_FORMAT_OUTPUT_3_MAX_FREQ) * HS_STREAM_FORMAT_OUTPUT_3_CHAN_COUNT * HS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES)
++#if (OUTPUT_FORMAT_COUNT > 3)
++#define HS_STREAM_FORMAT_OUTPUT_4_MAXPACKETSIZE (HS_OUT_SAMPS_PER_UFRAME(HS_STREAM_FORMAT_OUTPUT_4_MAX_FREQ) * HS_STREAM_FORMAT_OUTPUT_4_CHAN_COUNT * HS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES)
++#else
++#define HS_STREAM_FORMAT_OUTPUT_4_MAXPACKETSIZE (0)
++#endif
+ 
+ /* Input packet sizes: high-speed */
+ #define MAX_PACKET_SIZE_MULT_INPUT_1_HS  (MAX_SAMPLES_PER_MICROFRAME_HS * HS_STREAM_FORMAT_INPUT_1_CHAN_COUNT)
+@@ -29,9 +37,10 @@
+ 
+ /* For HiBW: (HS_STREAM_FORMAT_OUTPUT_1/2/3_MAXPACKETSIZE -> MAX_PACKETSIZE_OUT_HS -> MAX_HS_STREAM_PACKETSIZE -> XUD_USB_ISO_EP_MAX_TXN_SIZE -> HS_STREAM_FORMAT_OUTPUT_1/2/3_WMAXPACKETSIZE)*/
+ /* Max OUT packet size - HS */
+-#define MAX_PACKETSIZE_OUT_HS XUA_MAX3(HS_STREAM_FORMAT_OUTPUT_1_MAXPACKETSIZE, \
++#define MAX_PACKETSIZE_OUT_HS XUA_MAX4(HS_STREAM_FORMAT_OUTPUT_1_MAXPACKETSIZE, \
+                                                 HS_STREAM_FORMAT_OUTPUT_2_MAXPACKETSIZE, \
+-                                                HS_STREAM_FORMAT_OUTPUT_3_MAXPACKETSIZE)
++                                                HS_STREAM_FORMAT_OUTPUT_3_MAXPACKETSIZE, \
++                                                HS_STREAM_FORMAT_OUTPUT_4_MAXPACKETSIZE)
+ 
+ /* For HiBW: (HS_STREAM_FORMAT_INPUT_1/2/3_MAXPACKETSIZE -> MAX_PACKETSIZE_OUT_HS -> MAX_HS_STREAM_PACKETSIZE -> XUD_USB_ISO_EP_MAX_TXN_SIZE -> HS_STREAM_FORMAT_OUTPUT_1/2/3_WMAXPACKETSIZE)*/
+ /* Max IN packet size - HS */
+@@ -40,9 +49,10 @@
+                                                 HS_STREAM_FORMAT_INPUT_3_MAXPACKETSIZE)
+ 
+ /* Max subslot bytes across input and output formats - HS*/
+-#define MAX_SUBSLOT_BYTES_OUT_HS XUA_MAX3(HS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES, \
++#define MAX_SUBSLOT_BYTES_OUT_HS XUA_MAX4(HS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES, \
+                                                 HS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES, \
+-                                                HS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES)
++                                                HS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES, \
++                                                HS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES)
+ 
+ #define MAX_SUBSLOT_BYTES_IN_HS XUA_MAX3(HS_STREAM_FORMAT_INPUT_1_SUBSLOT_BYTES, \
+                                                 HS_STREAM_FORMAT_INPUT_2_SUBSLOT_BYTES, \
+@@ -60,11 +70,13 @@
+ #define FS_STREAM_FORMAT_OUTPUT_1_MAXPACKETSIZE (MAX_PACKET_SIZE_MULT_OUT_FS * FS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES)
+ #define FS_STREAM_FORMAT_OUTPUT_2_MAXPACKETSIZE (MAX_PACKET_SIZE_MULT_OUT_FS * FS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES)
+ #define FS_STREAM_FORMAT_OUTPUT_3_MAXPACKETSIZE (MAX_PACKET_SIZE_MULT_OUT_FS * FS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES)
++#define FS_STREAM_FORMAT_OUTPUT_4_MAXPACKETSIZE (MAX_PACKET_SIZE_MULT_OUT_FS * FS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES)
+ 
+ /* Max output packetsize - FS */
+-#define MAX_PACKETSIZE_OUT_FS XUA_MAX3(FS_STREAM_FORMAT_OUTPUT_1_MAXPACKETSIZE, \
++#define MAX_PACKETSIZE_OUT_FS XUA_MAX4(FS_STREAM_FORMAT_OUTPUT_1_MAXPACKETSIZE, \
+                                                 FS_STREAM_FORMAT_OUTPUT_2_MAXPACKETSIZE, \
+-                                                FS_STREAM_FORMAT_OUTPUT_3_MAXPACKETSIZE)
++                                                FS_STREAM_FORMAT_OUTPUT_3_MAXPACKETSIZE, \
++                                                FS_STREAM_FORMAT_OUTPUT_4_MAXPACKETSIZE)
+ 
+ /* Input packet sizes: full-speed */
+ #define MAX_PACKET_SIZE_MULT_IN_FS  (MAX_SAMPLES_PER_MICROFRAME_FS * NUM_USB_CHAN_IN_FS)
+@@ -73,9 +85,10 @@
+ /* Max input packetsize - HS */
+ #define MAX_PACKETSIZE_IN_FS (FS_STREAM_FORMAT_INPUT_1_MAXPACKETSIZE)
+ 
+-#define MAX_SUBSLOT_BYTES_OUT_FS XUA_MAX3(FS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES, \
++#define MAX_SUBSLOT_BYTES_OUT_FS XUA_MAX4(FS_STREAM_FORMAT_OUTPUT_1_SUBSLOT_BYTES, \
+                                                 FS_STREAM_FORMAT_OUTPUT_2_SUBSLOT_BYTES, \
+-                                                FS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES)
++                                                FS_STREAM_FORMAT_OUTPUT_3_SUBSLOT_BYTES, \
++                                                FS_STREAM_FORMAT_OUTPUT_4_SUBSLOT_BYTES)
+ 
+ /* Max subslot bytes across input and output formats - FS */
+ #define MAX_SUBSLOT_BYTES_FS XUA_MAX(MAX_SUBSLOT_BYTES_OUT_FS, FS_STREAM_FORMAT_INPUT_1_SUBSLOT_BYTES)
