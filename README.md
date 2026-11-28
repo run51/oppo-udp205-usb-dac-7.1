@@ -165,4 +165,5 @@ forced rates and channel counts, data patterns, timing probes); see `CMakeLists.
 - OPPO, XMOS and Thesycon names and products belong to their owners. The release zip carries OPPO's DFU tool and
   firmware 0118 unchanged, from OPPO's public UDP-205 DFU package, for convenience; they are not part of this
   repository's source.
-- Thanks to Victor (fandangos) for oppo-dv-mkv, which opened the UDP-205 to this kind of work.
+- Thanks to Vitor DallAcqua ([fandangos](https://github.com/fandangos)) for [oppo-dv-mkv](https://github.com/fandangos/oppo-dv-mkv),
+  which opened the UDP-205 to this kind of work; the player patch is made to live alongside it.
