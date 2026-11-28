@@ -28,30 +28,36 @@ of DSD at DSD128, which is why the highest stereo rates use separate stereo form
 ## Requirements
 
 - An OPPO UDP-205 (USB product 22D9:0461). The UDP-203 has no XMOS chip.
-- **To hear channels 3-8, a patch on the player side.** OPPO's driver mutes channels 3-8 of the 7.1 DAC for the USB
-  input, since its own firmware only sends two. The companion patch for the player (oppo-dv-mkv, `kernel/mchfix.sh`,
-  needs the player's jailbreak) gives them the volume of channels 1-2, only when this firmware is present (it reads
-  the XMOS version register: 3.x). Without it, stereo works and channels 3-8 stay silent.
-- Windows: OPPO's USB audio driver (3.34) and OPPO's DFU tool (`UDP-205_DFU_windows.zip`), both from OPPO.
+- **To hear channels 3-8, the player patch (jailbroken player).** OPPO's player software mutes channels 3-8 of the
+  7.1 DAC on the USB input, since its own firmware only sends two. The player patch of this release gives them the
+  volume of channels 1-2, only when this firmware is present (it reads the XMOS version register: 3.x). It needs a
+  jailbroken UDP-205 on OPPO's last player firmware (65-0131), and works with or without the oppo-dv-mkv mod.
+  Without it, stereo works and channels 3-8 stay silent.
+- Windows: OPPO's USB audio driver (3.34), from OPPO. The release zip has everything else.
 - Linux: nothing to install.
 
 ## Install
 
-The firmware goes in with OPPO's own DFU tool, on Windows:
+Download `OPPO-UDP205-USB-DAC-7.1-v3.40.zip` from the release and unzip it.
 
-1. Unzip OPPO's `UDP-205_DFU_windows.zip`.
-2. Copy `oppo205_xmos_mch_0340.bin` from this release next to `OPPOUSBAudioDfu.exe`.
-3. In `OPPOUSBAudioDfu.xml`, make the `<Firmware ...>` entry of the device `VID="0x22D9" PID="0x0461"` point at it:
+**1. Firmware** (Windows PC): player on its USB DAC input, PC connected to the player's USB DAC port, run
+`1-Firmware-update (Windows)\OPPOUSBAudioDfu.exe` (OPPO's tool, set up for this firmware) and start the update.
+The firmware then finds by itself that the player is on its USB input: nothing else to do. Windows shows the
+device as "OPPO UDP-205 USB DAC 7.1".
 
-       <Firmware  MajorVersion="3" MinorVersion="40">oppo205_xmos_mch_0340.bin</Firmware>
+**2. Player patch** (jailbroken player, for channels 3-8): copy the folder `2-Player-patch (USB stick)\AutoScript`
+to the root of a FAT32 USB stick. Player off, plug the stick into the rear USB port, switch the player on and wait a
+minute: `oppo-dac71-result.txt` on the stick should say INSTALLED. Remove the stick. The patch is on at once and at
+every start. To remove it, add an empty file named `UNINSTALL` to the `AutoScript` folder and do the same again.
 
-4. Player on its USB DAC input, computer connected to it: run `OPPOUSBAudioDfu.exe` and start the update.
-
-After the update the firmware finds by itself that the player is on its USB input: nothing else to do.
+How the player patch starts: a small boot wrapper (`/mnt/ubi_boot/oppo-dac71/`) starts the patch in the background,
+then runs what was there before (the jailbreak's boot script). With oppo-dv-mkv installed, it sits behind
+oppo-dv-mkv's wrapper (`bdpprog.prev`), which keeps it through its updates; installed first, oppo-dv-mkv's installer
+chains it the same way. It never holds the player up.
 
 ### Going back to OPPO's firmware
 
-Put OPPO's original XML (firmware `fw_udp205_dac_build0118.bin`) back and run the tool again. Should the USB side
+Run `Revert-to-OPPO-0118\OPPOUSBAudioDfu.exe` from the release zip (OPPO's own files, unchanged). Should the USB side
 ever stop working, two safety nets bring back the chip's factory image (OPPO 1.12), from which the tool works again:
 - if a computer keeps resetting the USB bus without ever configuring the device for 5 minutes after power-up, the
   firmware erases itself;
@@ -91,6 +97,7 @@ Not tested. The device is USB Audio Class 2.0: PCM and DoP should work with the 
 
 - Internal player: stereo and 5.1, unchanged.
 - Coaxial input (Zidoo, 96 kHz): unchanged. The optical input takes the same path (not tested, no cable).
+- Player patch: installed from a USB stick behind oppo-dv-mkv, both active after a restart.
 - Zidoo Z3000 Pro over USB: PCM 352.8 / 384 / 705.6 / 768 kHz stereo and native DSD64 / 128 / 256 / 512 stereo, both
   DACs locked at the exact rates, DSD then PCM in a row.
 - Windows (OPPO driver 3.34, JRiver): 7.1 PCM 192 kHz / 32-bit, 5.1 PCM 352.8 kHz / 24-bit, native DSD512 stereo,
@@ -155,6 +162,7 @@ forced rates and channel counts, data patterns, timing probes); see `CMakeLists.
 
 - This firmware's own code (`app_oppo205_mch`, `tools`): MIT licence, see `LICENSE`.
 - lib_xua and the other XMOS libraries are under the XMOS Public Licence version 1; `patches/` keeps that licence.
-- OPPO, XMOS and Thesycon names and products belong to their owners. OPPO's DFU tool, drivers and firmware are not
-  part of this repository.
+- OPPO, XMOS and Thesycon names and products belong to their owners. The release zip carries OPPO's DFU tool and
+  firmware 0118 unchanged, from OPPO's public UDP-205 DFU package, for convenience; they are not part of this
+  repository's source.
 - Thanks to Victor (fandangos) for oppo-dv-mkv, which opened the UDP-205 to this kind of work.
