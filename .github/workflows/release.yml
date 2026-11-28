@@ -1,0 +1,50 @@
+# Creates a GitHub release when a version tag (vM.NN) is pushed. The firmware cannot be built on GitHub's runners
+# (XMOS's XTC tools are not freely installable there): it is built locally and committed as
+# firmware/oppo205_xmos_mch_0MNN.bin, which this workflow checks and attaches.
+name: Release
+
+"on":
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find the firmware of this tag
+        run: |
+          V="${GITHUB_REF#refs/tags/v}"            # 3.40
+          M="${V%%.*}"; N="${V#*.}"
+          BIN="firmware/oppo205_xmos_mch_$(printf '%02d%s' "$M" "$N").bin"
+          echo "version $V -> $BIN"
+          [ -s "$BIN" ]
+          grep -q "BCD_DEVICE_N .*/\* $V \*/" app_oppo205_mch/src/xua_conf.h
+          mkdir dist && cp "$BIN" dist/
+          sha256sum dist/*.bin
+          echo "BIN=$BIN" >> "$GITHUB_ENV"
+
+      - name: Release notes
+        run: |
+          V="${GITHUB_REF#refs/tags/v}"
+          awk "/^## v?${V}\$/{found=1; next} found && /^## /{exit} found{print}" CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md" > notes.md
+          F="$(basename "$BIN")"
+          {
+            printf '\n**Install** (Windows, OPPO'"'"'s DFU tool from `UDP-205_DFU_windows.zip`): copy `%s` next to `OPPOUSBAudioDfu.exe`, ' "$F"
+            printf 'point the `<Firmware ...>` entry of `OPPOUSBAudioDfu.xml` at it (MajorVersion="%s" MinorVersion="%s"), ' "${V%%.*}" "${V#*.}"
+            printf 'then run the tool with the player on its USB DAC input. Channels 3-8 need the player-side patch. See the README.\n\n'
+            printf 'SHA-256: `%s`\n' "$(sha256sum "$BIN" | cut -d' ' -f1)"
+          } >> notes.md
+          cat notes.md
+
+      - uses: ncipollo/release-action@v1
+        with:
+          bodyFile: notes.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          artifacts: "dist/*.bin"
