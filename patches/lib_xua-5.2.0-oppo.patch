@@ -720,7 +720,7 @@ index 08fdcfe0..0f56cc8f 100644
          else
          {
 diff --git a/lib_xua/src/core/buffer/decouple/decouple.xc b/lib_xua/src/core/buffer/decouple/decouple.xc
-index c180d574..b1d6198a 100644
+index c180d574..3ab9b57d 100644
 --- a/lib_xua/src/core/buffer/decouple/decouple.xc
 +++ b/lib_xua/src/core/buffer/decouple/decouple.xc
 @@ -43,6 +43,13 @@ unsafe
@@ -841,6 +841,20 @@ index c180d574..b1d6198a 100644
                  GET_SHARED_GLOBAL(g_numUsbChan_Out, g_formatChange_NumChans);
                  GET_SHARED_GLOBAL(g_curSubSlot_Out, g_formatChange_SubSlot);
                  GET_SHARED_GLOBAL(dataFormatOut, g_formatChange_DataFormat);
+@@ -932,10 +988,9 @@ void XUA_Buffer_Decouple(chanend c_mix_out
+ #endif
+ 
+ #ifdef NATIVE_DSD
+-                if(dataFormatOut == UAC_FORMAT_TYPEI_RAW_DATA)
+-                {
+-                    dsdMode = DSD_MODE_NATIVE;
+-                }
++                /* Native DSD for a raw format, PCM otherwise (our change: lib_xua only ever set it, so that after one
++                 * native DSD stream every later PCM stream was played as DSD) */
++                dsdMode = (dataFormatOut == UAC_FORMAT_TYPEI_RAW_DATA) ? DSD_MODE_NATIVE : DSD_MODE_OFF;
+ #endif
+                 /* Wait for the audio code to request samples and respond with command */
+                 g_output_stream_active = 1;
 diff --git a/lib_xua/src/core/buffer/ep/ep_buffer.xc b/lib_xua/src/core/buffer/ep/ep_buffer.xc
 index 2e33f890..c8e919ab 100644
 --- a/lib_xua/src/core/buffer/ep/ep_buffer.xc

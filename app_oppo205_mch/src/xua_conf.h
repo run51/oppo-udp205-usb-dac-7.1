@@ -164,7 +164,7 @@
 #else
 #undef BCD_DEVICE_M
 #define BCD_DEVICE_M               (3)    /* 3.3x: stereo formats up to 768 kHz / DSD512 next to 7.1 */
-#define BCD_DEVICE_N               (0)    /* 3.30 */
+#define BCD_DEVICE_N               (1)    /* 3.31 */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
