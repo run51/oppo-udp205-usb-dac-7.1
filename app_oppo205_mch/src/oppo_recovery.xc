@@ -16,6 +16,8 @@ void oppo_recovery(chanend c)
         if (magic == OPPO_REVERT_MAGIC)
             oppo_revert_to_factory();      /* does not return */
         else if ((magic & 0xFFFF0000) == OPPO_INPUT_MSG)
-            oppo_mclk_input(magic & 0xFF);
+            oppo_board_source(magic & 0xFF);
+        else if ((magic & 0xFFFF0000) == OPPO_PCMDSD_MSG)
+            oppo_board_pcm(magic & 0xFF);
     }
 }

@@ -36,6 +36,11 @@ uint8_t oppo_reg_read(unsigned n)
     return (n < OPPO_REG_COUNT) ? g_regs[n] : 0;
 }
 
+/* The player's writes to the source (0x14) and PCM/DSD (0x15) registers, counted so that tile 1 forwards each one
+ * to tile 0, which sets the board's switches as OPPO's 0118 does on every such write. */
+static volatile unsigned g_wcount[2] = {0, 0};
+unsigned oppo_reg_write_count(unsigned which) { return g_wcount[which & 1]; }
+
 void oppo_reg_write(unsigned n, uint8_t v)
 {
     if (n == OPPO_REG_RECOVER)
@@ -46,7 +51,11 @@ void oppo_reg_write(unsigned n, uint8_t v)
         return;
     }
     if (n < OPPO_REG_COUNT && n != OPPO_REG_VERSION_HI && n != OPPO_REG_VERSION_LO)
-        g_regs[n] = v;          /* 0x14 input, 0x15 PCM/DSD, 0x16 upsampling: kept, not used yet */
+        g_regs[n] = v;
+    if (n == OPPO_REG_INPUT)                     /* the counts change after the value, for the reader on the other side */
+        g_wcount[0]++;
+    else if (n == OPPO_REG_PCM_DSD)
+        g_wcount[1]++;
 }
 
 unsigned oppo_revert_requested(void) { return g_revert_request; }

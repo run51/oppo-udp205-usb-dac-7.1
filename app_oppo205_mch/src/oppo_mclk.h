@@ -15,6 +15,9 @@ void oppo_irq_init(void);
 void oppo_mclk_sel_init(void);
 int oppo_mclk_select48(int want48);
 void oppo_mclk_input(unsigned input);
+void oppo_board_source(unsigned src);
+void oppo_board_pcm(unsigned pcm);
+void oppo_mclk_format(int want48, int dsd);
 unsigned oppo_mclk_wait_family(int want48);
 void oppo_irq_set(unsigned asserted);
 #ifndef __XC__

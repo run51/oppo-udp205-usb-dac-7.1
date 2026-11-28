@@ -27,6 +27,7 @@ unsigned oppo_usb_reset_count(void);
 unsigned oppo_host_was_active(void);
 void oppo_set_report(char s[]);
 uint8_t oppo_reg_read(unsigned n);
+unsigned oppo_reg_write_count(unsigned which);
 void oppo_reg_write(unsigned n, uint8_t v);
 void oppo_regs_set_format(unsigned rate, unsigned dsd);
 void oppo_reg_set(unsigned n, unsigned v);
@@ -131,7 +132,7 @@ void oppo_supervisor(chanend c_audio, chanend c_recover, chanend c_watch)
     timer tw;
     unsigned next, ticks = 0, wd_seconds = 0, up_seconds = 0;
     int reverting = 0;
-    unsigned last_input = 0x100;      /* none sent yet */
+    unsigned seen_w14 = 0, seen_w15 = 0;  /* player's writes to 0x14 / 0x15 already forwarded */
     tw :> next;
 
     while (1)
@@ -160,13 +161,18 @@ void oppo_supervisor(chanend c_audio, chanend c_recover, chanend c_watch)
                     break;
                 }
                 {
-                    /* The player's input (register 0x14, 1 = USB): tile 0 drives the master clock select only for
-                     * the USB input; otherwise the player selects it for its own playback. */
-                    unsigned inp = oppo_reg_read(OPPO_REG_INPUT);
-                    if (inp != last_input)
+                    /* Each write of the player to the source (0x14) and PCM/DSD (0x15) registers goes to tile 0,
+                     * which sets the board's switches (4E/4F) as OPPO's 0118 does. */
+                    unsigned w14 = oppo_reg_write_count(0), w15 = oppo_reg_write_count(1);
+                    if (w14 != seen_w14)
                     {
-                        last_input = inp;
-                        c_recover <: (unsigned) (OPPO_INPUT_MSG | inp);
+                        seen_w14 = w14;
+                        c_recover <: (unsigned) (OPPO_INPUT_MSG | oppo_reg_read(OPPO_REG_INPUT));
+                    }
+                    if (w15 != seen_w15)
+                    {
+                        seen_w15 = w15;
+                        c_recover <: (unsigned) (OPPO_PCMDSD_MSG | oppo_reg_read(OPPO_REG_PCM_DSD));
                     }
                 }
                 if (++ticks < 20)

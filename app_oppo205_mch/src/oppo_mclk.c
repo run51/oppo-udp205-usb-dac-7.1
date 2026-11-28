@@ -363,37 +363,96 @@ void oppo_irq_init(void)
 }
 void oppo_irq_set(unsigned asserted) { port_out(PORT_1P, asserted ? 0 : 1); }
 
-/* Master clock select (found by diagnostic 4, 27/11): pin 93 = 4E bit 0, high = 49.152 MHz. It is the PLAYER's line:
- * with 3.15/3.16 holding it low, and even with 3.17's weak pull-down only, a 96 kHz FLAC played by the player reached
- * the DACs at 88.2 / 176.4 kHz (27/11). OPPO's 0118 never drives 4E or 4F (plain inputs, no pull), so neither do we
- * from 3.18 on (OPPO_MCLK_DRIVE 0); on the USB input the player selects the oscillator after reading register 5. */
-static volatile unsigned g_usb_input = 0;      /* the player's input register 0x14 == 1 */
-static volatile unsigned g_want48 = 0;
-static volatile unsigned g_sel_ready = 0;       /* 4E set up (AudioHwInit) */
-#ifndef OPPO_MCLK_DRIVE
-#define OPPO_MCLK_DRIVE 1
-#endif
-static void mclk_sel_apply(void)
+/* The board's switches, as OPPO's 0118 drives them (its tile-0 helpers at 0x40124 / 0x4016a: peek the port, set or
+ * clear one bit, output the whole port; called from its register handler and its AudioHwConfig, decoded 28/11):
+ *   4E0 (pin 93)  master clock: low = 45.1584 MHz, high = 49.152 MHz, from each stream format (USB);
+ *   on each write of the player to register 0x14 (source):
+ *     0 player       4F1 0, 4F2 1, 4F3 1
+ *     1 USB          4F1 1, 4F2 1 (then the stream's PCM / DSD), 4F3 1
+ *     2 optical      4F1 0, 4F3 0, 4E2 0         3 coaxial      4F1 0, 4F3 0, 4E2 1
+ *     4 optical raw  4F1 0, 4F2 1, 4F3 1, 4E2 0  5 coaxial raw  4F1 0, 4F2 1, 4F3 1, 4E2 1
+ *   on each write to register 0x15 (1 PCM, 0 DSD): 4F2 = the value.
+ * 4E2 is the optical / coaxial select, 4F3 the stereo DAC's I2S-DSD / S/PDIF select, 4F2 PCM / DSD, 4F1 high only for
+ * the USB DAC. Left floating (until 3.20) they broke the stereo DAC above 96 kHz and in DSD, and the player's own
+ * 48 kHz-based playback (28/11). The other pins (4E1, 4E3, 4F0) keep the level read before the first change. */
+#include <hwlock.h>
+static hwlock_t g_board_lock;
+static volatile unsigned g_sel_ready = 0;
+static unsigned g_board_started = 0;
+static unsigned g_4e = 0, g_4f = 0;               /* shadows of the outputs */
+static unsigned g_source = 0xFF;                  /* last value written to 0x14 */
+static inline unsigned port_peek(unsigned r) { unsigned v; asm volatile("peek %0, res[%1]" : "=r"(v) : "r"(r)); return v; }
+static inline unsigned bit(unsigned v, unsigned mask, int on) { return on ? (v | mask) : (v & ~mask); }
+
+static void board_begin(void)
 {
-#if OPPO_MCLK_DRIVE
-    /* USB input: the stream's family. Any other input (the player, optical, coaxial): 49.152 MHz, which the
-     * player's own playback needs (3.20 hypothesis: with pin 93 low a 96 kHz file reaches the DACs at 88.2 kHz,
-     * with 3.12 holding it high the player's idle 32 kHz was exact). */
-    if (g_sel_ready)
-        port_out(PORT_4E, g_usb_input ? (g_want48 ? 1 : 0) : 1);
-#endif
+    hwlock_acquire(g_board_lock);
+    if (!g_board_started)
+    {
+        g_4e = port_peek(PORT_4E) & 0xF;           /* like 0118's first peek */
+        g_4f = port_peek(PORT_4F) & 0xF;
+        g_board_started = 1;
+    }
 }
+static void board_end(void)
+{
+    port_out(PORT_4E, g_4e);
+    port_out(PORT_4F, g_4f);
+    hwlock_release(g_board_lock);
+}
+
 void oppo_mclk_sel_init(void)
 {
-    /* 4F: a plain input, no pull, as OPPO's 0118 leaves it. 4E: drive-high mode for pin 93 (below) */
-    res_setc(PORT_4F, XS1_SETC_INUSE_ON);
+    res_setc(PORT_4F, XS1_SETC_INUSE_ON);           /* inputs until the first change, then push-pull outputs */
     res_setc(PORT_4E, XS1_SETC_INUSE_ON);
-#if OPPO_MCLK_DRIVE
-    res_setc(PORT_4E, OPPO_PULL_DOWN);              /* drive-high mode: 1 drives high, 0 is only the weak pull-down */
-#endif
+    g_board_lock = hwlock_alloc();
     g_sel_ready = 1;
-    mclk_sel_apply();
 }
+
+/* Tile 1 forwards each value the player writes to register 0x14 (source) */
+void oppo_board_source(unsigned src)
+{
+    if (!g_sel_ready)
+        return;
+    board_begin();
+    g_source = src;
+    switch (src)
+    {
+        case 0: g_4f = bit(g_4f, 2, 0); g_4f = bit(g_4f, 4, 1); g_4f = bit(g_4f, 8, 1); break;
+        case 1: g_4f = bit(g_4f, 2, 1); g_4f = bit(g_4f, 4, 1); g_4f = bit(g_4f, 8, 1); break;
+        case 2: g_4f = bit(g_4f, 2, 0); g_4e = bit(g_4e, 4, 0); g_4f = bit(g_4f, 8, 0); break;
+        case 3: g_4f = bit(g_4f, 2, 0); g_4e = bit(g_4e, 4, 1); g_4f = bit(g_4f, 8, 0); break;
+        case 4: g_4f = bit(g_4f, 2, 0); g_4f = bit(g_4f, 4, 1); g_4f = bit(g_4f, 8, 1); g_4e = bit(g_4e, 4, 0); break;
+        case 5: g_4f = bit(g_4f, 2, 0); g_4f = bit(g_4f, 4, 1); g_4f = bit(g_4f, 8, 1); g_4e = bit(g_4e, 4, 1); break;
+        default: break;
+    }
+    board_end();
+}
+
+/* ... and to register 0x15 (1 PCM, 0 DSD) */
+void oppo_board_pcm(unsigned pcm)
+{
+    if (!g_sel_ready)
+        return;
+    board_begin();
+    g_4f = bit(g_4f, 4, pcm != 0);
+    board_end();
+}
+
+/* Each stream format (AudioHwConfig): the master clock's family; on the USB input, 4F2 = PCM (1) / DSD (0) of the
+ * stream (0118's own AudioHwConfig helper does both). */
+void oppo_mclk_format(int want48, int dsd)
+{
+    if (!g_sel_ready)
+        return;
+    board_begin();
+    g_4e = bit(g_4e, 1, want48);
+    if (g_source == 1)
+        g_4f = bit(g_4f, 4, !dsd);
+    board_end();
+}
+void oppo_mclk_input(unsigned input) { oppo_board_source(input); }   /* older name */
+int oppo_mclk_select48(int want48) { oppo_mclk_format(want48, 0); return 1; }
 
 /* Waits (150 ms at most) for the master clock of the wanted family: the player selects it after reading register 5
  * (interrupt line). Returns the OPPO_REG_MCLK_CHECK code. */
@@ -411,34 +470,4 @@ unsigned oppo_mclk_wait_family(int want48)
             return want48 ? 0x48 : 0x41;
     }
     return want48 ? 0xE8 : 0xE1;
-}
-/* Tile 1 forwards the player's input register (0x14): 1 = USB DAC. */
-void oppo_mclk_input(unsigned input)
-{
-    g_usb_input = (input == 1);
-    mclk_sel_apply();
-}
-
-/* Returns 1 once the clock of the wanted family is seen on 1L (100 ms at most). */
-int oppo_mclk_select48(int want48)
-{
-    g_want48 = want48;
-    mclk_sel_apply();
-#if !OPPO_MCLK_DRIVE
-    return 1;                                       /* the player selects it after the interrupt (oppo_mclk_wait_family) */
-#endif
-    if (!g_usb_input)
-        return 1;                                   /* the player owns the select: nothing to wait for */
-    unsigned t0 = now();
-#ifdef OPPO_SIM_PRINT
-    while (now() - t0 < XS1_TIMER_KHZ)              /* simulator: no clock at all */
-#else
-    while (now() - t0 < 100 * XS1_TIMER_KHZ)
-#endif
-    {
-        int f = family(measure_khz());
-        if ((want48 && f == 48) || (!want48 && f == 441))
-            return 1;
-    }
-    return 0;
 }
