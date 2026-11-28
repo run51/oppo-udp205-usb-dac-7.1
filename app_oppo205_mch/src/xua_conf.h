@@ -119,7 +119,7 @@
 #elif OPPO_TWO_USB
 #define BCD_DEVICE_N               (1)    /* 3.91: two USB channels */
 #else
-#define BCD_DEVICE_N               (8)    /* 3.18: 4E/4F never driven (the player owns them), as OPPO 0118 */
+#define BCD_DEVICE_N               (9)    /* 3.19: 3.18 + free tile-0 pins reported in registers 0x18-0x1E */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
@@ -176,6 +176,10 @@
 /* ... and generates the bit clock as a data port clocked by the master clock, fed with a 1100... pattern (its audio
  * loop wrote the pattern; here a task of its own does), rather than as a clock block's output. 3.15 (4E/4F driven as
  * 0118 does) still left the stereo DAC without a usable bit clock at 192 kHz while 0118's same 12.288 MHz reaches it. */
+/* 3.19: report the free tile-0 pins in registers (oppo_watch.xc) */
+#ifndef OPPO_PIN_WATCH
+#define OPPO_PIN_WATCH             (1)
+#endif
 #ifndef XUA_I2S_BCLK_SOFT
 #define XUA_I2S_BCLK_SOFT          (1)
 #endif
