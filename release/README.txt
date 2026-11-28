@@ -1,0 +1,32 @@
+OPPO UDP-205 USB DAC 7.1 - firmware @VERSION@
+https://github.com/run51/oppo-udp205-usb-dac-7.1
+
+Replacement firmware for the USB DAC chip (XMOS) of the OPPO UDP-205: PCM 7.1 up to 192 kHz, PCM 5.1 up to
+384 kHz, PCM stereo up to 768 kHz, native DSD stereo up to DSD512 and 5.1 up to DSD128. No MQA.
+Unofficial project, not affiliated with OPPO. Use at your own risk.
+
+1. FIRMWARE UPDATE (Windows PC with OPPO's USB audio driver 3.34 installed)
+   - Player: select its USB DAC input. Connect the PC to the player's USB DAC port.
+   - Run "1-Firmware-update (Windows)\OPPOUSBAudioDfu.exe" and start the update. Do not unplug or switch off.
+   - Done: Windows now shows "OPPO UDP-205 USB DAC 7.1". Stereo works from here.
+
+2. PLAYER PATCH, for channels 3-8 (centre, subwoofer, surrounds) - jailbroken player only
+   OPPO's player software mutes channels 3-8 on the USB DAC input. This patch gives them their volume, only with
+   this firmware.
+   - Copy the folder "2-Player-patch (USB stick)\AutoScript" to the root of a FAT32 USB stick.
+   - Player switched off: plug the stick into the rear USB port, switch the player on, wait 1 minute.
+   - The stick now has oppo-dac71-result.txt: it should say INSTALLED. Remove the stick.
+   - Works with or without the oppo-dv-mkv mod. Needs OPPO's last player firmware (65-0131).
+   - To remove it: put an empty file named UNINSTALL in the AutoScript folder and do the same.
+
+WINDOWS SETTINGS (OPPO USB Audio control panel, Format tab)
+   - 8 channels (recommended): PCM up to 7.1 192 kHz, native DSD stereo and 5.1 up to DSD128.
+   - 2 channels: PCM stereo up to 768 kHz, native DSD stereo up to DSD512.
+   - 6 channels 24-bit: PCM 5.1 up to 384 kHz.
+   Native DSD needs ASIO and a player that asks for it (tested: JRiver Media Center).
+   Linux (Raspberry Pi, streamers): nothing to set.
+
+GOING BACK TO OPPO'S FIRMWARE
+   Run Revert-to-OPPO-0118\OPPOUSBAudioDfu.exe.
+
+OPPOUSBAudioDfu.exe and the 0118 firmware are OPPO's own files, from OPPO's UDP-205 DFU package, unchanged.
