@@ -8,9 +8,8 @@ rem first") the driver picks the format for each stream: 7.1 or stereo up to 192
 rem formats, stereo above 192 kHz and DSD256/512 on the 2-channel ones.
 rem
 rem This script sets that value for every OPPO UDP-205 (USB VID 22D9, PID 0461) known to this PC, then restarts the
-rem device so that the driver reads it. Run it as administrator, with the player on its USB DAC input.
-rem   oppo205-auto-format.cmd          automatic mode
-rem   oppo205-auto-format.cmd manual   back to the driver's default (manual) mode
+rem device so that the driver reads it. Run it as administrator (right click, Run as administrator), with the player
+rem on its USB DAC input. oppo205-manual-format.cmd puts the driver's default (manual) mode back.
 rem Do not use the Format tab of OPPO's control panel afterwards: choosing a format there goes back to manual mode.
 
 setlocal EnableExtensions EnableDelayedExpansion
