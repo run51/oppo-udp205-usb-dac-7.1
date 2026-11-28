@@ -77,6 +77,9 @@ void AudioHwConfig(unsigned samFreq, unsigned mClk, unsigned dsdMode, unsigned s
      * it writes 0x14 only when its input changes): the player answers our interrupt with a write to 0x15 only when
      * its source is the USB DAC (bdpdrv1 adac_xu216_i2c_irq_det calls vMCU_Set_DSD for source 1 only). Its other
      * writes to 0x15 follow its own playback, not our interrupt. A write within 300 ms of the interrupt = USB. */
+#ifdef OPPO_SIM_PRINT
+    unknown = 0;                    /* simulator: no player to answer, do not wait */
+#endif
     if (unknown)
     {
         unsigned now;

@@ -79,31 +79,43 @@
  * 1024 bytes per microframe:
  *   alt 1  PCM 32-bit  7.1   up to 192 kHz     (8 x 4 x 25 = 800 bytes)
  *   alt 2  PCM 32-bit  2.0   up to 768 kHz     (2 x 4 x 97 = 776 bytes; DoP up to DSD256)
- *   alt 3  DSD raw     2.0   up to DSD512      (705.6 kHz words: 2 x 4 x 90 = 720 bytes)
+ *   alt 3  DSD raw     2.0   up to DSD512      (768 kHz words: 2 x 4 x 97 = 776 bytes, as OPPO's 0118)
  *   alt 4  DSD raw     5.1   up to DSD128      (176.4 kHz words: 6 x 4 x 24 = 576 bytes)
- * Linux enables native DSD (DSD_U32_BE) on every raw alternate of OPPO devices (vendor 0x22D9). The hub gets only
- * the format's channels (XUA_COMPACT_OUT) and in stereo drives DATA0 (1M) and its copy on 1H only. */
-#define OUTPUT_FORMAT_COUNT                      (4)
+ *   alt 5  DSD raw     7.1   up to DSD128      (192 kHz words: 8 x 4 x 25 = 800 bytes; channels 7-8 unused, the
+ *                                               board has six DSD lines)
+ * Linux enables native DSD (DSD_U32_BE) on every raw alternate of OPPO devices (vendor 0x22D9) and picks the
+ * alternate by channel count (alts 3 and 4). OPPO's Windows driver (Thesycon, bdp 3.34) offers native DSD only for
+ * the selected PCM format's raw twin of the same channel count (its first one): alt 5 is the 7.1 format's twin, so
+ * that native DSD up to DSD128 works with the driver set to 8 channels; stereo DSD256/512 needs the 2-channel
+ * setting (or the driver's automatic mode, registry StreamFormatSelectionMode = 2). The packet sizes are the
+ * driver's own check: ceil(rate / 8000) + 1 samples. The hub gets only the format's channels (XUA_COMPACT_OUT) and
+ * in stereo drives DATA0 (1M) and its copy on 1H only. */
+#define OUTPUT_FORMAT_COUNT                      (5)
 #define STREAM_FORMAT_OUTPUT_1_RESOLUTION_BITS   (32)
 #define STREAM_FORMAT_OUTPUT_2_RESOLUTION_BITS   (32)
 #define STREAM_FORMAT_OUTPUT_3_RESOLUTION_BITS   (32)
 #define STREAM_FORMAT_OUTPUT_4_RESOLUTION_BITS   (32)
+#define STREAM_FORMAT_OUTPUT_5_RESOLUTION_BITS   (32)
 #define STREAM_FORMAT_OUTPUT_1_DATAFORMAT        UAC_FORMAT_TYPEI_PCM
 #define STREAM_FORMAT_OUTPUT_2_DATAFORMAT        UAC_FORMAT_TYPEI_PCM
 #define STREAM_FORMAT_OUTPUT_3_DATAFORMAT        UAC_FORMAT_TYPEI_RAW_DATA
 #define STREAM_FORMAT_OUTPUT_4_DATAFORMAT        UAC_FORMAT_TYPEI_RAW_DATA
+#define STREAM_FORMAT_OUTPUT_5_DATAFORMAT        UAC_FORMAT_TYPEI_RAW_DATA
 #define HS_STREAM_FORMAT_OUTPUT_1_CHAN_COUNT     (8)
 #define HS_STREAM_FORMAT_OUTPUT_2_CHAN_COUNT     (2)
 #define HS_STREAM_FORMAT_OUTPUT_3_CHAN_COUNT     (2)
 #define HS_STREAM_FORMAT_OUTPUT_4_CHAN_COUNT     (6)
+#define HS_STREAM_FORMAT_OUTPUT_5_CHAN_COUNT     (8)
 #define HS_STREAM_FORMAT_OUTPUT_1_MAX_FREQ       (192000)
 #define HS_STREAM_FORMAT_OUTPUT_2_MAX_FREQ       (768000)
-#define HS_STREAM_FORMAT_OUTPUT_3_MAX_FREQ       (705600)
+#define HS_STREAM_FORMAT_OUTPUT_3_MAX_FREQ       (768000)
 #define HS_STREAM_FORMAT_OUTPUT_4_MAX_FREQ       (176400)
+#define HS_STREAM_FORMAT_OUTPUT_5_MAX_FREQ       (192000)
 #define XUA_OUT_CHANNEL_CONFIG_1                 (0x0000063F)   /* FL FR FC LFE BL BR SL SR */
 #define XUA_OUT_CHANNEL_CONFIG_2                 (0x00000003)   /* FL FR */
 #define XUA_OUT_CHANNEL_CONFIG_3                 (0x00000003)
 #define XUA_OUT_CHANNEL_CONFIG_4                 (0x0000003F)   /* FL FR FC LFE BL BR */
+#define XUA_OUT_CHANNEL_CONFIG_5                 (0x0000063F)   /* FL FR FC LFE BL BR SL SR */
 #define XUA_COMPACT_OUT                          (1)
 #ifndef XUA_COMPACT_OUT_EXTRA_WIRE
 #define XUA_COMPACT_OUT_EXTRA_WIRE               (4)            /* 1H: the copy of FL/FR (oppo_stereo.c) */
@@ -138,8 +150,8 @@
 #define PID_AUDIO_1                (0x0461)
 #define DFU_PID                    (0x0461)    /* OPPO 0118 keeps the same PID in DFU mode */
 #define VENDOR_STR                 "OPPO"
-#define PRODUCT_STR_A2             "OPPO UDP-205 USB AUDIO 2.0 DAC"
-#define PRODUCT_STR_A1             "OPPO UDP-205 USB AUDIO 2.0 DAC"
+#define PRODUCT_STR_A2             "OPPO UDP-205 USB DAC 7.1"
+#define PRODUCT_STR_A1             "OPPO UDP-205 USB DAC 7.1"
 /* bcdDevice (OPPO: 0x0118): shown by the DFU tool, and the player reads it over I2C (registers 3/2). The player's
  * patched driver (oppo-dv-mkv mchfix.sh) gives channels 3-8 of the 7.1 DAC the volume only for major version 3, the
  * multichannel firmware: 0x0300. The stereo diagnostic firmware is 0x0200 (channels 3-8 stay muted). */
@@ -164,7 +176,7 @@
 #else
 #undef BCD_DEVICE_M
 #define BCD_DEVICE_M               (3)    /* 3.3x: stereo formats up to 768 kHz / DSD512 next to 7.1 */
-#define BCD_DEVICE_N               (3)    /* 3.33 */
+#define BCD_DEVICE_N               (4)    /* 3.34 */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
