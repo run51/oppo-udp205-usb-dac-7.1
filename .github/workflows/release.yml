@@ -36,9 +36,10 @@ jobs:
           [ -s notes.md ] || echo "See CHANGELOG.md" > notes.md
           F="$(basename "$BIN")"
           {
-            printf '\n**Install** (Windows, OPPO'"'"'s DFU tool from `UDP-205_DFU_windows.zip`): copy `%s` next to `OPPOUSBAudioDfu.exe`, ' "$F"
-            printf 'point the `<Firmware ...>` entry of `OPPOUSBAudioDfu.xml` at it (MajorVersion="%s" MinorVersion="%s"), ' "${V%%.*}" "${V#*.}"
-            printf 'then run the tool with the player on its USB DAC input. Channels 3-8 need the player-side patch. See the README.\n\n'
+            printf '\n**Install:** download `OPPO-UDP205-USB-DAC-7.1-v%s.zip` below and unzip it. ' "$V"
+            printf '1) Windows PC on the player'"'"'s USB DAC port, player on its USB DAC input: run `1-Firmware-update (Windows)\\OPPOUSBAudioDfu.exe` and start the update. '
+            printf '2) Channels 3-8 (jailbroken player, OPPO firmware 65-0131): copy `2-Player-patch (USB stick)\\AutoScript` to a FAT32 USB stick and start the player with it. '
+            printf 'Back to OPPO'"'"'s firmware: `Revert-to-OPPO-0118\\OPPOUSBAudioDfu.exe`. See the README. `%s` is the firmware alone.\n\n' "$F"
             printf 'SHA-256: `%s`\n' "$(sha256sum "$BIN" | cut -d' ' -f1)"
           } >> notes.md
           cat notes.md
