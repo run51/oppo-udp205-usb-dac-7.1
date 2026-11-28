@@ -1,0 +1,9 @@
+#!/bin/sh
+# oppo-dac71 boot wrapper - OPPO UDP-205 USB DAC 7.1 player patch.
+# Starts the channel 3-8 patch in the background, then runs what was in its place before (the jb_overlay boot script,
+# saved as /mnt/ubi_boot/oppo-dac71/bdpprog.next), or else the player program. It chains like the jb_overlay boot
+# script, so oppo-dv-mkv's installer keeps it (as bdpprog.prev) and runs it.
+D=/mnt/ubi_boot/oppo-dac71
+[ -f $D/dac71.sh ] && [ ! -e $D/disable ] && sh $D/dac71.sh </dev/null >/dev/null 2>&1 &
+[ -x $D/bdpprog.next ] && exec $D/bdpprog.next
+exec /usr/local/bin/bdpprog.1
