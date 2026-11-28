@@ -371,18 +371,21 @@ static volatile unsigned g_usb_input = 0;      /* the player's input register 0x
 static volatile unsigned g_want48 = 0;
 static volatile unsigned g_sel_ready = 0;       /* 4E set up (AudioHwInit) */
 #ifndef OPPO_MCLK_DRIVE
-#define OPPO_MCLK_DRIVE 0
+#define OPPO_MCLK_DRIVE 1
 #endif
 static void mclk_sel_apply(void)
 {
 #if OPPO_MCLK_DRIVE
+    /* USB input: the stream's family. Any other input (the player, optical, coaxial): 49.152 MHz, which the
+     * player's own playback needs (3.20 hypothesis: with pin 93 low a 96 kHz file reaches the DACs at 88.2 kHz,
+     * with 3.12 holding it high the player's idle 32 kHz was exact). */
     if (g_sel_ready)
-        port_out(PORT_4E, (g_usb_input && g_want48) ? 1 : 0);
+        port_out(PORT_4E, g_usb_input ? (g_want48 ? 1 : 0) : 1);
 #endif
 }
 void oppo_mclk_sel_init(void)
 {
-    /* 4E and 4F: plain inputs, no pull, never driven, as OPPO's 0118 leaves them (3.18) */
+    /* 4F: a plain input, no pull, as OPPO's 0118 leaves it. 4E: drive-high mode for pin 93 (below) */
     res_setc(PORT_4F, XS1_SETC_INUSE_ON);
     res_setc(PORT_4E, XS1_SETC_INUSE_ON);
 #if OPPO_MCLK_DRIVE

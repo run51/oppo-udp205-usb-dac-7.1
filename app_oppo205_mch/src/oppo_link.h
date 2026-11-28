@@ -20,7 +20,7 @@
 #define OPPO_REG_MCLK_CHECK    (0x1C)   /* ours: 0x41 / 0x48 = 44.1 / 48 kHz family seen as wanted, 0xE1 / 0xE8 = not seen (wanted 44.1 / 48) */
 #define OPPO_REG_STREAM        (0x1D)   /* ours, read-only for us: lib_xua stream mode, 0 PCM, 1 DoP, 2 native DSD */
 #define OPPO_REG_RECOVER       (0x1F)   /* ours: write 0xA5 then 0x5A to go back to the factory firmware */
-#define OPPO_REG_COUNT         (0x20)
+#define OPPO_REG_COUNT         (0x80)   /* 3.20: 0x20-0x7F only record what the player writes there */
 
 #define OPPO_REVERT_MAGIC      (0x0BAD5AFE)
 #define OPPO_INPUT_MSG         (0x1A570000)     /* | the player's input (register 0x14), tile 1 -> tile 0 */

@@ -119,7 +119,9 @@
 #elif OPPO_TWO_USB
 #define BCD_DEVICE_N               (1)    /* 3.91: two USB channels */
 #else
-#define BCD_DEVICE_N               (9)    /* 3.19: 3.18 + free tile-0 pins reported in registers 0x18-0x1E */
+#undef BCD_DEVICE_M
+#define BCD_DEVICE_M               (2)    /* 3.20: MCLK 49.152 MHz on the player input; all player writes recorded */
+#define BCD_DEVICE_N               (0)
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
