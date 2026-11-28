@@ -1,104 +1,160 @@
-# OPPO UDP-205 multichannel USB DAC firmware (XMOS XU216)
+# OPPO UDP-205 USB DAC 7.1
 
-Replacement firmware for the XMOS XU216 of the OPPO UDP-205 stereo audio board (7UDP1605), built on XMOS's
-open-source USB Audio library (lib_xua 5.2.0, sw_usb_audio v9.2.0). Goal: 8-channel PCM over USB to the player's
-7.1 analog board. No MQA: OPPO's firmware 0118 (stereo + MQA) stays available through OPPO's DFU tool.
+Replacement firmware for the XMOS XU216 USB audio chip of the OPPO UDP-205. OPPO's own firmware (build 0118) makes
+the USB DAC input stereo only. The board, however, is wired to every data line of the player's 7.1 DAC: this
+firmware uses them, and turns the UDP-205 into a 7.1 USB DAC with native DSD.
 
-## Why a new firmware
-The board is wired for the XMOS multichannel reference layout: USB on tile 1, all audio on tile 0, with the extra
-I2S data lines on tile-0 ports 1E/1F/1G/1H (pins 62, 63, 64, 66). OPPO's firmware runs USB on tile 0 (its PHY then
-takes 1E..1K) and the MQA decoder on tile 1, so only one data line (stereo) is usable there.
+**Version 3.40**, tested on a UDP-205 in November 2026 (details below). Unofficial: not affiliated with OPPO, XMOS
+or Thesycon. Use at your own risk.
 
-## Hardware map (measured 26/11/2026, see ../oppo-dv-mkv-tools/re/xmos/README.md)
-| Signal | XU216 pin | Port (tile 0) | Goes to |
+## What you get
+
+| Over USB | OPPO firmware 0118 | This firmware |
+|---|---|---|
+| PCM stereo | up to 768 kHz | up to 768 kHz / 32-bit |
+| PCM 7.1 | - | up to 192 kHz / 32-bit |
+| PCM 5.1 | - | up to 384 kHz / 24-bit (DXD) |
+| Native DSD stereo | up to DSD512 | up to DSD512 |
+| Native DSD 5.1 | - | up to DSD128 |
+| DoP | yes | yes (stereo up to DSD256, 5.1 DSD64) |
+| MQA | yes | **no** (OPPO's decoder cannot be kept) |
+
+Every channel reaches the 7.1 analog outputs. Front left/right also reach the stereo XLR/RCA outputs, as with OPPO's
+firmware. The player's own playback (discs, files, network) and its coaxial/optical inputs are unchanged.
+
+The limits are those of USB 2.0 (1024 bytes every 125 us): 8 channels of 32-bit PCM stop at 192 kHz and 8 channels
+of DSD at DSD128, which is why the highest stereo rates use separate stereo formats.
+
+## Requirements
+
+- An OPPO UDP-205 (USB product 22D9:0461). The UDP-203 has no XMOS chip.
+- **To hear channels 3-8, a patch on the player side.** OPPO's driver mutes channels 3-8 of the 7.1 DAC for the USB
+  input, since its own firmware only sends two. The companion patch for the player (oppo-dv-mkv, `kernel/mchfix.sh`,
+  needs the player's jailbreak) gives them the volume of channels 1-2, only when this firmware is present (it reads
+  the XMOS version register: 3.x). Without it, stereo works and channels 3-8 stay silent.
+- Windows: OPPO's USB audio driver (3.34) and OPPO's DFU tool (`UDP-205_DFU_windows.zip`), both from OPPO.
+- Linux: nothing to install.
+
+## Install
+
+The firmware goes in with OPPO's own DFU tool, on Windows:
+
+1. Unzip OPPO's `UDP-205_DFU_windows.zip`.
+2. Copy `oppo205_xmos_mch_0340.bin` from this release next to `OPPOUSBAudioDfu.exe`.
+3. In `OPPOUSBAudioDfu.xml`, make the `<Firmware ...>` entry of the device `VID="0x22D9" PID="0x0461"` point at it:
+
+       <Firmware  MajorVersion="3" MinorVersion="40">oppo205_xmos_mch_0340.bin</Firmware>
+
+4. Player on its USB DAC input, computer connected to it: run `OPPOUSBAudioDfu.exe` and start the update.
+
+After the update the firmware finds by itself that the player is on its USB input: nothing else to do.
+
+### Going back to OPPO's firmware
+
+Put OPPO's original XML (firmware `fw_udp205_dac_build0118.bin`) back and run the tool again. Should the USB side
+ever stop working, two safety nets bring back the chip's factory image (OPPO 1.12), from which the tool works again:
+- if a computer keeps resetting the USB bus without ever configuring the device for 5 minutes after power-up, the
+  firmware erases itself;
+- the same happens when the player writes 0xA5 then 0x5A to register 0x1F of the XMOS (I2C address 0x3C).
+
+## Using it
+
+### Linux (Raspberry Pi, Zidoo and other streamers, PCs)
+
+The kernel (snd-usb-audio) picks the format by channel count and sample format for each stream: nothing to set. It
+already flags OPPO devices (vendor 22D9) for native DSD: every raw format appears as `DSD_U32_BE`. Tested from a
+Zidoo Z3000 Pro: PCM 352.8 to 768 kHz stereo and native DSD64 to DSD512 stereo.
+
+### Windows
+
+OPPO's driver shows Windows one format at a time, chosen in the **Format** tab of the OPPO USB Audio control panel:
+
+| Format tab | Plays |
+|---|---|
+| **8 channels** (recommended) | PCM stereo, 5.1 and 7.1 up to 192 kHz; native DSD stereo and 5.1 up to DSD128 |
+| **2 channels** | PCM stereo up to 768 kHz; native DSD stereo up to DSD512 |
+| **6 channels, 24-bit** | PCM 5.1 up to 384 kHz; native DSD 5.1 up to DSD128 |
+
+- Native DSD needs ASIO and a player that asks for it: tested with JRiver Media Center (output "OPPO USB AUDIO 2.0
+  ASIO Driver", DSD bitstreaming). foobar2000's ASIO Proxy (foo_dsd_asio 0.9.4) sends DoP even when set to native.
+- WASAPI shared mode resamples to the device's default format (Sound settings, device properties, Advanced): use
+  exclusive mode or ASIO for bit-perfect playback.
+- The driver also has an automatic format mode (registry value `StreamFormatSelectionMode` = 2 under the device's
+  `Device Parameters\Settings` key; `tools/windows/oppo205-auto-format.cmd` sets it, `oppo205-manual-format.cmd`
+  undoes it). It is **not recommended**: JRiver hangs when the driver switches from 8 to 2 channels.
+
+### macOS
+
+Not tested. The device is USB Audio Class 2.0: PCM and DoP should work with the built-in driver.
+
+## Tested
+
+- Internal player: stereo and 5.1, unchanged.
+- Coaxial input (Zidoo, 96 kHz): unchanged. The optical input takes the same path (not tested, no cable).
+- Zidoo Z3000 Pro over USB: PCM 352.8 / 384 / 705.6 / 768 kHz stereo and native DSD64 / 128 / 256 / 512 stereo, both
+  DACs locked at the exact rates, DSD then PCM in a row.
+- Windows (OPPO driver 3.34, JRiver): 7.1 PCM 192 kHz / 32-bit, 5.1 PCM 352.8 kHz / 24-bit, native DSD512 stereo,
+  native DSD128 5.1, DoP DSD64 5.1; channel order checked by ear on every multichannel format.
+
+## How it works
+
+### USB formats
+
+| Alt | Format | Up to | Max packet |
 |---|---|---|---|
-| MCLK in | 91 | 1L | U104 / oscillators (to confirm) |
-| LRCK | 4 | 1N | U401-6 |
-| BCLK | 5 | 1O | U401-3 (series R) |
-| DATA0 | 3 | 1M | U401-10 |
-| line | 62 | 1E | U402-3 |
-| line | 63 | 1F | U402-6 |
-| line | 64 | 1G | U402-10 |
-| line | 66 | 1H | U402-13 |
-U401/U402 (SN74LVC257A) select MT8581 (A) or XMOS (B), switched by the player (GPIO 22). Three of 1E-1H are
-DATA1-3, one is DSD3: a tone test will tell which.
+| 1 | PCM 32-bit, 8 ch (FL FR FC LFE BL BR SL SR) | 192 kHz | 800 B |
+| 2 | PCM 32-bit, 2 ch | 768 kHz | 776 B |
+| 3 | raw (DSD), 2 ch | 768 kHz words (DSD512) | 776 B |
+| 4 | raw (DSD), 6 ch (FL FR FC LFE BL BR) | 176.4 kHz words (DSD128) | 576 B |
+| 5 | raw (DSD), 8 ch (channels 7-8 unused) | 192 kHz words (DSD128) | 800 B |
+| 6 | PCM 24-bit in 3 bytes, 6 ch | 384 kHz | 882 B |
 
-## Board facts read on the components (27/11)
-- X101 = 12.000 MHz crystal (the XMOS reference board uses 24 MHz): oppo205.xn says 12MHz for both nodes.
-- MCLK oscillators XU2 45.158 MHz, XO3 49.152 MHz; boot flash U105 cFeon EN25F40.
+OPPO's Windows driver offers native DSD for the raw format with the same channel count as the selected PCM format,
+hence alt 5. Its packet-size check is ceil(rate / 8000) + 1 samples per microframe.
 
-## Still open
-- MCLK reaches tile 0 only (pin 91 <-> pin 13 open, measured in ohms 27/11): lib_xua is changed
-  (patches/lib_xua-5.2.0-oppo.patch, option XUA_MCLK_COUNT_ON_AUDIO_TILE): a tile-0 task
-  timestamps a port clocked by the audio MCLK clock block (16B, like OPPO's counter) and answers the USB tile's
-  buffering task once per SOF over a channel.
-- I2C to the player (slave 0x3C): probably tile-1 1C/1D (pins 121/122, from OPPO's firmware), not confirmed.
-- Interrupt line to the player's GPIO 24: XMOS pin 100 = tile-0 port 4F bit 3, through U408 (TI dual buffer) - so it
-  must be driven from tile 0, and the other 4F bits (pins 96, 98, 99) must keep OPPO's levels (meaning unknown).
-- 44.1/48 kHz family MCLK selection: oscillators XU2 45.158 MHz and XO3 49.152 MHz (1024 fs, read 27/11) next to
-  U104 (6-pin, same "SYP"-type marking as U408): which XMOS pin selects them is to measure (probably 93-99, 4E/4F).
-- Boot flash U105 = cFeon EN25F40 (4 Mbit, JEDEC 0x1C3113): described as DFU_FLASH_DEVICE with OPPO's own
-  parameters (64 KB sectors, 0xD8 erase, fast read 0x0B).
-- Player side: the driver mutes channels 3-8 of the 7.1 DAC for the XMOS source (ES9038_Set_Volume_MCH): kernel
-  patch, enabled only when the XMOS reports version 0x02xx.
+### Board
+
+- XU216-512-TQ128, USB on tile 1, audio on tile 0; master clocks 45.1584 / 49.152 MHz, selected by pin 93.
+- I2S/DSD lines (tile 0): BCLK / DSD clock 1O (pin 5), LRCK / DSD0 1N (pin 4), DATA0 1M (pin 3), and 1F, 1E, 1G, 1H
+  (pins 63, 62, 64, 66), through the MT8581/XMOS switches U401/U402, then the PCM/DSD switches U403/U404 to the 7.1
+  board.
+  - PCM: 1M FL/FR, 1F FC/LFE, 1E BL/BR, 1G SL/SR, and 1H a copy of FL/FR for the stereo DAC.
+  - DSD: 1N FL, 1M FR, 1F FC, 1G LFE, 1E BL, 1H BR.
+- Board switches on ports 4E/4F, set as OPPO's firmware does from the player's writes: 4F1 USB, 4F2 PCM/DSD, 4F3
+  stereo DAC I2S-DSD or S/PDIF, 4E2 optical/coaxial, 4E0 master clock family.
+- Link to the player: I2C slave 0x3C on tile-1 pins 121/122 with OPPO's register map (2/3 version, 5 rate code,
+  7 DSD; the player writes 0x14 source and 0x15 PCM/DSD) and the interrupt line on pin 7 (active low) after each
+  format change. Added registers: 0x17 USB input found by the firmware itself, 0x18 master clock (MHz), 0x1C clock
+  family check, 0x1D stream mode (0 PCM, 1 DoP, 2 native DSD), 0x1F revert command.
+
+### Software
+
+XMOS's open-source USB audio stack (lib_xua 5.2.0, from sw_usb_audio 9.2.0) with a patch
+(`patches/lib_xua-5.2.0-oppo.patch`) for:
+- up to six output formats, each with its own highest rate, channel map and packet size;
+- only the stream's channels exchanged between the USB and audio threads, with unused DSD lines on DSD silence;
+- streams of up to six channels exchanged one frame ahead: otherwise the audio thread waits for the USB side at
+  every frame, which broke 768 kHz stereo and 352.8 kHz 5.1;
+- the DSD mode following each stream format (lib_xua kept native DSD after a native stream, so the next PCM stream
+  played as DSD);
+- the master clock inverted at the input, as OPPO's firmware does.
+
+The application (`app_oppo205_mch`) adds the player's I2C registers, the board switches and the safety nets.
 
 ## Build
-    ./sandbox_setup.sh        # once: XMOS libraries + our lib_xua change in ./sandbox
-    cd ~/xmos/XTC/XMOS/XTC/15.3.1 && source ./SetEnv && export PATH=~/xmos/venv/bin:$PATH
-    cd app_oppo205_mch && cmake -G Ninja -B build && ninja -C build
-    xflash --factory-version 14.3 --upgrade 1 bin/app_oppo205_mch.xe -o out/upgrade.bin
-The upgrade image has the same header as OPPO's (magic 0x00ff51de, header 0x40, version 1, 2 tiles, bit-reversed).
-The factory tools version (14.3 here) is a guess: to check against the factory image before any flashing.
 
-## Safety (27/11)
-Our lib_xua changes (patches/lib_xua-5.2.0-oppo.patch), all behind options set in xua_conf.h:
-- XUA_MCLK_COUNT_ON_AUDIO_TILE: feedback MCLK timestamps from tile 0.
-- XUA_DFU_STANDALONE: the DFU (flash) handler runs as its own task on tile 0 and endpoint 0 no longer stops the
-  audio (with a handshake) before DFU: DFU works even if the audio path is stuck.
-- XUA_MCLK_FALLBACK_REF: if MCLK does not toggle when the I2S ports are set up, BCLK runs from the 100 MHz
-  reference instead of blocking (checked in xsim: with 1L idle, BCLK on 1O keeps running).
-- g_xua_usb_reset_count in endpoint 0 (bus resets seen).
-Ways back to OPPO's factory firmware (all erase our upgrade image, then reboot):
-1. The DFU tool's "revert to factory" request (lib_xua, XMOS_DFU_REVERTFACTORY).
-2. USB watchdog: a host resets the bus but never configures us for 5 minutes after power-up (OPPO_USB_WATCHDOG_S).
-3. The player's I2C: write 0xA5 then 0x5A to register 0x1F of 0x3C (needs the I2C pins to be right).
-Bus-powered declaration like OPPO's (no dependence on the VBUS pin).
-- With XUA_DFU_STANDALONE the flash library gets its own clock block (5): block 3 is the I2S bit clock, which keeps
-  running during DFU (checked in the image: p_flash ends with 0x506).
-- Tile 1: the supervisor (report, watchdog, revert requests, stream format) runs apart from the I2C slave, which
-  waits for SDA high before anything else: a wrong I2C pin guess cannot stall the safety features.
+    ./sandbox_setup.sh        # once: the XMOS libraries of sw_usb_audio v9.2.0 and the lib_xua patch, in ./sandbox
+    source <XTC 15.3.1>/SetEnv
+    cd app_oppo205_mch && cmake -G Ninja -B build && ninja -C build app_oppo205_mch_mch.xe
+    xflash --factory-version 14.3 --upgrade 1 bin/mch/app_oppo205_mch_mch.xe -o oppo205_xmos_mch.bin
 
-## Diagnostic firmware (27/11, build config "diag", image out/oppo205_diag_upgrade.bin)
-Stereo only, on OPPO's own lines (1M DATA0, 1N LRCK, 1O BCLK): electrically what firmware 0118 does, plus:
-1. Pin survey, nothing driven (oppo_pins.c): 4E0-3, 4F0-3, 1P, 1E-1H (tile 0) and 1C/1D (tile 1) are read as
-   inputs with the weak pull-down, then the weak pull-up. 'f' = follows both (driven by nobody), 'H'/'L' = held
-   by another chip or a resistor, '~' = a live signal. Why: OPPO's firmware has 4E/4F set/clear helpers
-   (0x40124 -> 4F, 0x4016a -> 4E) but no caller was found, so these pins may not be outputs on this board.
-2. MCLK: frequency on 1L at rest, with the weak pull-up on all of 4E, 4F, 1P, then with each 'f' pin driven high
-   alone (drive-high mode: the other pins of the port stay undriven). A pin held by another chip is never driven.
-   No clock at all: retried for about a minute (the player may start the oscillators with its USB DAC input).
-3. I2C slave started only if 1C/1D look like an I2C bus ('H' or '~').
-4. Report as the USB product name (<60 characters, lib_xud's string buffer is 120 bytes of UTF-16), e.g.
-   "OPPO ffff ffff f ffff|45|444|4944 4444 4|E1>9 I2C HH": pins 4E0-3 4F0-3 1P 1E-1H | MCLK at rest (MHz) | weak
-   pull-up 4E 4F 1P | each free pin high (4E0-3 4F0-3 1P; 4 = 45.1584 family, 9 = 49.152, - none, ? other,
-   x not tested) | select found | I2C pins. The USB attach waits for it (75 s at most).
-5. Goes back to the factory firmware by itself if no host configured it within 5 minutes of power-up.
-Nothing is driven for MCLK select or the interrupt after the survey. Do not play audio with it.
+`mch` is the release build. The other configurations are diagnostic builds and simulator builds (`sim*`, for xsim:
+forced rates and channel counts, data patterns, timing probes); see `CMakeLists.txt`.
 
-## Safety rule
-Nothing is flashed before: MCLK routing settled, I2C pins confirmed and a recovery path in the firmware (a player
-I2C command that erases the upgrade image so the factory firmware boots again), and the user's explicit go.
+## Licence and credits
 
-## Results on the board (27/11)
-- Diagnostic 0200: our firmware boots, USB enumerates, OPPO's DFU tool sees it. Pins: 4E2 (pin 95), 4F3 (pin 100) and
-  1P (pin 7) held high, the rest low (the internal pull-up does not seem to act on inputs: 'L' is not conclusive);
-  1C/1D held high (I2C pull-ups). MCLK 45.1584 MHz at rest.
-- Diagnostic 0201: 1P driven low for 300 ms -> the player read our registers (rate code 5, MQA code 0x0A, in its
-  kernel log via vidinfo): **1P = interrupt line (player GPIO 24, active low), 1C/1D = I2C, confirmed**. MCLK unchanged.
-- DFU from our firmware 0200 failed at block 0: lib_xua's FLASH_MAX_UPGRADE_SIZE default (512 KB) is the whole
-  EN25F40, so fl_startImageAdd had no room, which dfu.xc took for "still erasing" (endless DNBUSY). Our image was
-  already erased: the factory image (OPPO 1.12) booted. Fixed in 0202 (128 KB, blocking erase, error on no room):
-  0202 -> 0118 through OPPO's tool succeeded (105216 bytes).
-- Flash layout (0202): boot loader 0-0x9F0, factory OPPO 1.12 at 0x9F0 (0x6994 bytes), upgrade image at 0x10000.
-- MCLK watch (0202), playback from a PC at 44.1 then 48 kHz: MCLK stays 45 MHz; neither the player nor its driver
-  switch it. The 48 kHz select is still to be found (reference board: GPIO port 8C bit 7, X0D33).
+- This firmware's own code (`app_oppo205_mch`, `tools`): MIT licence, see `LICENSE`.
+- lib_xua and the other XMOS libraries are under the XMOS Public Licence version 1; `patches/` keeps that licence.
+- OPPO, XMOS and Thesycon names and products belong to their owners. OPPO's DFU tool, drivers and firmware are not
+  part of this repository.
+- Thanks to Victor (fandangos) for oppo-dv-mkv, which opened the UDP-205 to this kind of work.
