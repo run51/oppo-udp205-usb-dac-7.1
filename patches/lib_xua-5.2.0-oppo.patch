@@ -720,7 +720,7 @@ index 08fdcfe0..0f56cc8f 100644
          else
          {
 diff --git a/lib_xua/src/core/buffer/decouple/decouple.xc b/lib_xua/src/core/buffer/decouple/decouple.xc
-index c180d574..3ab9b57d 100644
+index c180d574..a667c0e2 100644
 --- a/lib_xua/src/core/buffer/decouple/decouple.xc
 +++ b/lib_xua/src/core/buffer/decouple/decouple.xc
 @@ -43,6 +43,13 @@ unsafe
@@ -773,7 +773,7 @@ index c180d574..3ab9b57d 100644
      /* Input word that triggered interrupt and handshake back */
      unsigned underflowSample = inuint(c_mix_out);
  
-@@ -215,7 +244,11 @@ void handle_audio_request(chanend c_mix_out)
+@@ -215,9 +244,17 @@ void handle_audio_request(chanend c_mix_out)
      {
  #pragma xta endpoint "out_underflow"
          /* We're still pre-buffering, send out 0 samps */
@@ -783,9 +783,15 @@ index c180d574..3ab9b57d 100644
          for(int i = 0; i < NUM_USB_CHAN_OUT; i++)
 +#endif
          {
++#ifdef XUA_SIM_CHAN_ID
++            outuint(c_mix_out, (2u << i) - 1);   /* simulator only: channel i = i+1 one bits per word */
++#else
              outuint(c_mix_out, underflowSample);
++#endif
          }
-@@ -338,7 +371,11 @@ __builtin_unreachable();
+ 
+         /* Calc how many samples left in buffer */
+@@ -338,7 +375,11 @@ __builtin_unreachable();
  
          } /* switch(g_curSubSlot_Out) */
  
@@ -797,7 +803,7 @@ index c180d574..3ab9b57d 100644
          {
              outuint(c_mix_out, 0);
          }
-@@ -627,6 +664,9 @@ __builtin_unreachable();
+@@ -627,6 +668,9 @@ __builtin_unreachable();
              g_aud_from_host_rdptr+=4;
          }
      }
@@ -807,7 +813,7 @@ index c180d574..3ab9b57d 100644
  }
  
  #if (NUM_USB_CHAN_IN > 0)
-@@ -677,10 +717,17 @@ static void check_and_signal_stream_event_to_audio(chanend c_mix_out, unsigned d
+@@ -677,10 +721,17 @@ static void check_and_signal_stream_event_to_audio(chanend c_mix_out, unsigned d
              outct(c_mix_out, XUA_AUD_SET_AUDIO_START);
              outuint(c_mix_out, dsdMode);
              outuint(c_mix_out, sampResOut);
@@ -825,7 +831,7 @@ index c180d574..3ab9b57d 100644
          }
          chkct(c_mix_out, XS1_CT_END);
      }
-@@ -908,6 +955,15 @@ void XUA_Buffer_Decouple(chanend c_mix_out
+@@ -908,6 +959,15 @@ void XUA_Buffer_Decouple(chanend c_mix_out
                  /* Change in OUT channel count - note we expect this on every stream start event */
                  DISABLE_INTERRUPTS();
                  SET_SHARED_GLOBAL(g_streamChange_flag, XUA_AUDCTL_NO_COMMAND);
@@ -841,7 +847,7 @@ index c180d574..3ab9b57d 100644
                  GET_SHARED_GLOBAL(g_numUsbChan_Out, g_formatChange_NumChans);
                  GET_SHARED_GLOBAL(g_curSubSlot_Out, g_formatChange_SubSlot);
                  GET_SHARED_GLOBAL(dataFormatOut, g_formatChange_DataFormat);
-@@ -932,10 +988,9 @@ void XUA_Buffer_Decouple(chanend c_mix_out
+@@ -932,10 +992,9 @@ void XUA_Buffer_Decouple(chanend c_mix_out
  #endif
  
  #ifdef NATIVE_DSD

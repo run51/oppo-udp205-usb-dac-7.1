@@ -39,14 +39,18 @@
             <!-- DSD (service manual fig. 3.3.1.1): XMOS_I2S_BCLK_DSD_CLK, LRCK_DSD0, DATA0_DSD1, DATA1_DSD2, DSD3,
                  DATA2_DSD4, DATA3_DSD5. Same pins as the I2S lines; lib_xua sets them up for DSD by hand. DATA1_DSD2
                  and DATA2_DSD4 are single nets, so the 27/11 finding (DATA1 is 1F, DATA2 is 1E) holds for DSD2/DSD4
-                 too (3.30; 3.10 to 3.21 had them the other way round, which only matters for multichannel DSD) -->
+                 too (3.30; 3.10 to 3.21 had them the other way round, which only matters for multichannel DSD).
+                 28/11 by ear (DoP 5.1 from Windows, 3.31): FL FR C and BL right, but the LFE channel on 1H came out of
+                 the rear right and the BR channel on 1G out of the subwoofer: the 7.1 board takes the subwoofer's DSD
+                 from 1G and the rear right's from 1H. lib_xua's DSD channel n goes to PORT_DSD_DACn, in the USB order
+                 FL FR C LFE BL BR (3.32) -->
             <Port Location="XS1_PORT_1O"  Name="PORT_DSD_CLK"/>
             <Port Location="XS1_PORT_1N"  Name="PORT_DSD_DAC0"/>
             <Port Location="XS1_PORT_1M"  Name="PORT_DSD_DAC1"/>
             <Port Location="XS1_PORT_1F"  Name="PORT_DSD_DAC2"/>
-            <Port Location="XS1_PORT_1H"  Name="PORT_DSD_DAC3"/>
+            <Port Location="XS1_PORT_1G"  Name="PORT_DSD_DAC3"/>
             <Port Location="XS1_PORT_1E"  Name="PORT_DSD_DAC4"/>
-            <Port Location="XS1_PORT_1G"  Name="PORT_DSD_DAC5"/>
+            <Port Location="XS1_PORT_1H"  Name="PORT_DSD_DAC5"/>
             <Port Location="XS1_PORT_1P"  Name="PORT_DSD_PCM_FLAG"/>
             <!-- MCLK timestamps for the USB feedback: MCLK only reaches tile 0 (pin 91 <-> 13 open), like OPPO's 16B counter -->
             <Port Location="XS1_PORT_16B" Name="PORT_MCLK_COUNT_AUDIO_TILE"/>
