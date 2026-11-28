@@ -380,7 +380,8 @@ static hwlock_t g_board_lock;
 static volatile unsigned g_sel_ready = 0;
 static unsigned g_board_started = 0;
 static unsigned g_4e = 0, g_4f = 0;               /* shadows of the outputs */
-static unsigned g_source = 0xFF;                  /* last value written to 0x14 */
+static volatile unsigned g_source = 0xFF;         /* last value written to 0x14 (0xFF: none since start-up) */
+static volatile unsigned g_pcm_writes = 0;        /* the player's writes to 0x15, counted */
 static inline unsigned port_peek(unsigned r) { unsigned v; asm volatile("peek %0, res[%1]" : "=r"(v) : "r"(r)); return v; }
 static inline unsigned bit(unsigned v, unsigned mask, int on) { return on ? (v | mask) : (v & ~mask); }
 
@@ -432,6 +433,7 @@ void oppo_board_source(unsigned src)
 /* ... and to register 0x15 (1 PCM, 0 DSD) */
 void oppo_board_pcm(unsigned pcm)
 {
+    g_pcm_writes++;
     if (!g_sel_ready)
         return;
     board_begin();
@@ -452,6 +454,8 @@ void oppo_mclk_format(int want48, int dsd)
     board_end();
 }
 void oppo_mclk_input(unsigned input) { oppo_board_source(input); }   /* older name */
+unsigned oppo_pcm_writes(void) { return g_pcm_writes; }
+int oppo_source_known(void) { return g_source != 0xFF; }
 int oppo_mclk_select48(int want48) { oppo_mclk_format(want48, 0); return 1; }
 
 /* Waits (150 ms at most) for the master clock of the wanted family: the player selects it after reading register 5

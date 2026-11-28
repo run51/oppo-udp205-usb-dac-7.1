@@ -17,6 +17,7 @@
 #define OPPO_REG_INPUT         (0x14)   /* written: 1 USB, 2 optical, 3 coaxial, else 0 */
 #define OPPO_REG_PCM_DSD       (0x15)   /* written: 1 PCM, 0 DSD */
 #define OPPO_REG_UPSAMPLE      (0x16)   /* written: the player's upsampling setting */
+#define OPPO_REG_SRC_GUESS     (0x17)   /* ours: 1 = USB source inferred from the player's answer to our interrupt (3.33) */
 #define OPPO_REG_MCLK_CHECK    (0x1C)   /* ours: 0x41 / 0x48 = 44.1 / 48 kHz family seen as wanted, 0xE1 / 0xE8 = not seen (wanted 44.1 / 48) */
 #define OPPO_REG_STREAM        (0x1D)   /* ours, read-only for us: lib_xua stream mode, 0 PCM, 1 DoP, 2 native DSD */
 #define OPPO_REG_RECOVER       (0x1F)   /* ours: write 0xA5 then 0x5A to go back to the factory firmware */
