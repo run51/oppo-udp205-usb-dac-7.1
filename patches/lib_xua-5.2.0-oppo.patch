@@ -1,5 +1,5 @@
 diff --git a/lib_xua/api/xua_conf_default.h b/lib_xua/api/xua_conf_default.h
-index cb000587..b2bd3fac 100644
+index cb000587..45ac3e7c 100644
 --- a/lib_xua/api/xua_conf_default.h
 +++ b/lib_xua/api/xua_conf_default.h
 @@ -856,8 +856,8 @@
@@ -248,7 +248,7 @@ index cb000587..b2bd3fac 100644
      #define STREAM_FORMAT_OUTPUT_SUBSLOT_4_USED 1
  #else
      #define STREAM_FORMAT_OUTPUT_SUBSLOT_4_USED 0
-@@ -1828,6 +1973,139 @@ enum USBEndpointNumber_Out
+@@ -1828,6 +1973,146 @@ enum USBEndpointNumber_Out
      (_NEED_MCLK_FOR_USB && (XUA_AUDIO_IO_TILE_NUM == XUA_XUD_TILE_NUM)) \
  )
  
@@ -358,6 +358,13 @@ index cb000587..b2bd3fac 100644
 + */
 +#ifndef XUA_PIPELINED_XFER
 +#define XUA_PIPELINED_XFER (0)
++#endif
++/**
++ * @brief With XUA_PIPELINED_XFER, the largest channel count exchanged one frame ahead. Above two channels the
++ * decoupler's interrupt may wait in the channel until the hub reads the frame (the channel holds fewer words).
++ */
++#ifndef XUA_PIPELINED_MAX_CHANS
++#define XUA_PIPELINED_MAX_CHANS (2)
 +#endif
 +#if XUA_PIPELINED_XFER && !XUA_COMPACT_OUT
 +#error XUA_PIPELINED_XFER needs XUA_COMPACT_OUT
@@ -478,7 +485,7 @@ index dad0b155..59193b92 100644
  #endif
  }
 diff --git a/lib_xua/src/core/audiohub/xua_audiohub.xc b/lib_xua/src/core/audiohub/xua_audiohub.xc
-index 6478103f..efc890a8 100755
+index 6478103f..4788f842 100755
 --- a/lib_xua/src/core/audiohub/xua_audiohub.xc
 +++ b/lib_xua/src/core/audiohub/xua_audiohub.xc
 @@ -41,6 +41,9 @@
@@ -558,8 +565,8 @@ index 6478103f..efc890a8 100755
      }
  
 +#if XUA_PIPELINED_XFER
-+    /* Two channels or fewer: one frame ahead, first request now (our change) */
-+    const int ahead = XUA_USB_EN && (g_audNumChans <= 2);
++    /* Up to XUA_PIPELINED_MAX_CHANS channels: one frame ahead, first request now (our change) */
++    const int ahead = XUA_USB_EN && (g_audNumChans <= XUA_PIPELINED_MAX_CHANS);
 +    if(ahead)
 +        StartSampleTransfer(c_aud, underflowWord);
 +#endif

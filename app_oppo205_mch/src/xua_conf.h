@@ -129,7 +129,10 @@
 #define XUA_COMPACT_OUT_EXTRA_WIRE               (4)            /* 1H: the copy of FL/FR (oppo_stereo.c) */
 #endif
 #ifndef XUA_PIPELINED_XFER
-#define XUA_PIPELINED_XFER                       (1)            /* stereo: samples requested one frame ahead */
+#define XUA_PIPELINED_XFER                       (1)            /* samples requested one frame ahead... */
+#endif
+#ifndef XUA_PIPELINED_MAX_CHANS
+#define XUA_PIPELINED_MAX_CHANS                  (6)            /* ...up to 5.1 (5.1 at 352.8 kHz: 3-byte unpacking) */
 #endif
 #endif
 #endif
@@ -184,7 +187,7 @@
 #else
 #undef BCD_DEVICE_M
 #define BCD_DEVICE_M               (3)    /* 3.3x: stereo formats up to 768 kHz / DSD512 next to 7.1 */
-#define BCD_DEVICE_N               (5)    /* 3.35 */
+#define BCD_DEVICE_N               (6)    /* 3.36 */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
