@@ -119,7 +119,7 @@
 #elif OPPO_TWO_USB
 #define BCD_DEVICE_N               (1)    /* 3.91: two USB channels */
 #else
-#define BCD_DEVICE_N               (7)    /* 3.17: MCLK select left to the player except on the USB input; DATA1/DATA2 swapped */
+#define BCD_DEVICE_N               (8)    /* 3.18: 4E/4F never driven (the player owns them), as OPPO 0118 */
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40

@@ -58,7 +58,7 @@ void AudioHwConfig(unsigned samFreq, unsigned mClk, unsigned dsdMode, unsigned s
 
     /* Master clock of the stream's family, then the player's registers (tile 1), then the interrupt line low for
      * 40 ms: the player polls it every 20 ms and reads registers 5/7/9/0x0B, as with OPPO's firmware. */
-    oppo_mclk_select48(mClk == MCLK_48);
+    oppo_mclk_select48(mClk == MCLK_48);           /* drives nothing unless OPPO_MCLK_DRIVE */
     unsafe
     {
         /* In DSD, lib_xua gives the DSD bit rate (2822400 for DSD64): the player expects the rate code of the 32-bit
@@ -71,5 +71,15 @@ void AudioHwConfig(unsigned samFreq, unsigned mClk, unsigned dsdMode, unsigned s
     t :> t0;
     t when timerafter(t0 + 40 * XS1_TIMER_KHZ) :> void;
     oppo_irq_set(0);
+    /* The player picks the oscillator once it has read the rate: check it got the right family (register 0x1C) */
+    {
+        unsigned chk = oppo_mclk_wait_family(mClk == MCLK_48);
+        unsafe
+        {
+            uc_oppo_link <: (unsigned) OPPO_MSG_SETREG;
+            uc_oppo_link <: (unsigned) OPPO_REG_MCLK_CHECK;
+            uc_oppo_link <: chk;
+        }
+    }
 }
 #endif
