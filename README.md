@@ -155,6 +155,9 @@ The application (`app_oppo205_mch`) adds the player's I2C registers, the board s
     cd app_oppo205_mch && cmake -G Ninja -B build && ninja -C build app_oppo205_mch_mch.xe
     xflash --factory-version 14.3 --upgrade 1 bin/mch/app_oppo205_mch_mch.xe -o oppo205_xmos_mch.bin
 
+The release zip comes from `tools/release_zip.py` (OPPO's DFU package in, zip out); GitHub builds it with each
+release, taking OPPO's files from OPPO's own server.
+
 `mch` is the release build. The other configurations are diagnostic builds and simulator builds (`sim*`, for xsim:
 forced rates and channel counts, data patterns, timing probes); see `CMakeLists.txt`.
 
@@ -163,7 +166,7 @@ forced rates and channel counts, data patterns, timing probes); see `CMakeLists.
 - This firmware's own code (`app_oppo205_mch`, `tools`): MIT licence, see `LICENSE`.
 - lib_xua and the other XMOS libraries are under the XMOS Public Licence version 1; `patches/` keeps that licence.
 - OPPO, XMOS and Thesycon names and products belong to their owners. The release zip carries OPPO's DFU tool and
-  firmware 0118 unchanged, from OPPO's public UDP-205 DFU package, for convenience; they are not part of this
-  repository's source.
+  firmware 0118 unchanged, from OPPO's public UDP-205 DFU package (downloaded from OPPO when the release is built), for
+  convenience; they are not part of this repository.
 - Thanks to Vitor DallAcqua ([fandangos](https://github.com/fandangos)) for [oppo-dv-mkv](https://github.com/fandangos/oppo-dv-mkv),
   which opened the UDP-205 to this kind of work; the player patch is made to live alongside it.
