@@ -6,6 +6,10 @@ Replacement firmware for the USB DAC chip (XMOS) of the OPPO UDP-205: PCM 7.1 up
 Unofficial project, not affiliated with OPPO. Use at your own risk.
 
 1. FIRMWARE UPDATE (Windows PC with OPPO's USB audio driver 3.34 installed)
+   - The driver: OPPO's server is gone, the Wayback Machine keeps OPPO's official package:
+     https://web.archive.org/web/20220215003653id_/http://download.oppodigital.com/drivers/OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip
+     With an older driver (such as 2.24 from OPPO Japan) the tool stops with "The driver DLL required to access the
+     device is not compatible with this application version": uninstall it, restart Windows, install 3.34.
    - Player: select its USB DAC input. Connect the PC to the player's USB DAC port.
    - Run "1-Firmware-update (Windows)\OPPOUSBAudioDfu.exe" and start the update. Do not unplug or switch off.
    - Done: Windows now shows "OPPO UDP-205 USB DAC 7.1". Stereo works from here.
