@@ -33,7 +33,11 @@ of DSD at DSD128, which is why the highest stereo rates use separate stereo form
   volume of channels 1-2, only when this firmware is present (it reads the XMOS version register: 3.x). It needs a
   jailbroken UDP-205 on OPPO's last player firmware (65-0131), and works with or without the oppo-dv-mkv mod.
   Without it, stereo works and channels 3-8 stay silent.
-- Windows: OPPO's USB audio driver (3.34), from OPPO. The release zip has everything else.
+- Windows: OPPO's USB audio driver **3.34** (OPPO's server is gone; the Wayback Machine keeps OPPO's official package:
+  [OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip](https://web.archive.org/web/20220215003653id_/http://download.oppodigital.com/drivers/OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip)).
+  An older driver, such as 2.24 from OPPO Japan's site, makes the update tool stop with "The driver DLL required to
+  access the device is not compatible with this application version": uninstall it, restart Windows, install 3.34.
+  The release zip has everything else.
 - Linux: nothing to install.
 
 ## Install
