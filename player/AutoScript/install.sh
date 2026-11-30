@@ -4,13 +4,14 @@
 # Installs (or, if AutoScript/UNINSTALL exists, removes) the patch that gives channels 3-8 of the 7.1 DAC their volume
 # on the USB DAC input, which OPPO's driver mutes. It acts only with the multichannel XMOS firmware (version 3.x).
 #   /mnt/ubi_boot/oppo-dac71/   mchfix.sh (the patch), dac71.sh (applies it at every start), bdpprog (boot wrapper),
+#                               vidinfo (what the USB receiver and the DAC are given, port 8436; started by dac71.sh),
 #                               bdpprog.next (what the wrapper displaced, if anything), last.log
 # Boot hook, without ever blocking the player: the wrapper goes where the jailbreak's launcher (or oppo-dv-mkv's
 # wrapper) runs the next program, and runs that program after starting the patch in the background:
 #   - oppo-dv-mkv installed: in /mnt/ubi_boot/bdpprog.prev (oppo-dv-mkv's wrapper runs it; its updates keep it);
 #   - otherwise: in /mnt/ubi_boot/bdpprog (the jb_overlay boot script, if any, moves to oppo-dac71/bdpprog.next).
 # Result: oppo-dac71-result.txt at the root of the USB stick; details: oppo-dac71.log.
-VERSION=1.0
+VERSION=1.1
 S=${DAC71_SRC:-/mnt/sda1/AutoScript}
 L=${DAC71_LOG:-/mnt/sda1/oppo-dac71.log}
 R=${DAC71_RESULT:-/mnt/sda1/oppo-dac71-result.txt}
@@ -32,6 +33,7 @@ grep -q "/mnt/ubi_boot/bdpprog" $LAUNCHER 2>/dev/null || fail "this player is no
 
 if [ -e $S/UNINSTALL ]; then
   [ -f $D/mchfix.sh ] && echo "patch: $(sh $D/mchfix.sh off)"
+  for p in $(ps | grep "[o]ppo-dac71/vidinfo" | sed "s/^ *//; s/ .*//"); do kill $p && echo "vidinfo stopped"; done
   for slot in $U/bdpprog $U/bdpprog.prev; do
     wrap $slot || continue
     if [ -x $D/bdpprog.next ]; then put $D/bdpprog.next $slot && echo "$slot given back"; else rm -f $slot && echo "$slot removed"; fi
@@ -47,7 +49,7 @@ case "$C" in compatible*) ;; *) fail "player firmware not supported ($C); the pa
 
 # files first, the boot hook last
 mkdir -p $D || fail "cannot create $D"
-for f in mchfix.sh dac71.sh bdpprog; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
+for f in mchfix.sh dac71.sh bdpprog vidinfo; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
 rm -f $D/disable
 if wrap $U/bdpprog || wrap $U/bdpprog.prev; then
   for slot in $U/bdpprog $U/bdpprog.prev; do wrap $slot && { put $D/bdpprog $slot || fail "cannot update $slot"; }; done
@@ -63,4 +65,6 @@ else
 fi
 echo "boot: $HOW"
 echo "patch now: $(sh $D/mchfix.sh on 2>&1)"
+if ps | grep -q "[v]idinfo serve"; then echo "vidinfo: one already runs (oppo-dv-mkv's), left alone"
+elif [ ! -e $D/vidinfo.off ]; then $D/vidinfo serve -p 8436 </dev/null >/tmp/vidinfo-dac71.log 2>&1 & echo "vidinfo: started now (port 8436)"; fi
 result "INSTALLED ($HOW). Channels 3-8 are on now and at every start. Remove the USB stick."

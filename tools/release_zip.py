@@ -57,7 +57,7 @@ def main(version, package, driver, out_dir):
         for n in sorted(names):
             p = os.path.join(root, n)
             files.append(("2-Player-patch (USB stick)/AutoScript/" + os.path.relpath(p, src).replace(os.sep, "/"),
-                          open(p, "rb").read(), n.endswith(".sh") or n == "bdpprog"))
+                          open(p, "rb").read(), n.endswith(".sh") or n in ("bdpprog", "vidinfo")))
     files += [
         ("Revert-to-OPPO-0118/OPPOUSBAudioDfu.exe", exe, False),
         ("Revert-to-OPPO-0118/OPPOUSBAudioDfu.xml", xml, False),

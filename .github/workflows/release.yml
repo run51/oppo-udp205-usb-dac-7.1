@@ -3,8 +3,8 @@
 # firmware/oppo205_xmos_mch_0MNN.bin, which this workflow checks and attaches, with the all-in-one zip
 # (tools/release_zip.py, OPPO's files taken from OPPO's public UDP-205 DFU package and OPPO Japan's USB driver
 # installer).
-# A change of the zip's recipe or of the changelog on main (or a manual run) rebuilds the zip of the latest release, from
-# that release's firmware and player patch, and rewrites its notes from main's changelog.
+# A change of the zip's recipe, of the player patch or of the changelog on main (or a manual run) rebuilds the zip of the latest release, from
+# that release's firmware and main's player patch, and rewrites its notes from main's changelog.
 name: Release
 
 "on":
@@ -16,6 +16,7 @@ name: Release
     paths:  # not evaluated for tags
       - "release/**"
       - "CHANGELOG.md"
+      - "player/**"
       - "tools/release_zip.py"
       - ".github/workflows/release.yml"
   workflow_dispatch:
@@ -42,7 +43,7 @@ jobs:
             TAG="$GITHUB_REF_NAME"; MODE=create
           else
             TAG="$(git describe --tags --abbrev=0 --match 'v*')"; MODE=refresh
-            git checkout "$TAG" -- firmware player app_oppo205_mch   # that release's content (notes: main's changelog)
+            git checkout "$TAG" -- firmware app_oppo205_mch   # that release's firmware (player patch and notes: main's)
           fi
           echo "$MODE $TAG"
           { echo "TAG=$TAG"; echo "V=${TAG#v}"; echo "MODE=$MODE"; } >> "$GITHUB_ENV"

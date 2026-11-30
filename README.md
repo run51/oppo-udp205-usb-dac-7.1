@@ -77,6 +77,12 @@ start (with the player set to Quick Start, switching on from standby does not re
 stick, plug the mains back, switch on). Remove the stick. The patch is on at once and at
 every start. To remove it, add an empty file named `UNINSTALL` to the `AutoScript` folder and do the same again.
 
+The player patch also starts **vidinfo** (port 8436), a small read-only service that says over HTTP what the USB
+receiver and the DAC are given (`GET /audio`: USB rate and format, the DAC's PCM/DSD mode, mute, volume, MQA), for apps
+that show the signal chain, such as OPPO Music. If oppo-dv-mkv already runs its own vidinfo (the same program, which
+started there), the patch leaves it alone. To keep it off, create an empty file `/mnt/ubi_boot/oppo-dac71/vidinfo.off`.
+Source: `player/vidinfo/` (static ARM build, `build.sh`).
+
 How the player patch starts: a small boot wrapper (`/mnt/ubi_boot/oppo-dac71/`) starts the patch in the background,
 then runs what was there before (the jailbreak's boot script). With oppo-dv-mkv installed, it sits behind
 oppo-dv-mkv's wrapper (`bdpprog.prev`), which keeps it through its updates; installed first, oppo-dv-mkv's installer
@@ -190,7 +196,8 @@ forced rates and channel counts, data patterns, timing probes); see `CMakeLists.
 
 ## Licence and credits
 
-- This firmware's own code (`app_oppo205_mch`, `tools`): MIT licence, see `LICENSE`.
+- This firmware's own code (`app_oppo205_mch`, `tools`, `player`): MIT licence, see `LICENSE`. `player/vidinfo` was
+  written for oppo-dv-mkv (also MIT) by this repository's author.
 - lib_xua and the other XMOS libraries are under the XMOS Public Licence version 1; `patches/` keeps that licence.
 - OPPO, XMOS and Thesycon names and products belong to their owners. The release zip carries, unchanged and for
   convenience, OPPO Japan's USB driver installer 3.34.0 and OPPO's DFU tool and firmware 0118 from OPPO's public UDP-205

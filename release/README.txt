@@ -32,6 +32,8 @@ Unofficial project, not affiliated with OPPO. Use at your own risk.
    - No result file: the script did not run. Check FAT32, AutoScript at the root, rear port, and make it a
      cold start (player set to Quick Start: unplug the mains, plug the stick, plug the mains back, switch on).
    - Works with or without the oppo-dv-mkv mod. Needs OPPO's last player firmware (65-0131).
+   - It also starts vidinfo (port 8436): what the USB receiver and the DAC are given, for apps that show the
+     signal chain (OPPO Music). If oppo-dv-mkv already runs its own, the patch leaves it alone.
    - To remove it: put an empty file named UNINSTALL in the AutoScript folder and do the same.
 
 WINDOWS SETTINGS (OPPO USB Audio control panel, Format tab)

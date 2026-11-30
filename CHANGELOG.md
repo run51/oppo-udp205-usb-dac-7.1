@@ -2,6 +2,9 @@
 
 ## v3.40
 
+Player patch 1.1 (30 November 2026, same firmware): also starts vidinfo on port 8436 (what the USB receiver and the
+DAC are given, for apps that show the signal chain), unless oppo-dv-mkv already runs its own.
+
 First public release (the code validated as 3.36 on 28 November 2026).
 
 - USB formats: PCM 7.1 32-bit up to 192 kHz, PCM stereo 32-bit up to 768 kHz, PCM 5.1 24-bit up to 384 kHz, native
