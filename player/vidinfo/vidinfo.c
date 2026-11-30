@@ -1,3 +1,6 @@
+// From oppo-dv-mkv (https://github.com/fandangos/oppo-dv-mkv), MIT licence, Copyright (c) 2026 fandangos: see
+// LICENSE-oppo-dv-mkv next to this file.
+//
 // vidinfo: what the player decodes and what it sends out, over HTTP, for remote control apps and home automation; and
 // the kernel log, kept (the player's own log buffer is so small that the video decoder's lines are gone within half a
 // minute, and nobody else reads /proc/kmsg).
