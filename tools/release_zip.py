@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-"""Builds the all-in-one release zip: OPPO's DFU tool set up for this firmware, the player patch, and OPPO's 0118.
+"""Builds the all-in-one release zip: OPPO's USB driver installer, OPPO's DFU tool set up for this firmware, the player
+patch, and OPPO's 0118.
 
-    tools/release_zip.py VERSION OPPO_PACKAGE OUT_DIR      e.g. tools/release_zip.py 3.40 UDP-205_DFU_windows.zip dist
+    tools/release_zip.py VERSION OPPO_PACKAGE OPPO_DRIVER OUT_DIR
+    e.g. tools/release_zip.py 3.40 UDP-205_DFU_windows.zip oppo_usb_dac_DriverSetup_v3.34.0.exe dist
 
 OPPO_PACKAGE is OPPO's public UDP-205 DFU package (https://dl.oppodigital.jp/firmware/UDP-205_DFU_windows.zip),
 checked against its SHA-256. OPPO's files go into the zip unchanged; the DFU tool's XML of the update folder only has
-its firmware entry pointed at this firmware. Run from the repository root.
+its firmware entry pointed at this firmware. OPPO_DRIVER is OPPO Japan's USB driver installer 3.34.0
+(https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe, the package Windows 10/11 accepts with Secure
+Boot on), also checked against its SHA-256 and copied unchanged. Run from the repository root.
 """
 import hashlib, os, sys, zipfile
 
 OPPO_PACKAGE_SHA256 = "a1f00563b150e23f13dd4dfe61fa348bbe0ec782b0958696140dba9ad343ad1f"
+OPPO_DRIVER_NAME = "oppo_usb_dac_DriverSetup_v3.34.0.exe"
+OPPO_DRIVER_SHA256 = "6d7241b8c5b90e5951d5ce1c65ec0922226fd601990cac604cf6b5df6de5dacf"
 OPPO_DIR = "UDP-205_USB_DAC _Firmware_USB-0118/"
 OPPO_ENTRY = b'<Firmware  MajorVersion="1" MinorVersion="18">fw_udp205_dac_build0118.bin</Firmware>'
 
-def main(version, package, out_dir):
+def main(version, package, driver, out_dir):
     major, minor = version.split(".")
     fw_name = "oppo205_xmos_mch_%02d%s.bin" % (int(major), minor)
     fw = open(os.path.join("firmware", fw_name), "rb").read()
@@ -21,6 +27,9 @@ def main(version, package, out_dir):
     pkg = open(package, "rb").read()
     if hashlib.sha256(pkg).hexdigest() != OPPO_PACKAGE_SHA256:
         sys.exit("%s is not OPPO's UDP-205 DFU package (SHA-256 differs)" % package)
+    driver_exe = open(driver, "rb").read()
+    if hashlib.sha256(driver_exe).hexdigest() != OPPO_DRIVER_SHA256:
+        sys.exit("%s is not OPPO Japan's USB driver installer 3.34.0 (SHA-256 differs)" % driver)
     with zipfile.ZipFile(package) as z:
         exe = z.read(OPPO_DIR + "OPPOUSBAudioDfu.exe")
         xml = z.read(OPPO_DIR + "OPPOUSBAudioDfu.xml")
@@ -37,6 +46,7 @@ def main(version, package, out_dir):
     top = "OPPO-UDP205-USB-DAC-7.1-v%s/" % version
     files = [  # (path in the zip, data, executable)
         ("README.txt", readme, False),
+        ("0-USB-driver (Windows)/" + OPPO_DRIVER_NAME, driver_exe, False),
         ("1-Firmware-update (Windows)/OPPOUSBAudioDfu.exe", exe, False),
         ("1-Firmware-update (Windows)/OPPOUSBAudioDfu.xml", new_xml, False),
         ("1-Firmware-update (Windows)/" + fw_name, fw, False),
@@ -65,6 +75,6 @@ def main(version, package, out_dir):
     print(out)
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
     main(*sys.argv[1:])

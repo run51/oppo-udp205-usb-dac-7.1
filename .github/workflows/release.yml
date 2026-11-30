@@ -1,7 +1,8 @@
 # Creates a GitHub release when a version tag (vM.NN) is pushed. The firmware cannot be built on GitHub's runners
 # (XMOS's XTC tools are not freely installable there): it is built locally and committed as
 # firmware/oppo205_xmos_mch_0MNN.bin, which this workflow checks and attaches, with the all-in-one zip
-# (tools/release_zip.py, OPPO's files taken from OPPO's public UDP-205 DFU package).
+# (tools/release_zip.py, OPPO's files taken from OPPO's public UDP-205 DFU package and OPPO Japan's USB driver
+# installer).
 # A change of the zip's recipe on main (or a manual run) rebuilds the zip of the latest release, from that release's
 # firmware and player patch.
 name: Release
@@ -23,6 +24,8 @@ permissions:
 
 env:
   OPPO_PACKAGE_URL: https://dl.oppodigital.jp/firmware/UDP-205_DFU_windows.zip
+  OPPO_DRIVER_URL: https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe
+  OPPO_DRIVER_COPY: https://web.archive.org/web/20240823062519id_/https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe
 
 jobs:
   release:
@@ -56,7 +59,9 @@ jobs:
       - name: All-in-one zip
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/oppo-dfu.zip" "$OPPO_PACKAGE_URL"
-          python3 tools/release_zip.py "$V" "$RUNNER_TEMP/oppo-dfu.zip" dist
+          D="$RUNNER_TEMP/oppo_usb_dac_DriverSetup_v3.34.0.exe"
+          curl -fsSL --retry 3 -o "$D" "$OPPO_DRIVER_URL" || curl -fsSL --retry 3 -o "$D" "$OPPO_DRIVER_COPY"
+          python3 tools/release_zip.py "$V" "$RUNNER_TEMP/oppo-dfu.zip" "$D" dist
           sha256sum dist/*
 
       - name: Release notes
@@ -67,6 +72,7 @@ jobs:
           F="$(basename "$BIN")"
           {
             printf '\n**Install:** download `OPPO-UDP205-USB-DAC-7.1-v%s.zip` below and unzip it. ' "$V"
+            printf '0) Windows: install OPPO'"'"'s USB driver, `0-USB-driver (Windows)\\oppo_usb_dac_DriverSetup_v3.34.0.exe`. '
             printf '1) Windows PC on the player'"'"'s USB DAC port, player on its USB DAC input: run `1-Firmware-update (Windows)\\OPPOUSBAudioDfu.exe` and start the update. '
             printf '2) Channels 3-8 (jailbroken player, OPPO firmware 65-0131): copy `2-Player-patch (USB stick)\\AutoScript` to a FAT32 USB stick and start the player with it. '
             printf 'Back to OPPO'"'"'s firmware: `Revert-to-OPPO-0118\\OPPOUSBAudioDfu.exe`. See the README. `%s` is the firmware alone.\n\n' "$F"

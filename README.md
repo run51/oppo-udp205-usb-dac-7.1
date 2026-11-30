@@ -33,7 +33,8 @@ of DSD at DSD128, which is why the highest stereo rates use separate stereo form
   volume of channels 1-2, only when this firmware is present (it reads the XMOS version register: 3.x). It needs a
   jailbroken UDP-205 on OPPO's last player firmware (65-0131), and works with or without the oppo-dv-mkv mod.
   Without it, stereo works and channels 3-8 stay silent.
-- Windows: OPPO's USB audio driver **3.34**. Use the installer from OPPO Japan's driver page,
+- Windows: OPPO's USB audio driver **3.34**. The release zip has it (`0-USB-driver (Windows)`): it is the installer
+  from OPPO Japan's driver page,
   [oppo_usb_dac_DriverSetup_v3.34.0.exe](https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe)
   ([page](https://www.oppodigital.jp/support/usb-driver-software/); Wayback Machine copy:
   [installer](https://web.archive.org/web/20240823062519/https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe)).
@@ -59,6 +60,9 @@ of DSD at DSD128, which is why the highest stereo rates use separate stereo form
 ## Install
 
 Download `OPPO-UDP205-USB-DAC-7.1-v3.40.zip` from the release and unzip it.
+
+**0. Driver** (Windows PC): run `0-USB-driver (Windows)\oppo_usb_dac_DriverSetup_v3.34.0.exe` (see Requirements if
+an older OPPO driver is installed).
 
 **1. Firmware** (Windows PC): player on its USB DAC input, PC connected to the player's USB DAC port, run
 `1-Firmware-update (Windows)\OPPOUSBAudioDfu.exe` (OPPO's tool, set up for this firmware) and start the update.
@@ -178,8 +182,8 @@ The application (`app_oppo205_mch`) adds the player's I2C registers, the board s
     cd app_oppo205_mch && cmake -G Ninja -B build && ninja -C build app_oppo205_mch_mch.xe
     xflash --factory-version 14.3 --upgrade 1 bin/mch/app_oppo205_mch_mch.xe -o oppo205_xmos_mch.bin
 
-The release zip comes from `tools/release_zip.py` (OPPO's DFU package in, zip out); GitHub builds it with each
-release, taking OPPO's files from OPPO's own server.
+The release zip comes from `tools/release_zip.py` (OPPO's DFU package and driver installer in, zip out); GitHub builds
+it with each release, taking OPPO's files from OPPO's own server.
 
 `mch` is the release build. The other configurations are diagnostic builds and simulator builds (`sim*`, for xsim:
 forced rates and channel counts, data patterns, timing probes); see `CMakeLists.txt`.
@@ -188,8 +192,8 @@ forced rates and channel counts, data patterns, timing probes); see `CMakeLists.
 
 - This firmware's own code (`app_oppo205_mch`, `tools`): MIT licence, see `LICENSE`.
 - lib_xua and the other XMOS libraries are under the XMOS Public Licence version 1; `patches/` keeps that licence.
-- OPPO, XMOS and Thesycon names and products belong to their owners. The release zip carries OPPO's DFU tool and
-  firmware 0118 unchanged, from OPPO's public UDP-205 DFU package (downloaded from OPPO when the release is built), for
-  convenience; they are not part of this repository.
+- OPPO, XMOS and Thesycon names and products belong to their owners. The release zip carries, unchanged and for
+  convenience, OPPO Japan's USB driver installer 3.34.0 and OPPO's DFU tool and firmware 0118 from OPPO's public UDP-205
+  DFU package, downloaded from OPPO when the release is built; they are not part of this repository.
 - Thanks to Vitor DallAcqua ([fandangos](https://github.com/fandangos)) for [oppo-dv-mkv](https://github.com/fandangos/oppo-dv-mkv),
   which opened the UDP-205 to this kind of work; the player patch is made to live alongside it.
