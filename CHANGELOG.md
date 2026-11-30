@@ -14,5 +14,5 @@ First public release (the code validated as 3.36 on 28 November 2026).
 - USB product name: OPPO UDP-205 USB DAC 7.1.
 - Player patch for channels 3-8 (jailbroken player, OPPO firmware 65-0131): standalone USB-stick installer, works with
   or without oppo-dv-mkv.
-- Release zip with everything ready: OPPO's DFU tool set up for this firmware, the player patch, and OPPO's 0118 to go
-  back.
+- Release zip with everything ready: OPPO's USB driver 3.34 (OPPO Japan's installer, accepted by Windows 10/11 with
+  Secure Boot on), OPPO's DFU tool set up for this firmware, the player patch, and OPPO's 0118 to go back.
