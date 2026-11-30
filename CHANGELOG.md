@@ -2,8 +2,13 @@
 
 ## v3.40
 
-Player patch 1.1 (30 November 2026, same firmware): also starts vidinfo on port 8436 (what the USB receiver and the
-DAC are given, for apps that show the signal chain), unless oppo-dv-mkv already runs its own.
+Player patch 1.1 (30 November 2026, same firmware):
+- also starts vidinfo on port 8436 (what the USB receiver and the DAC are given, for apps that show the signal chain),
+  unless oppo-dv-mkv already runs its own;
+- updates itself when installed from [OPPO USB Music](https://github.com/run51/oppo-usb-music) (over the network, or
+  with the USB stick the app prepares): at every start it asks the app for a newer patch, installs it, and tells the
+  app its version and whether channels 3-8 are on (shown in the app's settings). Installed from this zip alone, it
+  does not.
 
 First public release (the code validated as 3.36 on 28 November 2026).
 
