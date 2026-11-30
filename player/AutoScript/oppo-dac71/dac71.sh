@@ -20,4 +20,8 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
   else $D/vidinfo serve -p 8436 </dev/null >/tmp/vidinfo-dac71.log 2>&1 &
     echo "vidinfo: started (port 8436)"
   fi
+  if [ -f $D/update.sh ] && [ -f $D/server.conf ]; then
+    sh $D/update.sh </dev/null >/dev/null 2>&1 &
+    echo "updates: asked to $(sed -n 's/^SERVER=//p' $D/server.conf) (update.log)"
+  fi
 } > $D/last.log 2>&1

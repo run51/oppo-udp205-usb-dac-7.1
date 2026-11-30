@@ -5,7 +5,9 @@
 # on the USB DAC input, which OPPO's driver mutes. It acts only with the multichannel XMOS firmware (version 3.x).
 #   /mnt/ubi_boot/oppo-dac71/   mchfix.sh (the patch), dac71.sh (applies it at every start), bdpprog (boot wrapper),
 #                               vidinfo (what the USB receiver and the DAC are given, port 8436; started by dac71.sh),
-#                               bdpprog.next (what the wrapper displaced, if anything), last.log
+#                               update.sh (asks OPPO USB Music for a newer patch at every start, when server.conf
+#                               names it: the USB stick the app prepares has it), version, bdpprog.next (what the
+#                               wrapper displaced, if anything), last.log, update.log
 # Boot hook, without ever blocking the player: the wrapper goes where the jailbreak's launcher (or oppo-dv-mkv's
 # wrapper) runs the next program, and runs that program after starting the patch in the background:
 #   - oppo-dv-mkv installed: in /mnt/ubi_boot/bdpprog.prev (oppo-dv-mkv's wrapper runs it; its updates keep it);
@@ -49,7 +51,10 @@ case "$C" in compatible*) ;; *) fail "player firmware not supported ($C); the pa
 
 # files first, the boot hook last
 mkdir -p $D || fail "cannot create $D"
-for f in mchfix.sh dac71.sh bdpprog vidinfo; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
+for f in mchfix.sh dac71.sh bdpprog vidinfo update.sh; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
+# the OPPO USB Music server it updates from (written by the app: its USB stick, or its install over the network)
+if [ -f $S/oppo-dac71/server.conf ]; then cp $S/oppo-dac71/server.conf $D/server.conf.tmp && mv $D/server.conf.tmp $D/server.conf && echo "updates from: $(sed -n 's/^SERVER=//p' $D/server.conf)"; fi
+echo $VERSION >$D/version
 rm -f $D/disable
 if wrap $U/bdpprog || wrap $U/bdpprog.prev; then
   for slot in $U/bdpprog $U/bdpprog.prev; do wrap $slot && { put $D/bdpprog $slot || fail "cannot update $slot"; }; done

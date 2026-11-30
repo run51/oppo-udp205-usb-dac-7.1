@@ -83,6 +83,12 @@ that show the signal chain, such as OPPO Music. If oppo-dv-mkv already runs its 
 started there), the patch leaves it alone. To keep it off, create an empty file `/mnt/ubi_boot/oppo-dac71/vidinfo.off`.
 Source: `player/vidinfo/` (static ARM build, `build.sh`).
 
+**Automatic updates of the player patch.** Installed from [OPPO USB Music](https://github.com/run51/oppo-usb-music)
+(over the network, or with the USB stick the app prepares, which holds the server's address in
+`oppo-dac71/server.conf`), the patch asks that server at every start whether a newer version is there, and installs it
+by itself (`update.sh`, with the player's own `curl`; log `/mnt/ubi_boot/oppo-dac71/update.log`). Installed from this
+zip alone, it does nothing of the sort. To turn it off: an empty file `/mnt/ubi_boot/oppo-dac71/update.off`.
+
 How the player patch starts: a small boot wrapper (`/mnt/ubi_boot/oppo-dac71/`) starts the patch in the background,
 then runs what was there before (the jailbreak's boot script). With oppo-dv-mkv installed, it sits behind
 oppo-dv-mkv's wrapper (`bdpprog.prev`), which keeps it through its updates; installed first, oppo-dv-mkv's installer
