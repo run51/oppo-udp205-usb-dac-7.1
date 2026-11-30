@@ -37,6 +37,19 @@ of DSD at DSD128, which is why the highest stereo rates use separate stereo form
   [OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip](https://web.archive.org/web/20220215003653id_/http://download.oppodigital.com/drivers/OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip)).
   An older driver, such as 2.24 from OPPO Japan's site, makes the update tool stop with "The driver DLL required to
   access the device is not compatible with this application version": uninstall it, restart Windows, install 3.34.
+  **Windows 10/11 with Secure Boot on** refuses this driver: Device Manager shows "OPPO UDP-205 USB AUDIO 2.0 Device"
+  with *Windows cannot verify the digital signature for the drivers required for this device (Code 52)*. The driver
+  is signed by OPPO (2016 certificate), not by Microsoft, and Windows only accepts such signatures, with Secure Boot
+  on, for certificates issued before mid-2015. PCs with Secure Boot off, or upgraded from an old Windows 10, load it
+  as is. The driver is only needed for the update, so start Windows once without the signature check:
+  1. Hold Shift and click Restart; then Troubleshoot › Advanced options › Startup Settings › Restart.
+  2. Press 7 (or F7), *Disable driver signature enforcement*. Windows starts normally.
+  3. Connect the player (USB DAC input), check that the device no longer shows the warning, and run the update.
+  4. Restart: the signature check is back on by itself.
+
+  Still Code 52 in that mode: turn off *Windows Security › Device security › Core isolation › Memory integrity*,
+  restart, repeat (turn it back on after the update). Last resort: switch Secure Boot off in the PC's firmware
+  settings for the update; if the disk is encrypted with BitLocker, have its recovery key at hand first.
   The release zip has everything else.
 - Linux: nothing to install.
 

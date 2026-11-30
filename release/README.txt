@@ -10,6 +10,12 @@ Unofficial project, not affiliated with OPPO. Use at your own risk.
      https://web.archive.org/web/20220215003653id_/http://download.oppodigital.com/drivers/OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip
      With an older driver (such as 2.24 from OPPO Japan) the tool stops with "The driver DLL required to access the
      device is not compatible with this application version": uninstall it, restart Windows, install 3.34.
+   - Windows 10/11 with Secure Boot on refuses that driver ("Code 52": Windows cannot verify the digital
+     signature). It is only needed for the update, so start Windows once without the signature check:
+     hold Shift and click Restart > Troubleshoot > Advanced options > Startup Settings > Restart, press 7 (F7),
+     "Disable driver signature enforcement". Then connect the player and run the update. The next restart turns
+     the check back on. Still Code 52: turn off Windows Security > Device security > Core isolation > Memory
+     integrity for the update. PCs with Secure Boot off load the driver as is.
    - Player: select its USB DAC input. Connect the PC to the player's USB DAC port.
    - Run "1-Firmware-update (Windows)\OPPOUSBAudioDfu.exe" and start the update. Do not unplug or switch off.
    - Done: Windows now shows "OPPO UDP-205 USB DAC 7.1". Stereo works from here.
