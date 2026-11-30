@@ -6,16 +6,19 @@ Replacement firmware for the USB DAC chip (XMOS) of the OPPO UDP-205: PCM 7.1 up
 Unofficial project, not affiliated with OPPO. Use at your own risk.
 
 1. FIRMWARE UPDATE (Windows PC with OPPO's USB audio driver 3.34 installed)
-   - The driver: OPPO's server is gone, the Wayback Machine keeps OPPO's official package:
-     https://web.archive.org/web/20220215003653id_/http://download.oppodigital.com/drivers/OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip
-     With an older driver (such as 2.24 from OPPO Japan) the tool stops with "The driver DLL required to access the
-     device is not compatible with this application version": uninstall it, restart Windows, install 3.34.
-   - Windows 10/11 with Secure Boot on refuses that driver ("Code 52": Windows cannot verify the digital
-     signature). It is only needed for the update, so start Windows once without the signature check:
+   - The driver: use the installer from OPPO Japan, it installs on Windows 10/11 with Secure Boot on:
+     https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe
+     (page: https://www.oppodigital.jp/support/usb-driver-software/ ; copy:
+     https://web.archive.org/web/20240823062519/https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe)
+   - OPPO's older 3.34 zip (Ver3.34_build23) is refused when Secure Boot is on ("Code 52": Windows cannot verify
+     the digital signature). If you installed it: Device Manager > Uninstall device, tick "Attempt to remove the
+     driver", restart, run the installer above. With an older driver (such as 2.24) the tool stops with "The driver
+     DLL required to access the device is not compatible with this application version".
+   - Still Code 52: the driver is only needed for the update, so start Windows once without the signature check:
      hold Shift and click Restart > Troubleshoot > Advanced options > Startup Settings > Restart, press 7 (F7),
      "Disable driver signature enforcement". Then connect the player and run the update. The next restart turns
      the check back on. Still Code 52: turn off Windows Security > Device security > Core isolation > Memory
-     integrity for the update. PCs with Secure Boot off load the driver as is.
+     integrity for the update.
    - Player: select its USB DAC input. Connect the PC to the player's USB DAC port.
    - Run "1-Firmware-update (Windows)\OPPOUSBAudioDfu.exe" and start the update. Do not unplug or switch off.
    - Done: Windows now shows "OPPO UDP-205 USB DAC 7.1". Stereo works from here.
@@ -26,6 +29,8 @@ Unofficial project, not affiliated with OPPO. Use at your own risk.
    - Copy the folder "2-Player-patch (USB stick)\AutoScript" to the root of a FAT32 USB stick.
    - Player switched off: plug the stick into the rear USB port, switch the player on, wait 1 minute.
    - The stick now has oppo-dac71-result.txt: it should say INSTALLED. Remove the stick.
+   - No result file: the script did not run. Check FAT32, AutoScript at the root, rear port, and make it a
+     cold start (player set to Quick Start: unplug the mains, plug the stick, plug the mains back, switch on).
    - Works with or without the oppo-dv-mkv mod. Needs OPPO's last player firmware (65-0131).
    - To remove it: put an empty file named UNINSTALL in the AutoScript folder and do the same.
 

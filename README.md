@@ -33,23 +33,26 @@ of DSD at DSD128, which is why the highest stereo rates use separate stereo form
   volume of channels 1-2, only when this firmware is present (it reads the XMOS version register: 3.x). It needs a
   jailbroken UDP-205 on OPPO's last player firmware (65-0131), and works with or without the oppo-dv-mkv mod.
   Without it, stereo works and channels 3-8 stay silent.
-- Windows: OPPO's USB audio driver **3.34** (OPPO's server is gone; the Wayback Machine keeps OPPO's official package:
-  [OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip](https://web.archive.org/web/20220215003653id_/http://download.oppodigital.com/drivers/OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip)).
-  An older driver, such as 2.24 from OPPO Japan's site, makes the update tool stop with "The driver DLL required to
-  access the device is not compatible with this application version": uninstall it, restart Windows, install 3.34.
-  **Windows 10/11 with Secure Boot on** refuses this driver: Device Manager shows "OPPO UDP-205 USB AUDIO 2.0 Device"
-  with *Windows cannot verify the digital signature for the drivers required for this device (Code 52)*. The driver
-  is signed by OPPO (2016 certificate), not by Microsoft, and Windows only accepts such signatures, with Secure Boot
-  on, for certificates issued before mid-2015. PCs with Secure Boot off, or upgraded from an old Windows 10, load it
-  as is. The driver is only needed for the update, so start Windows once without the signature check:
+- Windows: OPPO's USB audio driver **3.34**. Use the installer from OPPO Japan's driver page,
+  [oppo_usb_dac_DriverSetup_v3.34.0.exe](https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe)
+  ([page](https://www.oppodigital.jp/support/usb-driver-software/); Wayback Machine copy:
+  [installer](https://web.archive.org/web/20240823062519/https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe)).
+  It is a later, Thesycon-signed package of the same driver, and it installs on Windows 10/11 with Secure Boot on.
+  OPPO's older 3.34 zip ([OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip](https://web.archive.org/web/20220215003653id_/http://download.oppodigital.com/drivers/OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip))
+  carries a 2016 OPPO signature that Windows refuses when Secure Boot is on: Device Manager shows "OPPO UDP-205 USB
+  AUDIO 2.0 Device" with *Windows cannot verify the digital signature for the drivers required for this device
+  (Code 52)*. If you installed that one, uninstall it (Device Manager, *Uninstall device*, tick *Attempt to remove the
+  driver*), restart, and run the installer above. An older driver, such as 2.24, makes the update tool stop with "The
+  driver DLL required to access the device is not compatible with this application version".
+  Fallback if the driver still shows Code 52: the driver is only needed for the update, so start Windows once
+  without the signature check:
   1. Hold Shift and click Restart; then Troubleshoot › Advanced options › Startup Settings › Restart.
   2. Press 7 (or F7), *Disable driver signature enforcement*. Windows starts normally.
   3. Connect the player (USB DAC input), check that the device no longer shows the warning, and run the update.
   4. Restart: the signature check is back on by itself.
 
   Still Code 52 in that mode: turn off *Windows Security › Device security › Core isolation › Memory integrity*,
-  restart, repeat (turn it back on after the update). Last resort: switch Secure Boot off in the PC's firmware
-  settings for the update; if the disk is encrypted with BitLocker, have its recovery key at hand first.
+  restart, repeat (turn it back on after the update).
   The release zip has everything else.
 - Linux: nothing to install.
 
@@ -64,7 +67,10 @@ device as "OPPO UDP-205 USB DAC 7.1".
 
 **2. Player patch** (jailbroken player, for channels 3-8): copy the folder `2-Player-patch (USB stick)\AutoScript`
 to the root of a FAT32 USB stick. Player off, plug the stick into the rear USB port, switch the player on and wait a
-minute: `oppo-dac71-result.txt` on the stick should say INSTALLED. Remove the stick. The patch is on at once and at
+minute: `oppo-dac71-result.txt` on the stick should say INSTALLED. No result file at all means the
+script did not run: check that the stick is FAT32 with `AutoScript` at its root, use the rear port, and make it a cold
+start (with the player set to Quick Start, switching on from standby does not restart it: unplug the mains, plug the
+stick, plug the mains back, switch on). Remove the stick. The patch is on at once and at
 every start. To remove it, add an empty file named `UNINSTALL` to the `AutoScript` folder and do the same again.
 
 How the player patch starts: a small boot wrapper (`/mnt/ubi_boot/oppo-dac71/`) starts the patch in the background,
