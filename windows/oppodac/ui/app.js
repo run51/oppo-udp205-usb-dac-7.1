@@ -17,6 +17,7 @@
       gb: 'Go',
       sim_mode: 'Mode simulation : aucun OPPO branché, les réponses sont inventées.', sim_fresh: 'Départ : rien d\'installé', sim_ready: 'Départ : tout est prêt',
       home_sub: 'Tout ce qui compte pour le DAC, d\'un coup d\'œil.',
+      patch_lost: 'ne tourne pas', patch_lost_d: 'Le patch était installé, mais il ne s’est pas lancé au démarrage de l’OPPO (vidinfo, qu’il lance, ne répond pas). Un autre module a sans doute pris sa place au démarrage (jb_overlay installé après lui, changement de région…) : réinstalle le patch, il gardera l’autre module.', reinstall: 'Réinstaller',
       c_oppo: 'OPPO', c_fw: 'Firmware', c_driver: 'Pilote', c_patch: 'Patch',
       online: 'en ligne', standby: 'en veille', unreachable: 'injoignable', not_found: 'à trouver', up_to_date: 'à jour', available: '%s dispo',
       oppo_fw: 'stéréo', absent: 'absent', missing: 'à installer', unknown: 'inconnu', ok: 'OK', problem: 'problème',
@@ -124,6 +125,7 @@
       nav_oppo: 'Remote', nav_updates: 'Updates', nav_reset: 'Reset', quit: 'Quit',
       sim_mode: 'Simulation: no OPPO connected, the answers are made up.', sim_fresh: 'Start: nothing installed', sim_ready: 'Start: all set',
       home_sub: 'Everything that matters for the DAC, at a glance.',
+      patch_lost: 'not running', patch_lost_d: 'The patch was installed, but it did not start with the OPPO (vidinfo, which it starts, does not answer). Another mod most likely took its place at start-up (jb_overlay installed after it, a region switch…): install the patch again, it keeps the other mod.', reinstall: 'Install again',
       c_oppo: 'OPPO', c_fw: 'Firmware', c_driver: 'Driver', c_patch: 'Patch',
       online: 'online', standby: 'standby', unreachable: 'unreachable', not_found: 'to find', up_to_date: 'up to date', available: '%s available',
       oppo_fw: 'stereo', absent: 'absent', missing: 'to install', unknown: 'unknown', ok: 'OK', problem: 'problem',
@@ -416,8 +418,15 @@
       el('div', { class: 'v', text: 'OPPO ' + (dr.version || '?') }),
       el('div', { class: 'd', text: prob ? t('drv_code', d.problem) : t('drv_d', S.secure_boot == null ? '?' : S.secure_boot ? t('yes') : t('no'), t('fmt_' + (S.format_mode || 'manual'))) })]);
   }
+  function patchLost() {          // installed, the OPPO on, but what it starts at every start-up is not there
+    var o = S.oppo || {}, p = S.patch || {};
+    return !!(p.version && o.power === 'on' && o.vidinfo === false && !p.dvmkv);
+  }
   function cardPatch() {
     var p = S.patch || {}, latest = (S.release || {}).patch;
+    if (patchLost()) return el('div', { class: 'card' }, [el('div', { class: 'k' }, [t('c_patch'), el('span', { class: 'sp' }), pill('bad', t('patch_lost'))]),
+      el('div', { class: 'v', text: p.version }), el('div', { class: 'd', text: t('patch_lost_d') }),
+      el('button', { class: 'btn small', style: 'margin-top:10px', text: t('reinstall'), onclick: function () { STEP = 1; go('setup'); } })]);
     if (!p.version) return el('div', { class: 'card' }, [el('div', { class: 'k' }, [t('c_patch'), el('span', { class: 'sp' }), pill('', t('unknown'))]), el('div', { class: 'v', text: t('patch_unknown') }), el('div', { class: 'd', text: t('patch_unknown_d') })]);
     var pp = latest && newer(latest, p.version) ? pill('warn', t('available', latest)) : pill('ok', t('up_to_date'));
     return el('div', { class: 'card' }, [el('div', { class: 'k' }, [t('c_patch'), el('span', { class: 'sp' }), pp]), el('div', { class: 'v', text: p.version }), el('div', { class: 'd', text: t('patch_d', p.mchfix || '?') })]);
@@ -583,7 +592,8 @@
 
   function stepPatch() {
     var o = S.oppo || {}, p = S.patch || {}, kids = [];
-    if (p.version) kids.push(el('p', { class: 'note', text: t('s2_have', p.version) + ' · ' + t('patch_d', p.mchfix || '?') + (p.server ? ' · ' + t('s2_from', p.server) : '') + (p.dvmkv ? ' · oppo-dv-mkv' : '') }));
+    if (patchLost()) kids.push(el('p', { class: 'note bad', text: t('patch_lost_d') }));
+    else if (p.version) kids.push(el('p', { class: 'note', text: t('s2_have', p.version) + ' · ' + t('patch_d', p.mchfix || '?') + (p.server ? ' · ' + t('s2_from', p.server) : '') + (p.dvmkv ? ' · oppo-dv-mkv' : '') }));
     var net = el('div', { class: 'card' }, [el('h2', { text: t('s2_net') }), el('p', { class: 'd', style: 'margin:0 0 12px', text: t('s2_net_d') }),
       el('div', { class: 'row' }, [
         el('button', { class: 'btn primary', disabled: !o.ip || !o.ssh || jobRunning(), text: t('s2_net_b'), onclick: function () {

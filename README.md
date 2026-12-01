@@ -100,6 +100,12 @@ then runs what was there before (the jailbreak's boot script). With oppo-dv-mkv 
 oppo-dv-mkv's wrapper (`bdpprog.prev`), which keeps it through its updates; installed first, oppo-dv-mkv's installer
 chains it the same way. It never holds the player up.
 
+Other mods that use the same slot: some of the community's own replace or delete `/mnt/ubi_boot/bdpprog` without
+keeping what was there (jb_overlay installed after the patch, jb_overlay's uninstaller, the "Switch_RU/CN_Firmware"
+and "Remove_Second_Firmware" modules). The player still works, but channels 3-8 are silent again: install the patch
+again afterwards, and it chains the new mod. (Installed before the patch, they are kept.) The Windows app warns when
+the patch was installed but did not start.
+
 ### Going back to OPPO's firmware
 
 With the Windows app: its reset page. By hand: run `Revert-to-OPPO-0118\OPPOUSBAudioDfu.exe` from the release zip
