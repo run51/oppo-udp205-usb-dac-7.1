@@ -2,6 +2,18 @@
 
 ## v3.40
 
+Windows app 0.1.1 (1 December 2026, same firmware):
+- a real installer (`OPPO-DAC-7.1-Setup-0.1.1.exe`): OPPO's driver 3.34.0 alone (no OPPO control panel), the app in
+  Program Files, start with Windows by the clock; it removes OPPO's own package first, and its uninstaller the driver;
+- what OPPO's control panel did that matters, on the sound page (USB streaming mode, ASIO buffer, what plays, clock and
+  volume alerts); ASIO hosts' "control panel" button opens it;
+- the icon by the clock and on the app's window is OPPO's "O", drawn for each size Windows shows;
+- setup starts with what it needs; for a player not jailbroken yet, one USB stick that backs up the player's memory,
+  jailbreaks it (the community's Auto_jb, for its region) and installs the player patch; the reset page prepares the
+  stick back to OPPO's own player firmware (Auto_ujb). Their files come from
+  [oppo-udp20x-files](https://github.com/run51/oppo-udp20x-files), checked by SHA-256;
+- usable at phone width; fixes: an update over the running app, the DAC found again after OPPO's package goes.
+
 Player patch 1.1 (30 November 2026, same firmware):
 - also starts vidinfo on port 8436 (what the USB receiver and the DAC are given, for apps that show the signal chain),
   unless oppo-dv-mkv already runs its own;
