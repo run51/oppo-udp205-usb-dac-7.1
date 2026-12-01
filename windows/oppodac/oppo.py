@@ -1,5 +1,5 @@
 """The OPPO on the network: found on port 23 (IP control), driven by it, its vidinfo (what the DAC is given), and its
-player patch over SSH (jailbroken OPPO with jb_overlay) or on a USB stick, with this PC as its update server."""
+player patch over SSH (when the OPPO has SSH: a mod such as jb_overlay or SuperSub) or on a USB stick, with this PC as its update server."""
 import concurrent.futures
 import hashlib
 import io
@@ -301,7 +301,7 @@ class Patch:
 
 
 class OppoSsh:
-    """SSH to a jailbroken OPPO as root (jb_overlay's dropbear): the password set in the settings, else none, empty,
+    """SSH to the OPPO as root (dropbear, from a mod such as jb_overlay): the password set in the settings, else none, empty,
     then jb_overlay's default one. No SFTP there: files go through `cat`."""
     DEFAULT_PASSWORD = "oppo"
 
