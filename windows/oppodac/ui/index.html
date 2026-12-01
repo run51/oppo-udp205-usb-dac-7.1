@@ -129,7 +129,28 @@ input[type=text], input[type=password] { background: rgba(0,0,0,.3); border: 1px
 @keyframes s { to { transform: rotate(360deg); } }
 [hidden] { display: none !important; }
 @media (max-width: 960px) { .g4 { grid-template-columns: repeat(2, minmax(0,1fr)); } .g3 { grid-template-columns: 1fr; } .g2 { grid-template-columns: 1fr; } }
-@media (max-width: 720px) { .app { grid-template-columns: 1fr; } nav { position: static; height: auto; flex-direction: row; flex-wrap: wrap; } nav .brand, nav .grow { display: none; } .signal { grid-template-columns: 1fr; } .signal .arrow { display: none; } }
+@media (max-width: 720px) {
+  .app { grid-template-columns: 1fr; }
+  nav { position: sticky; top: 0; z-index: 5; height: auto; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; gap: 4px; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--line); background: rgba(11,11,14,.92); backdrop-filter: blur(8px); scrollbar-width: none; }
+  nav::-webkit-scrollbar { display: none; }
+  nav .brand, nav .grow { display: none; }
+  nav a { flex: none; padding: 7px 10px; font-size: 13px; gap: 7px; }
+  nav .sim { flex: none; margin: 0; padding: 4px 8px; display: flex; align-items: center; gap: 6px; }
+  nav .sim { font-size: 0; } nav .sim select { margin: 0; width: auto; font-size: 12px; }
+  nav .foot { flex: none; padding: 0 4px; }
+  main { padding: 18px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left)); }
+  h1 { font-size: 24px; }
+  .g4 { grid-template-columns: 1fr; }
+  .signal { grid-template-columns: 1fr; } .signal .arrow { display: none; }
+  .fw { grid-template-columns: 1fr; }
+  .remote { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .item.kv { grid-template-columns: 1fr; gap: 8px; }
+  .item.kv select { max-width: none; width: 100%; }
+  .room { height: 280px; }
+  .spk { width: 62px; margin-left: -31px; }
+  .toast { left: 16px; right: 16px; max-width: none; }
+}
+.item.kv select, main select { background: rgba(0,0,0,.3); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font: 13px var(--ui); }
 </style>
 </head>
 <body>

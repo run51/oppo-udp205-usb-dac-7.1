@@ -3,7 +3,7 @@ the default browser). One copy at a time: a second start only shows the window a
   --simulate   no OPPO needed: made-up answers (also OPPODAC_SIMULATE=1)
   --no-window  the server only (tests)
   --tray       at Windows' start: by the clock (notification area), no window
-  --asio       from an ASIO host's "control panel" button: the app's window, on its driver page (buffers)
+  --asio       from an ASIO host's "control panel" button: the app's window, on its sound page (the buffers)
   --install-driver / --remove-driver   the installer's steps (administrator)
   --port N     another port than 47205"""
 import os
@@ -58,7 +58,7 @@ def main():
             windev.powershell(script, timeout=600)
         return
     port = int(arg("--port", DEFAULT_PORT + (1 if SIMULATE else 0)))
-    url = "http://127.0.0.1:%d/" % port + ("?sim=1" if SIMULATE else "") + ("#driver" if "--asio" in sys.argv else "")
+    url = "http://127.0.0.1:%d/" % port + ("?sim=1" if SIMULATE else "") + ("#sound" if "--asio" in sys.argv else "")
     at_start = "--tray" in sys.argv          # with Windows: by the clock, no window
     if running(port):
         if "--no-window" not in sys.argv and not at_start:
