@@ -9,7 +9,7 @@ from .jobs import Job
 
 SCENARIOS = {
     "fresh": {"oppo_found": True, "oppo_selected": False, "power": "on", "input_id": 0, "volume": 40, "muted": False,
-              "ssh": True, "driver": None, "device": True, "firmware": "1.18", "patch": None, "mchfix": None,
+              "ssh": False, "driver": None, "device": True, "firmware": "1.18", "patch": None, "mchfix": None,
               "format_mode": "manual", "secure_boot": True},
     "ready": {"oppo_found": True, "oppo_selected": True, "power": "on", "input_id": 5, "volume": 38, "muted": False,
               "ssh": True, "driver": "3.34.0", "device": True, "firmware": "3.40", "patch": "1.0", "mchfix": "on",
@@ -33,7 +33,7 @@ class Sim:
             cls.scenario = name if name in SCENARIOS else "ready"
             cls.w = dict(SCENARIOS[cls.scenario])
             cls.stick = {}
-        Settings.update(oppo_ip=IP if cls.w["oppo_selected"] else "")
+        Settings.update(oppo_ip=IP if cls.w["oppo_selected"] else "", jailbreak=None if name == "fresh" else True)
         Job.clear()
         return {"scenario": cls.scenario}
 
@@ -46,7 +46,7 @@ class Sim:
         return {
             "simulated": True, "scenario": cls.scenario,
             "app": {"name": APP_NAME, "version": VERSION, "frozen": False},
-            "settings": {k: st[k] for k in ("oppo_ip", "serve_patch", "patch_port", "check_updates", "lang")},
+            "settings": {k: st[k] for k in ("oppo_ip", "serve_patch", "patch_port", "check_updates", "lang", "jailbreak")},
             "oppo": o,
             "device": {"present": w["device"], "firmware": w["firmware"] if w["device"] else None,
                        "name": "OPPO UDP-205 USB AUDIO 2.0 Device" if w["driver"] else "USB Audio Device",
@@ -98,7 +98,7 @@ class Sim:
         if w["power"] != "on":
             return {"power": "off", "input": None, "input_id": None, "volume": None, "muted": None}
         return {"power": "on", "input_id": w["input_id"], "input": SOURCES[w["input_id"]],
-                "volume": None if w["muted"] else w["volume"], "muted": w["muted"]}
+                "volume": None if w["muted"] else w["volume"], "muted": w["muted"], "firmware": "UDP20X-65-0131"}
 
     @classmethod
     def action(cls, name, value=None):

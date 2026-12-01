@@ -29,6 +29,18 @@
       q_test: 'Test des 8 canaux', q_test_d: 'Deux bips sur chaque enceinte, l\'une après l\'autre.', q_test_b: 'Lancer le test',
       q_fmt: 'Format du pilote', q_fmt_d: 'Le format que le pilote donne à Windows.', q_fmt_b: 'Changer',
       q_up: 'Mises à jour', q_up_none: 'Tout est à jour.', q_up_some: '%s à mettre à jour.', q_up_b: 'Voir',
+      jb_title: 'Avant de commencer', jb_d: 'Ce qu’il faut pour un DAC USB 7.1 :',
+      jb_need1: 'Un OPPO UDP-205 (le UDP-203 n’a pas de DAC USB).', jb_need2: 'Un lecteur jailbreaké, avec le firmware 65-0131 : sans lui, les canaux 3 à 8 restent muets.', jb_need3: 'Un PC Windows et un câble USB vers l’entrée USB DAC, à l’arrière de l’OPPO.',
+      jb_q: 'Ton OPPO est-il jailbreaké ?', jb_yes: 'Oui, il est jailbreaké', jb_no: 'Pas encore',
+      jb_why: 'Sans jailbreak, le nouveau firmware du DAC n’apporte rien : il reste en stéréo, comme aujourd’hui, et le MQA est perdu. L’assistant attend donc le jailbreak.',
+      jb_ssh: 'Jailbreak détecté : le SSH de l’OPPO répond.', jb_said: 'Lecteur jailbreaké (ta réponse).', jb_change: 'Changer',
+      jg_title: 'Jailbreaker l’OPPO', jg_d: 'Le jailbreak est un firmware non officiel du lecteur, fait par la communauté. Cette application ne le fournit pas et ne l’installe pas : suis l’un des guides ci-dessous, à tes risques, puis reviens ici.',
+      jg_1: '1. Le firmware officiel 65-0131', jg_1d: 'Le dernier firmware d’OPPO, par clé USB. Depuis 42-0329 ou plus ancien : passer d’abord par 45-0605. On ne peut plus revenir en arrière après.',
+      jg_2: '2. Sauvegarder la mémoire du lecteur (NAND)', jg_2d: 'Les guides la demandent avant le jailbreak : c’est la seule façon de revenir en arrière.',
+      jg_3: '3. Le jailbreak, au choix', jg_free: 'Gratuit : le fil « FREE Oppo and Clones Jailbreak » d’AVForums', jg_free_d: 'Paquet selon la région du lecteur, décompressé sur une clé USB en FAT32 ; lire les dernières pages avant de commencer.',
+      jg_paid: 'Payant : oppo-jb.com', jg_paid_d: 'Firmware préparé pour ton lecteur (il demande l’adresse MAC Ethernet et la version du firmware) ; s’installe comme une mise à jour normale.',
+      jg_4: '4. Revenir ici', jg_4d: 'Une fois le lecteur redémarré et jailbreaké, l’assistant reprend.', jg_done: 'C’est fait, il est jailbreaké', jg_open: 'Ouvrir',
+      jb_fw_warn: 'Firmware du lecteur : %s. Le patch demande le 65-0131 (jailbreaké).', jb_fw: 'firmware %s',
       setup_sub: 'La première installation, pas à pas. Rien n\'est écrit dans le DAC sans ton accord.',
       st_oppo: 'OPPO', st_patch: 'Patch du lecteur', st_driver: 'Pilote', st_fw: 'Firmware DAC', st_test: 'Test des canaux',
       next: 'Suivant', back: 'Précédent', done_all: 'Tout est en place. Bonne écoute !',
@@ -111,6 +123,18 @@
       q_test: 'Test of the 8 channels', q_test_d: 'Two beeps on each speaker, one after the other.', q_test_b: 'Start the test',
       q_fmt: 'Driver format', q_fmt_d: 'The format the driver gives Windows.', q_fmt_b: 'Change',
       q_up: 'Updates', q_up_none: 'Everything is up to date.', q_up_some: '%s to update.', q_up_b: 'See',
+      jb_title: 'Before you start', jb_d: 'What a 7.1 USB DAC needs:',
+      jb_need1: 'An OPPO UDP-205 (the UDP-203 has no USB DAC).', jb_need2: 'A jailbroken player on firmware 65-0131: without it, channels 3 to 8 stay silent.', jb_need3: 'A Windows PC and a USB cable to the USB DAC input, on the OPPO’s back.',
+      jb_q: 'Is your OPPO jailbroken?', jb_yes: 'Yes, it is jailbroken', jb_no: 'Not yet',
+      jb_why: 'Without the jailbreak the DAC’s new firmware brings nothing: it stays stereo, as today, and MQA is lost. So setup waits for the jailbreak.',
+      jb_ssh: 'Jailbreak found: the OPPO’s SSH answers.', jb_said: 'Jailbroken player (your answer).', jb_change: 'Change',
+      jg_title: 'Jailbreaking the OPPO', jg_d: 'The jailbreak is an unofficial player firmware, made by the community. This app neither provides nor installs it: follow one of the guides below, at your own risk, then come back here.',
+      jg_1: '1. OPPO’s firmware 65-0131', jg_1d: 'OPPO’s last firmware, from a USB stick. From 42-0329 or older: 45-0605 first. There is no going back afterwards.',
+      jg_2: '2. Back up the player’s memory (NAND)', jg_2d: 'The guides ask for it before the jailbreak: it is the only way back.',
+      jg_3: '3. The jailbreak, either', jg_free: 'Free: AVForums’ “FREE Oppo and Clones Jailbreak” thread', jg_free_d: 'A package for the player’s region, unzipped to a FAT32 USB stick; read the last pages before you start.',
+      jg_paid: 'Paid: oppo-jb.com', jg_paid_d: 'A firmware made for your player (it asks for the Ethernet MAC address and the firmware version); installed like a normal update.',
+      jg_4: '4. Come back here', jg_4d: 'Once the player has restarted jailbroken, setup goes on.', jg_done: 'Done, it is jailbroken', jg_open: 'Open',
+      jb_fw_warn: 'Player firmware: %s. The patch needs 65-0131 (jailbroken).', jb_fw: 'firmware %s',
       setup_sub: 'The first setup, step by step. Nothing is written to the DAC without your go.',
       st_oppo: 'OPPO', st_patch: 'Player patch', st_driver: 'Driver', st_fw: 'DAC firmware', st_test: 'Channel test',
       next: 'Next', back: 'Back', done_all: 'All set. Enjoy the music!',
@@ -398,8 +422,35 @@
   }
 
   // ---------------------------------------------------------------------------------------------- setup
+  var JB_LINKS = { fw: 'https://www.oppodigital.com/blu-ray-udp-203/UDP203-firmware-65-0131.aspx',
+    free: 'https://www.avforums.com/threads/free-oppo-and-clones-jailbreak.2332399/', paid: 'https://oppo-jb.com/' };
+  function jbKnown() { return !!((S.oppo || {}).ssh || (S.settings || {}).jailbreak === true); }
+  function setJb(v) { return api('settings', { jailbreak: v }).then(function (s) { S = s; STEP = null; render(); }).catch(fail); }
+  function jbGate() {
+    var said = (S.settings || {}).jailbreak;
+    var li = function (k) { return el('li', { style: 'margin:4px 0', text: t(k) }); };
+    var gate = el('div', { class: 'card' }, [el('h2', { text: t('jb_title') }), el('p', { class: 'd', style: 'margin:0 0 6px', text: t('jb_d') }),
+      el('ul', { style: 'margin:0 0 14px;padding-left:20px' }, [li('jb_need1'), li('jb_need2'), li('jb_need3')]),
+      el('b', { text: t('jb_q') }),
+      el('div', { class: 'row', style: 'margin-top:10px' }, [
+        el('button', { class: 'btn primary', text: t('jb_yes'), onclick: function () { setJb(true); } }),
+        el('button', { class: 'btn' + (said === false ? ' on' : ''), text: t('jb_no'), onclick: function () { setJb(false); } })]),
+      el('p', { class: 'note warn', text: t('jb_why') })]);
+    if (said !== false) return gate;
+    var step = function (title, desc, kids) { return el('div', { class: 'item kv' }, [el('div', {}, [el('div', { class: 'n', text: title }), el('div', { class: 'm', text: desc })].concat(kids || [])), null]); };
+    var link = function (k, href) { return el('a', { class: 'btn small', href: href, target: '_blank', rel: 'noopener', style: 'text-decoration:none;margin-top:8px', text: t('jg_open') + ' ↗' }); };
+    var guide = el('div', { class: 'card' }, [el('h2', { text: t('jg_title') }), el('p', { class: 'd', style: 'margin:0 0 6px', text: t('jg_d') }),
+      step(t('jg_1'), t('jg_1d'), [link('fw', JB_LINKS.fw)]),
+      step(t('jg_2'), t('jg_2d')),
+      el('div', { class: 'item kv' }, [el('div', {}, [el('div', { class: 'n', text: t('jg_3') }),
+        el('div', { style: 'margin-top:8px' }, [el('b', { text: t('jg_free') }), el('div', { class: 'm', text: t('jg_free_d') }), link('free', JB_LINKS.free)]),
+        el('div', { style: 'margin-top:12px' }, [el('b', { text: t('jg_paid') }), el('div', { class: 'm', text: t('jg_paid_d') }), link('paid', JB_LINKS.paid)])]), null]),
+      step(t('jg_4'), t('jg_4d'), [el('div', {}, [el('button', { class: 'btn primary', style: 'margin-top:8px', text: t('jg_done'), onclick: function () { setJb(true); } })])])]);
+    return el('div', { class: 'grid g2' }, [gate, guide]);
+  }
   function pageSetup(main) {
     head(main, t('nav_setup'), t('setup_sub'));
+    if (!jbKnown()) { main.appendChild(jbGate()); return; }
     var names = ['st_oppo', 'st_patch', 'st_driver', 'st_fw', 'st_test'];
     if (STEP == null) { STEP = 0; while (STEP < 4 && stepDone(STEP)) STEP++; }
     main.appendChild(el('div', { class: 'steps' }, names.map(function (n, i) {
@@ -416,7 +467,10 @@
 
   function stepOppo() {
     var o = S.oppo || {}, kids = [];
-    if (o.ip && o.power) kids.push(el('p', { class: 'note', text: t('s1_ok', o.ip) }));
+    if (o.ip && o.power) kids.push(el('p', { class: 'note', text: t('s1_ok', o.ip) + (o.firmware ? ' · ' + t('jb_fw', o.firmware) : '') }));
+    if (o.firmware && !/65-0131/.test(o.firmware)) kids.push(el('p', { class: 'note warn', text: t('jb_fw_warn', o.firmware) }));
+    kids.push(el('div', { class: 'row', style: 'margin:0 0 12px' }, [o.ssh ? pill('ok', t('jb_ssh')) : pill('ok', t('jb_said')),
+      o.ssh ? null : el('button', { class: 'btn small', text: t('jb_change'), onclick: function () { setJb(null); } })]));
     var ipIn = el('input', { type: 'text', placeholder: t('ip_ph'), value: o.ip || '' });
     kids.push(el('div', { class: 'row' }, [
       el('button', { class: 'btn primary', disabled: FINDING, onclick: function () {

@@ -98,6 +98,8 @@ def main():
         assert len(st["formats"]) == 3 and st["current"] == 65537, st
         assert call("stream", {"id": 65538})["stream"]["current"] == 65538
         assert call("stream", {"id": 1}, ok=False)["error"] == "unknown_format"
+        # the jailbreak answer, kept
+        assert call("settings", {"jailbreak": True})["settings"]["jailbreak"] is True
         # the driver page (OPPO's control panel): read, then a channel's volume and mute
         d = call("driver")
         assert d["driver"] == "3.34.0" and d["clock"]["valid"] and len(d["channels"]) == 9, d

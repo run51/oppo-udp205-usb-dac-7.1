@@ -130,8 +130,8 @@ input[type=text], input[type=password] { background: rgba(0,0,0,.3); border: 1px
 [hidden] { display: none !important; }
 @media (max-width: 960px) { .g4 { grid-template-columns: repeat(2, minmax(0,1fr)); } .g3 { grid-template-columns: 1fr; } .g2 { grid-template-columns: 1fr; } }
 @media (max-width: 720px) {
-  .app { grid-template-columns: 1fr; }
-  nav { position: sticky; top: 0; z-index: 5; height: auto; flex-direction: row; flex-wrap: nowrap; overflow-x: auto; gap: 4px; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--line); background: rgba(11,11,14,.92); backdrop-filter: blur(8px); scrollbar-width: none; }
+  .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  nav { position: sticky; top: 0; z-index: 5; height: auto; flex-direction: row; flex-wrap: nowrap; align-items: center; overflow-x: auto; gap: 4px; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--line); background: rgba(11,11,14,.92); backdrop-filter: blur(8px); scrollbar-width: none; }
   nav::-webkit-scrollbar { display: none; }
   nav .brand, nav .grow { display: none; }
   nav a { flex: none; padding: 7px 10px; font-size: 13px; gap: 7px; }

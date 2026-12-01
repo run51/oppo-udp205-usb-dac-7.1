@@ -61,7 +61,7 @@ class Real:
         st = Settings.get()
         ip = st.get("oppo_ip") or ""
         out = {"simulated": False, "app": {"name": APP_NAME, "version": VERSION, "frozen": bool(getattr(sys, "frozen", False))},
-               "settings": {k: st[k] for k in ("oppo_ip", "serve_patch", "patch_port", "check_updates", "lang")}}
+               "settings": {k: st[k] for k in ("oppo_ip", "serve_patch", "patch_port", "check_updates", "lang", "jailbreak")}}
         # the OPPO
         o = {"ip": ip or None}
         if ip:

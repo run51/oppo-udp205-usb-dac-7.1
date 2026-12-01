@@ -136,7 +136,7 @@ class Page(BaseHTTPRequestHandler):
             if path == "/api/updates/app":
                 return self.send(200, Impl.update_app())
             if path == "/api/settings":
-                allowed = {k: b[k] for k in ("oppo_ip", "oppo_password", "serve_patch", "check_updates", "lang") if k in b}
+                allowed = {k: b[k] for k in ("oppo_ip", "oppo_password", "serve_patch", "check_updates", "lang", "jailbreak") if k in b}
                 Settings.update(**allowed)
                 PatchServer.apply()
                 return self.send(200, Impl.state())

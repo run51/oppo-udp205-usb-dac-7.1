@@ -153,6 +153,9 @@ class IpControl:
             if m:
                 out["muted"] = m.group(1) == "MUTE"
                 out["volume"] = None if out["muted"] else int(m.group(1))
+            m = re.match(r"OK\s+(\S+)", cls.send(ip, "#QVR"))         # the player's firmware, as "20XRU-65-0131"
+            if m:
+                out["firmware"] = m.group(1)
         except (RuntimeError, IndexError, ValueError):
             pass
         return out
