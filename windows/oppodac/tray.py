@@ -71,12 +71,35 @@ def run(impl, open_window, quit_app):
         pystray.Menu.SEPARATOR,
         pystray.MenuItem(t["quit"], lambda icon, *_: (icon.stop(), quit_app())),
     )
-    image = Image.open(resource("ui", "icon.png"))
-    icon = pystray.Icon("oppo-dac-71", image, "OPPO DAC 7.1", menu)
+    image = Image.open(resource("ui", "tray.ico"))
+    icon = _sharp(pystray)("oppo-dac-71", image, "OPPO DAC 7.1", menu)
     threading.Thread(target=icon.run, daemon=True).start()
     threading.Thread(target=promote, daemon=True).start()
     log("icon by the clock: on")
     return icon
+
+
+def _sharp(pystray):
+    """pystray's icon, with tray.ico loaded at the size Windows shows by the clock (16 px at 100 %, 20 at 125 %…),
+    from the picture drawn for that size: pystray would load the 32-pixel one and let Windows shrink it."""
+    import ctypes
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)        # (the true size: this process has no other window)
+    except Exception:          # noqa: BLE001 - set already, or an older Windows
+        pass
+    user32 = ctypes.windll.user32
+    user32.LoadImageW.restype = ctypes.c_void_p
+    user32.LoadImageW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+
+    class Icon(pystray.Icon):
+        def _assert_icon_handle(self):
+            if self._icon_handle:
+                return
+            n = user32.GetSystemMetrics(49)                     # SM_CXSMICON
+            self._icon_handle = user32.LoadImageW(None, resource("ui", "tray.ico"), 1, n, n, 0x10)   # IMAGE_ICON, LR_LOADFROMFILE
+            if not self._icon_handle:
+                super()._assert_icon_handle()
+    return Icon
 
 
 def promote():

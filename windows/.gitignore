@@ -4,3 +4,4 @@ dist/
 icon.ico
 __pycache__/
 installer/driver/
+installer/tray-preview.png
