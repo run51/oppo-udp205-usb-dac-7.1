@@ -231,18 +231,46 @@ def _from_files(asset, local, size, digest, add, progress):
     return False
 
 
-def fetch(kind, region, add, progress, skip=()):
-    """A package's files in the app's data (downloaded once), each one checked: {path on the stick: local file}."""
+def table(kind, region):
+    """[(path on the stick, file of the release, size, SHA-256, MEGA folder, path in it)] of a package: from the files
+    repository's manifest.json (read once a day: a changed link is fixed there, for every app), else the table above."""
+    key = "%s-%s" % (kind, region)
+    cache = os.path.join(data_dir(), "jailbreak", "manifest.json")
+    m = None
+    try:
+        if not os.path.isfile(cache) or time.time() - os.path.getmtime(cache) > 24 * 3600:
+            req = urllib.request.Request(FILES + "manifest.json", headers={"User-Agent": "OPPO-DAC-7.1"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                data = r.read()
+            json.loads(data)
+            os.makedirs(os.path.dirname(cache), exist_ok=True)
+            with open(cache, "wb") as f:
+                f.write(data)
+        with open(cache, encoding="utf-8") as f:
+            m = json.load(f)
+    except (OSError, ValueError) as ex:
+        log("files manifest not read (%s): the app's own table" % ex)
+    if m and key in m.get("packages", {}):
+        out = []
+        for path, asset in sorted(m["packages"][key].items()):
+            f = m["files"][asset]
+            out.append((path, asset, f["size"], f["sha256"], f["mega"], f["path"]))
+        return out
     if (kind, region) not in PKG:
         raise RuntimeError("unknown_region")
     link, want = PKG[(kind, region)]
-    want = [w for w in want if w[0] not in skip]
+    return [(path, asset, size, digest, link, path) for path, asset, size, digest in want]
+
+
+def fetch(kind, region, add, progress, skip=()):
+    """A package's files in the app's data (downloaded once), each one checked: {path on the stick: local file}."""
+    want = [w for w in table(kind, region) if w[0] not in skip]
     cache = os.path.join(data_dir(), "jailbreak", "%s-%s" % (kind, region))
-    listing = None
+    listings = {}
     total = float(sum(w[2] for w in want))
     before = 0
     out = {}
-    for path, asset, size, digest in want:
+    for path, asset, size, digest, link, mega_path in want:
         local = os.path.join(cache, *path.split("/"))
         os.makedirs(os.path.dirname(local), exist_ok=True)
         step = lambda x, b=before, sz=size: progress((b + x * sz) / total)
@@ -251,13 +279,14 @@ def fetch(kind, region, add, progress, skip=()):
         elif _from_files(asset, local, size, digest, add, step):
             add("%s: checked (SHA-256)" % path)
         else:
-            if listing is None:
-                add("MEGA: the %s package (%s)" % (region, link.split("#")[0]))
-                folder, listing = _listing(link)
-            if path not in listing:
+            if link not in listings:
+                add("MEGA: %s" % link.split("#")[0])
+                listings[link] = _listing(link)
+            folder, listing = listings[link]
+            if mega_path not in listing:
                 raise RuntimeError("jb_file_missing:%s" % path)
             add("downloading %s from MEGA (%d MB)" % (path, size // 1000000))
-            got = _download(folder, listing[path][0], listing[path][1], local, size, step)
+            got = _download(folder, listing[mega_path][0], listing[mega_path][1], local, size, step)
             if got != digest or os.path.getsize(local) != size:
                 os.remove(local)
                 raise RuntimeError("jb_file_changed:%s" % path)    # (not the file tried: never written to a stick)
@@ -342,8 +371,9 @@ def write_stick(drive, region, patch_files, add, progress):
         os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, "wb") as f:
             f.write(data)
-    with open(os.path.join(root, "all.sh"), "wb") as f:
-        f.write(ALL_SH.replace("__NAND__", " ".join(NAND)).encode())
+    if "all.sh" not in patch_files:                       # (a release before all.sh was in the patch's folder)
+        with open(os.path.join(root, "all.sh"), "wb") as f:
+            f.write(ALL_SH.replace("__NAND__", " ".join(NAND)).encode())
     with open(os.path.join(root, "AutoScript.TSS"), "wb") as f:
         f.write(TSS.encode())
     add("  AutoScript: all.sh, jb_stk_bdpprog.sh, the player patch")
