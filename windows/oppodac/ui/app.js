@@ -41,6 +41,8 @@
       jg_3: '3. Le jailbreak', jg_3d: 'Télécharge le paquet « Auto_jb » de ta région (%s) et décompresse-le sur une clé USB. Éteins l’OPPO, aucune autre clé branchée, clé à l’arrière, allume — et ne touche pas à la télécommande : il choisit seul « Yes re-install ». L’afficheur montre preparing… upgrading… rebooting. Réussi quand le fichier install_jb de la clé dit « JB successfuly done ».',
       jg_reg: 'paquet %s', jg_reg_any: 'USA, EU, RU, AU ou B&O : celle de ton firmware actuel',
       jg_4: '4. Après le redémarrage', jg_4d: 'Réglages › Device Setup › Firmware doit montrer 20XRU65-0131. Remets les réglages d’usine (Device Setup › Reset Factory Defaults). Si les menus passent en russe : bouton SETTINGS, 1re rubrique, 4e sous-rubrique, langue EN. Puis réactive le contrôle IP (Réglages › Réseau).',
+      jg_ov: 'Facultatif : jb_overlay (SSH)', jg_ov_d: 'Un module de Moremodey01, installé par-dessus le jailbreak (premier message, « jb_overlay V3 »). Il ouvre un accès SSH : l’appli installe et met à jour le patch par le réseau, sans clé USB. Sans lui, la clé USB fait la même chose. Installation : dossier AutoScript seul sur la clé, OPPO éteint, clé branchée, allumer et attendre le logo (au moins 2 minutes).',
+      jg_ov_tel: 'Telnet est actif par défaut et bloque le contrôle IP (même port 23) : dans /mnt/ubi_boot/jb_overlay/config.ini, mettre USE_TELNET=0 (par SFTP, FileZilla par exemple, utilisateur root, mot de passe oppo), puis débrancher l’OPPO du secteur et le rebrancher. Pour le retirer : touche Eject de la télécommande pendant les 3 premières secondes du démarrage, puis son désinstalleur.',
       jg_5: '5. Revenir ici', jg_5d: 'L’assistant reprend une fois le lecteur jailbreaké.', jg_done: 'C’est fait, il est jailbreaké',
       jg_warn: 'Ne lance jamais « Fmt Buda » ni « Fmt apda » : le lecteur serait perdu. Pour revenir au firmware officiel : le paquet « Auto_ujb » de ta région, même méthode.',
       jb_fw_warn: 'Firmware du lecteur : %s. Le patch demande le 65-0131 (jailbreaké).', jb_fw: 'firmware %s',
@@ -138,6 +140,8 @@
       jg_3: '3. The jailbreak', jg_3d: 'Download the “Auto_jb” package of your region (%s) and unzip it to a USB stick. Switch the OPPO off, no other stick in, the stick at the back, switch on, and leave the remote alone: it picks “Yes re-install” by itself. The display shows preparing… upgrading… rebooting. Done when the stick’s install_jb file says “JB successfuly done”.',
       jg_reg: '%s package', jg_reg_any: 'USA, EU, RU, AU or B&O: that of your current firmware',
       jg_4: '4. After the restart', jg_4d: 'Setup › Device Setup › Firmware must show 20XRU65-0131. Reset the settings (Device Setup › Reset Factory Defaults). If the menus turn Russian: SETTINGS button, 1st section, 4th subsection, language EN. Then turn IP control on again (Setup › Network).',
+      jg_ov: 'Optional: jb_overlay (SSH)', jg_ov_d: 'An add-on by Moremodey01, installed over the jailbreak (first post, “jb_overlay V3”). It opens SSH: the app installs and updates the patch over the network, no USB stick. Without it, the USB stick does the same. Install: its AutoScript folder alone on the stick, the OPPO off, the stick in, switch on and wait for the logo (2 minutes at least).',
+      jg_ov_tel: 'Telnet is on by default and blocks IP control (same port 23): in /mnt/ubi_boot/jb_overlay/config.ini set USE_TELNET=0 (over SFTP, FileZilla for instance, user root, password oppo), then unplug the OPPO from the mains and plug it back. To remove it: Eject on the remote during the first 3 seconds of start-up, then its uninstaller.',
       jg_5: '5. Come back here', jg_5d: 'Setup goes on once the player is jailbroken.', jg_done: 'Done, it is jailbroken',
       jg_warn: 'Never run “Fmt Buda” or “Fmt apda”: it would brick the player. Back to OPPO’s firmware: your region’s “Auto_ujb” package, same method.',
       jb_fw_warn: 'Player firmware: %s. The patch needs 65-0131 (jailbroken).', jb_fw: 'firmware %s',
@@ -463,6 +467,7 @@
       step(t('jg_2'), t('jg_2d')),
       step(t('jg_3'), t('jg_3d', reg ? t('jg_reg', reg) : t('jg_reg_any'))),
       step(t('jg_4'), t('jg_4d')),
+      step(t('jg_ov'), t('jg_ov_d'), [el('p', { class: 'note warn', style: 'margin-top:8px', text: t('jg_ov_tel') })]),
       step(t('jg_5'), t('jg_5d'), [el('div', {}, [el('button', { class: 'btn primary', style: 'margin-top:8px', text: t('jg_done'), onclick: function () { setJb(true); } })])]),
       el('p', { class: 'note bad', text: t('jg_warn') })]);
     return el('div', { class: 'grid g2' }, [gate, guide]);
