@@ -74,7 +74,7 @@ Name: "{userstartup}\{#AppName}"; Filename: "{app}\{#ExeName}"; Parameters: "--t
 Filename: "{app}\{#ExeName}"; Parameters: "--install-driver"; Flags: runhidden waituntilterminated; StatusMsg: "{cm:Driver}"; Check: not Relaunch
 Filename: "{app}\{#ExeName}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; an update from the app: started again once installed
-Filename: "{app}\{#ExeName}"; Flags: nowait runasoriginaluser; Check: Relaunch
+Filename: "{app}\{#ExeName}"; Parameters: "--updated"; Flags: nowait runasoriginaluser; Check: Relaunch
 
 [UninstallDelete]
 ; the app's own "start with Windows" switch writes this same shortcut

@@ -51,6 +51,19 @@ def open_window(url):
     return None
 
 
+def page_still_open(wait=15):
+    """After an update the window of the version before stays open (Edge is not this app's process): its page keeps
+    asking every few seconds, now this version, and reloads itself on the new version. No second window then."""
+    import time
+    from .server import SEEN
+    end = time.time() + wait
+    while time.time() < end:
+        if SEEN["at"]:
+            return True
+        time.sleep(0.5)
+    return False
+
+
 def main():
     # the installer's steps (run as administrator): the driver put in Windows, or taken out at the uninstall
     if "--install-driver" in sys.argv or "--remove-driver" in sys.argv:
@@ -82,7 +95,9 @@ def main():
         from . import tray
         from .server import Impl
         icon = tray.run(Impl, lambda: open_window(url), lambda: os._exit(0))
-    if not at_start:
+    if "--updated" in sys.argv and page_still_open():
+        log("updated: the app's window already open takes the new version")
+    elif not at_start:
         open_window(url)
     if icon:
         threading.Event().wait()              # by the clock until "Quit" (closing the window keeps it there)

@@ -313,8 +313,13 @@
     return n;
   }
 
+  var LOADED = null;          // the app's version this page came with: another one (an update) reloads the page
   function refresh() {
-    return api('state').then(function (s) { S = s; render(); }).catch(function () { /* the next poll */ });
+    return api('state').then(function (s) {
+      if (LOADED && s.app && s.app.version !== LOADED) { location.reload(); return; }
+      LOADED = LOADED || (s.app && s.app.version);
+      S = s; render();
+    }).catch(function () { /* the next poll */ });
   }
   function pollSignal() {
     if (!S || !(S.oppo || {}).ip || (PAGE !== 'home' && PAGE !== 'signal')) return;

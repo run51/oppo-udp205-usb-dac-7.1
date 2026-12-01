@@ -464,7 +464,7 @@ class Real:
             with open(new, "wb") as f:
                 f.write(data)
             me = sys.executable
-            args = " ".join('"%s"' % a for a in sys.argv[1:])
+            args = " ".join('"%s"' % a for a in [x for x in sys.argv[1:] if x != "--updated"] + ["--updated"])
             cmd = os.path.join(data_dir(), "update", "swap.cmd")
             # waits for this app to end (the .exe stays locked until both its processes are gone: copy until it
             # works, 60 s at most), puts the new one in its place, starts it with the same options
