@@ -14,6 +14,7 @@
       dv_ch: 'avant gauche|avant droite|centre|caisson|surround gauche|surround droite|arrière gauche|arrière droite', dv_master: 'général',
       nav_home: 'Tableau de bord', nav_setup: 'Assistant', nav_sound: 'Son et canaux', nav_signal: 'Signal',
       nav_oppo: 'Télécommande', nav_updates: 'Mises à jour', nav_reset: 'Remise à zéro', quit: 'Quitter',
+      gb: 'Go',
       sim_mode: 'Mode simulation : aucun OPPO branché, les réponses sont inventées.', sim_fresh: 'Départ : rien d\'installé', sim_ready: 'Départ : tout est prêt',
       home_sub: 'Tout ce qui compte pour le DAC, d\'un coup d\'œil.',
       c_oppo: 'OPPO', c_fw: 'Firmware', c_driver: 'Pilote', c_patch: 'Patch',
@@ -216,7 +217,7 @@
       e_no_control_panel: 'OPPO\'s control panel not found (driver missing?).', e_no_oppo_output: 'No OPPO audio output in Windows.', e_not_8_channels: 'The DAC offers no 8 channels: firmware 7.1 and the 8-channel format needed.',
       e_no_device_seen: 'The DAC was never plugged into this PC: plug it in once (the OPPO on its USB DAC input).', e_unexpected: 'Unexpected error', e_driver_timeout: 'The driver did not show up in Windows within 5 minutes.', e_driver_installer_missing: 'The driver installer is missing from the release.', e_bad_server: 'Invalid server address.', e_busy: 'Another task is running.', e_no_release: 'GitHub does not answer: check the connection.', e_not_windows: 'Windows only.', e_no_app_update: 'No new version of the app.',
       e_not_installed: 'Updating works in the installed app (.exe) only.', e_oppo_off: 'The OPPO is in standby.', e_network: 'The app no longer answers.',
-      oppo_name: 'OPPO UDP-205'
+      oppo_name: 'OPPO UDP-205', gb: 'GB'
     }
   };
   var LANG = 'fr';
@@ -338,7 +339,7 @@
       nav.appendChild(a);
     });
     nav.appendChild(el('div', { class: 'grow' }));
-    if (S && S.simulated) {
+    if (S && S.simulated && !/[?&]shot\b/.test(location.search)) {
       var sel = el('select', { onchange: function () { api('sim', { scenario: sel.value }).then(function () { TESTED = {}; HIST = []; STEP = null; return refresh(); }); } },
         ['ready', 'fresh'].map(function (k) { var o = el('option', { value: k, text: t('sim_' + k) }); if (S.scenario === k) o.selected = true; return o; }));
       nav.appendChild(el('div', { class: 'sim' }, [t('sim_mode'), sel]));
@@ -508,7 +509,7 @@
         var fat = /FAT32/i.test(d.fs || ''), room = (d.free || 0) >= 9e8, ok = fat && room;
         sk.push(el('div', { class: 'item' }, [el('div', { class: 'ic', text: d.drive.slice(0, 2) }),
           el('div', {}, [el('div', { class: 'n', text: (d.label || 'USB') + ' (' + d.drive + ')' }),
-            el('div', { class: 'm', text: !fat ? t('jk_no_fat', d.drive, d.fs || '?') : !room ? t('jk_small', d.drive) : d.fs + ' · ' + Math.round((d.size || 0) / 1e9) + ' Go' })]),
+            el('div', { class: 'm', text: !fat ? t('jk_no_fat', d.drive, d.fs || '?') : !room ? t('jk_small', d.drive) : d.fs + ' · ' + Math.round((d.size || 0) / 1e9) + ' ' + t('gb') })]),
           el('button', { class: 'btn small' + (ok ? ' primary' : ''), disabled: !ok || jobRunning(), text: t('jk_make', d.drive.slice(0, 2)), onclick: function () {
             if (!JB.region) { toast(t('jk_pick_region')); return; }
             JB.drive = d.drive; JB.res = null;
@@ -613,7 +614,7 @@
     DRIVES.forEach(function (d) {
       var fat = /FAT32/i.test(d.fs || '');
       box.appendChild(el('div', { class: 'item' }, [el('div', { class: 'ic', text: d.drive.slice(0, 2) }),
-        el('div', {}, [el('div', { class: 'n', text: (d.label || 'USB') + ' (' + d.drive + ')' }), el('div', { class: 'm', text: fat ? (d.fs + ' · ' + Math.round((d.size || 0) / 1e9) + ' Go') : t('s2_not_fat', d.drive, d.fs || '?') })]),
+        el('div', {}, [el('div', { class: 'n', text: (d.label || 'USB') + ' (' + d.drive + ')' }), el('div', { class: 'm', text: fat ? (d.fs + ' · ' + Math.round((d.size || 0) / 1e9) + ' ' + t('gb')) : t('s2_not_fat', d.drive, d.fs || '?') })]),
         el('button', { class: 'btn small' + (fat ? ' primary' : ''), disabled: !fat, text: t('s2_stick_b'), onclick: function () {
           api('patch/stick', { drive: d.drive, uninstall: uninstall }).then(function () { STICK = { drive: d.drive, since: Date.now() }; render(); }).catch(fail);
         } })]));
@@ -868,7 +869,7 @@
       DRIVES.forEach(function (d) {
         var fat = /FAT32/i.test(d.fs || '');
         kids.push(el('div', { class: 'item' }, [el('div', { class: 'ic', text: d.drive.slice(0, 2) }),
-          el('div', {}, [el('div', { class: 'n', text: (d.label || 'USB') + ' (' + d.drive + ')' }), el('div', { class: 'm', text: fat ? d.fs + ' · ' + Math.round((d.size || 0) / 1e9) + ' Go' : t('jk_no_fat', d.drive, d.fs || '?') })]),
+          el('div', {}, [el('div', { class: 'n', text: (d.label || 'USB') + ' (' + d.drive + ')' }), el('div', { class: 'm', text: fat ? d.fs + ' · ' + Math.round((d.size || 0) / 1e9) + ' ' + t('gb') : t('jk_no_fat', d.drive, d.fs || '?') })]),
           el('button', { class: 'btn small', disabled: !fat || jobRunning(), text: t('un_make', d.drive.slice(0, 2)), onclick: function () {
             if (!UNDO.region) { toast(t('jk_pick_region')); return; }
             UNDO.drive = d.drive; UNDO.res = null;

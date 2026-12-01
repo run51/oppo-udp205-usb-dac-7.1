@@ -28,46 +28,47 @@ of DSD at DSD128, which is why the highest stereo rates use separate stereo form
 ## Requirements
 
 - An OPPO UDP-205 (USB product 22D9:0461). The UDP-203 has no XMOS chip.
-- **To hear channels 3-8, the player patch (jailbroken player).** OPPO's player software mutes channels 3-8 of the
-  7.1 DAC on the USB input, since its own firmware only sends two. The player patch of this release gives them the
-  volume of channels 1-2, only when this firmware is present (it reads the XMOS version register: 3.x). It needs a
-  jailbroken UDP-205 on OPPO's last player firmware (65-0131), and works with or without the oppo-dv-mkv mod.
-  Without it, stereo works and channels 3-8 stay silent.
-- Windows: OPPO's USB audio driver **3.34**. The release zip has it (`0-USB-driver (Windows)`): it is the installer
-  from OPPO Japan's driver page,
-  [oppo_usb_dac_DriverSetup_v3.34.0.exe](https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe)
-  ([page](https://www.oppodigital.jp/support/usb-driver-software/); Wayback Machine copy:
-  [installer](https://web.archive.org/web/20240823062519/https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe)).
-  It is a later, Thesycon-signed package of the same driver, and it installs on Windows 10/11 with Secure Boot on.
-  OPPO's older 3.34 zip ([OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip](https://web.archive.org/web/20220215003653id_/http://download.oppodigital.com/drivers/OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip))
-  carries a 2016 OPPO signature that Windows refuses when Secure Boot is on: Device Manager shows "OPPO UDP-205 USB
-  AUDIO 2.0 Device" with *Windows cannot verify the digital signature for the drivers required for this device
-  (Code 52)*. If you installed that one, uninstall it (Device Manager, *Uninstall device*, tick *Attempt to remove the
-  driver*), restart, and run the installer above. An older driver, such as 2.24, makes the update tool stop with "The
-  driver DLL required to access the device is not compatible with this application version".
-  Fallback if the driver still shows Code 52: the driver is only needed for the update, so start Windows once
-  without the signature check:
-  1. Hold Shift and click Restart; then Troubleshoot › Advanced options › Startup Settings › Restart.
-  2. Press 7 (or F7), *Disable driver signature enforcement*. Windows starts normally.
-  3. Connect the player (USB DAC input), check that the device no longer shows the warning, and run the update.
-  4. Restart: the signature check is back on by itself.
-
-  Still Code 52 in that mode: turn off *Windows Security › Device security › Core isolation › Memory integrity*,
-  restart, repeat (turn it back on after the update).
-  The release zip has everything else.
-- Linux: nothing to install.
+- **For channels 3-8, a jailbroken player on OPPO's last player firmware (65-0131).** OPPO's player software mutes
+  channels 3-8 of the 7.1 DAC on the USB input, since its own firmware only sends two. The player patch of this
+  release gives them the volume of channels 1-2, only when this firmware is present (it reads the XMOS version
+  register: 3.x); it runs on a jailbroken player, with or without the oppo-dv-mkv mod. Without it, stereo works and
+  channels 3-8 stay silent. The jailbreak is not part of this project: it is the community's (AVForums thread
+  [FREE Oppo and Clones Jailbreak](https://www.avforums.com/threads/free-oppo-and-clones-jailbreak.2332399/), first
+  post), unofficial, at your own risk.
+- Windows 10 or 11 (x64) for the firmware update. With the Windows app, nothing else: its installer brings OPPO's
+  driver. By hand: OPPO's USB audio driver **3.34** (in the release zip; see [Driver notes](#driver-notes)).
+- Linux, macOS: nothing to install to use the DAC.
 
 ## Install
 
-**With the Windows app** (beta): `OPPO-DAC-7.1-Setup-<version>.exe` from the release installs OPPO's driver with the
-app (in place of OPPO's control panel), then does the steps below in one assistant (firmware, player patch, channel
-test), shows what the DAC receives, and can put everything back as it came.
-See [`windows/README.md`](windows/README.md).
+### With the Windows app (beta)
 
-**By hand**: download `OPPO-UDP205-USB-DAC-7.1-v3.40.zip` from the release and unzip it.
+1. Download `OPPO-DAC-7.1-Setup-<version>.exe` from the [latest release](../../releases/latest) and run it (as
+   administrator: it installs OPPO's driver 3.34, signed by Microsoft, with the app; Windows SmartScreen may warn
+   the first time: "More info", then "Run anyway").
+2. The app opens on its setup assistant. It checks what the player needs first, then, step by step: finds the OPPO
+   on the network (IP control on: Setup › Network), installs the player patch (over the network when the OPPO has
+   SSH, else with a USB stick it prepares), writes the USB DAC 7.1 firmware (player on its USB DAC input, PC
+   connected to its USB DAC port; about ten seconds, no other window) and tests the 8 channels.
+3. Afterwards it stays by the clock: the dashboard shows the player, the DAC's firmware, the driver, the patch and
+   the signal the DAC receives; the sound page sets the format Windows is given and the driver's buffers; updates
+   come from the app; the reset page puts everything back as it came.
 
-**0. Driver** (Windows PC): run `0-USB-driver (Windows)\oppo_usb_dac_DriverSetup_v3.34.0.exe` (see Requirements if
-an older OPPO driver is installed).
+<p align="center">
+  <img src="docs/images/windows-dashboard.png" alt="The app's dashboard" width="49%">
+  <img src="docs/images/windows-setup.png" alt="The setup assistant: the player patch" width="49%">
+  <img src="docs/images/windows-sound.png" alt="Sound and channels: the driver's format, buffers, speaker test" width="49%">
+  <img src="docs/images/windows-updates.png" alt="Updates" width="49%">
+</p>
+
+More in [`windows/README.md`](windows/README.md).
+
+### By hand
+
+Download `OPPO-UDP205-USB-DAC-7.1-v3.40.zip` from the release and unzip it.
+
+**0. Driver** (Windows PC): run `0-USB-driver (Windows)\oppo_usb_dac_DriverSetup_v3.34.0.exe` (see
+[Driver notes](#driver-notes) if an older OPPO driver is installed).
 
 **1. Firmware** (Windows PC): player on its USB DAC input, PC connected to the player's USB DAC port, run
 `1-Firmware-update (Windows)\OPPOUSBAudioDfu.exe` (OPPO's tool, set up for this firmware) and start the update.
@@ -101,11 +102,36 @@ chains it the same way. It never holds the player up.
 
 ### Going back to OPPO's firmware
 
-Run `Revert-to-OPPO-0118\OPPOUSBAudioDfu.exe` from the release zip (OPPO's own files, unchanged). Should the USB side
+With the Windows app: its reset page. By hand: run `Revert-to-OPPO-0118\OPPOUSBAudioDfu.exe` from the release zip
+(OPPO's own files, unchanged). Should the USB side
 ever stop working, two safety nets bring back the chip's factory image (OPPO 1.12), from which the tool works again:
 - if a computer keeps resetting the USB bus without ever configuring the device for 5 minutes after power-up, the
   firmware erases itself;
 - the same happens when the player writes 0xA5 then 0x5A to register 0x1F of the XMOS (I2C address 0x3C).
+
+### Driver notes
+
+OPPO's USB audio driver 3.34 in the release zip (`0-USB-driver (Windows)`) is the installer from OPPO Japan's driver
+page, [oppo_usb_dac_DriverSetup_v3.34.0.exe](https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe)
+([page](https://www.oppodigital.jp/support/usb-driver-software/); Wayback Machine copy:
+[installer](https://web.archive.org/web/20240823062519/https://dl.oppodigital.jp/driver/oppo_usb_dac_DriverSetup_v3.34.0.exe)):
+a later, Thesycon-signed package of the same driver, which installs on Windows 10/11 with Secure Boot on (the Windows
+app installs the driver out of this same package).
+OPPO's older 3.34 zip ([OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip](https://web.archive.org/web/20220215003653id_/http://download.oppodigital.com/drivers/OPPO_USB_Audio_Dac_Driver_release_Ver3.34_build23.zip))
+carries a 2016 OPPO signature that Windows refuses when Secure Boot is on: Device Manager shows "OPPO UDP-205 USB
+AUDIO 2.0 Device" with *Windows cannot verify the digital signature for the drivers required for this device
+(Code 52)*. If you installed that one, uninstall it (Device Manager, *Uninstall device*, tick *Attempt to remove the
+driver*), restart, and run the installer above. An older driver, such as 2.24, makes the update tool stop with "The
+driver DLL required to access the device is not compatible with this application version".
+Fallback if the driver still shows Code 52: the driver is only needed for the update, so start Windows once
+without the signature check:
+1. Hold Shift and click Restart; then Troubleshoot › Advanced options › Startup Settings › Restart.
+2. Press 7 (or F7), *Disable driver signature enforcement*. Windows starts normally.
+3. Connect the player (USB DAC input), check that the device no longer shows the warning, and run the update.
+4. Restart: the signature check is back on by itself.
+
+Still Code 52 in that mode: turn off *Windows Security › Device security › Core isolation › Memory integrity*,
+restart, repeat (turn it back on after the update).
 
 ## Using it
 
