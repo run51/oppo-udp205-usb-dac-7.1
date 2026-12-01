@@ -110,6 +110,18 @@ def main():
             time.sleep(0.5)
         assert r["jailbroken"] and r["patched"] and r["backup"]["files"] == 24, r
         call("job/clear", {})
+        assert call("state")["settings"]["player_region"] == "USA"          # (remembered for the way back)
+        # the way back to OPPO's firmware
+        assert call("undo/stick", {"drive": "F:\\", "region": "USA"}, ok=False)["error"] == "stick_not_fat32"
+        call("undo/stick", {"drive": "E:\\", "region": "USA"})
+        wait_job("undo")
+        for _ in range(30):
+            u = call("undo/stick?drive=E%3A%5C")
+            if u["done"]:
+                break
+            time.sleep(0.5)
+        assert u["done"] and "Undo JB successfuly done" in u["log"], u
+        call("job/clear", {})
         # the jailbreak answer, kept
         assert call("settings", {"jailbreak": True})["settings"]["jailbreak"] is True
         # the driver page (OPPO's control panel): read, then a channel's volume and mute

@@ -35,6 +35,10 @@
       jb_why: 'Sans jailbreak, le nouveau firmware du DAC n’apporte rien : il reste en stéréo, comme aujourd’hui, et le MQA est perdu. L’assistant attend donc le jailbreak.',
       jb_ssh: 'Jailbreak détecté : le SSH de l’OPPO répond.', jb_said: 'Lecteur jailbreaké (ta réponse).', jb_change: 'Changer',
       jb_fw_warn: 'Firmware du lecteur : %s. Le patch demande le 65-0131 (jailbreaké).', jb_fw: 'firmware %s',
+      un_title: 'Le lecteur : revenir au firmware d’OPPO', un_d: 'Annule le jailbreak : le firmware officiel d’OPPO de ta région revient sur le lecteur (paquet « Auto_ujb » de la communauté, par clé USB). Le patch du lecteur ne tourne plus ensuite : coche aussi « Firmware du DAC d’origine » ci-dessus pour retrouver le DAC stéréo avec MQA.',
+      un_region: 'La région d’origine du lecteur', un_region_d: 'Celle de son firmware avant le jailbreak (un lecteur jailbreaké affiche toujours 20XRU). Une mauvaise région fait échouer le retour : le lecteur s’éteint et reste jailbreaké.', un_make: 'Préparer la clé de retour %s',
+      un_steps: 'OPPO allumé et jailbreaké : éteins-le, branche la clé à l’arrière, rallume-le et ne touche plus à rien. Il redémarre deux fois de lui-même ; c’est fini quand il est revenu sur le firmware d’OPPO et que le tiroir s’ouvre. Puis : réglages d’usine.',
+      un_read: 'Lire la clé %s', un_ok: 'Le lecteur est revenu au firmware officiel d’OPPO.', un_none: 'Pas encore de résultat sur cette clé.', un_fail: 'Le retour n’a pas été fait ; le journal ci-dessous dit pourquoi.', job_undo: 'Clé de retour',
       jk_title: 'Tout en une seule clé USB', jk_d: 'La sauvegarde du lecteur, le jailbreak (la méthode gratuite et automatique de la communauté : AVForums, « FREE Oppo and Clones Jailbreak », script de Liwil) et le patch du lecteur, d’un seul coup. L’application télécharge les fichiers depuis les liens du fil et les vérifie ; le lecteur fait le reste tout seul, en redémarrant une fois de lui-même.',
       jk_post: 'Le fil, la méthode et ses fichiers', jk_open: 'Ouvrir',
       jk_p: 'Ton lecteur', jk_p_ok: 'OPPO %s : firmware %s, paquet %s.', jk_p_none: 'OPPO pas encore trouvé sur le réseau : choisis la région de ton firmware (Réglages › Device Setup › Firmware), ou cherche l’OPPO.', jk_find: 'Chercher l’OPPO',
@@ -48,8 +52,6 @@
       jk_res_none: 'Rien encore sur cette clé : elle n’est pas passée dans l’OPPO, ou pas jusqu’au bout.', jk_res_ok: 'Lecteur jailbreaké et patché.', jk_res_jb: 'Jailbreak fait ; le patch n’est pas encore installé (le lecteur a-t-il redémarré avec la clé ?).', jk_res_fail: 'Le jailbreak n’a pas été fait : le lecteur garde le firmware d’OPPO. Le journal ci-dessous dit pourquoi.',
       jk_backup: 'Sauvegarde du lecteur : %s fichiers, %s Mo, gardée dans %s',
       jk_4: '4. Les derniers réglages de l’OPPO', jk_4d: 'Réglages › Device Setup › Reset Factory Defaults. Si les menus passent en russe : bouton SETTINGS, 1re rubrique, 4e sous-rubrique, langue EN. Puis rallume le contrôle IP (Réglages › Réseau).', jk_done: 'C’est fait, la suite',
-      jk_ov: 'jb_overlay ? Pas besoin', jk_ov_d: 'Un module facultatif qui ajoute un accès SSH. Le patch s’installe aussi bien par clé USB, et jb_overlay active Telnet, qui bloque le contrôle IP.',
-      jk_undo: 'Revenir en arrière', jk_undo_d: 'Le paquet « Auto_ujb » de ta région (premier message du fil) remet le firmware officiel d’OPPO, de la même façon par clé USB. La sauvegarde du lecteur reste sur ce PC.',
       jk_warn: 'Firmware non officiel, fait par la communauté : à tes risques. Ne lance jamais « Fmt Buda » ni « Fmt apda ».', job_jailbreak: 'Clé tout-en-un',
       e_stick_not_fat32: 'La clé n’est pas en FAT32.', e_stick_too_small: 'Pas assez de place sur la clé (1 Go libre).', e_no_such_drive: 'Cette clé n’est plus branchée.', e_unknown_region: 'Région inconnue.', e_jb_file_changed: 'Un fichier téléchargé n’est pas celui attendu : il n’a pas été mis sur la clé.', e_jb_file_missing: 'Un fichier manque dans le paquet du fil.', e_mega_error: 'MEGA refuse le téléchargement pour l’instant ; réessaie plus tard.',
       setup_sub: 'La première installation, pas à pas. Rien n\'est écrit dans le DAC sans ton accord.',
@@ -140,6 +142,10 @@
       jb_why: 'Without the jailbreak the DAC’s new firmware brings nothing: it stays stereo, as today, and MQA is lost. So setup waits for the jailbreak.',
       jb_ssh: 'Jailbreak found: the OPPO’s SSH answers.', jb_said: 'Jailbroken player (your answer).', jb_change: 'Change',
       jb_fw_warn: 'Player firmware: %s. The patch needs 65-0131 (jailbroken).', jb_fw: 'firmware %s',
+      un_title: 'The player: back to OPPO’s firmware', un_d: 'Undoes the jailbreak: OPPO’s own firmware of your region goes back on the player (the community’s “Auto_ujb” package, from a USB stick). The player patch no longer runs then: tick “DAC firmware as it came” above too, for the stereo DAC with MQA.',
+      un_region: 'The player’s own region', un_region_d: 'That of its firmware before the jailbreak (a jailbroken player always shows 20XRU). A wrong region makes it fail: the player switches off and stays jailbroken.', un_make: 'Prepare the way-back stick %s',
+      un_steps: 'OPPO on and jailbroken: switch it off, plug the stick in at the back, switch it on and leave it alone. It restarts twice by itself; done when it is back on OPPO’s firmware and the tray opens. Then: factory reset.',
+      un_read: 'Read stick %s', un_ok: 'The player is back on OPPO’s own firmware.', un_none: 'No result on this stick yet.', un_fail: 'The way back was not done; the log below says why.', job_undo: 'Way-back stick',
       jk_title: 'All on one USB stick', jk_d: 'The player’s backup, the jailbreak (the community’s free automatic method: AVForums, “FREE Oppo and Clones Jailbreak”, Liwil’s script) and the player patch, in one go. The app downloads the files from the thread’s links and checks them; the player does the rest by itself, restarting once on its own.',
       jk_post: 'The thread, its method and files', jk_open: 'Open',
       jk_p: 'Your player', jk_p_ok: 'OPPO %s: firmware %s, package %s.', jk_p_none: 'OPPO not found on the network yet: pick your firmware’s region (Setup › Device Setup › Firmware), or look for the OPPO.', jk_find: 'Look for the OPPO',
@@ -153,8 +159,6 @@
       jk_res_none: 'Nothing on this stick yet: it has not been in the OPPO, or not to the end.', jk_res_ok: 'Player jailbroken and patched.', jk_res_jb: 'Jailbreak done; the patch is not installed yet (did the player restart with the stick in?).', jk_res_fail: 'The jailbreak was not done: the player keeps OPPO’s firmware. The log below says why.',
       jk_backup: 'Player backup: %s files, %s MB, kept in %s',
       jk_4: '4. The OPPO’s last settings', jk_4d: 'Setup › Device Setup › Reset Factory Defaults. If the menus turn Russian: SETTINGS button, 1st section, 4th subsection, language EN. Then turn IP control on again (Setup › Network).', jk_done: 'Done, next',
-      jk_ov: 'jb_overlay? Not needed', jk_ov_d: 'An optional add-on that opens SSH. The patch installs just as well from a USB stick, and jb_overlay turns Telnet on, which blocks IP control.',
-      jk_undo: 'Going back', jk_undo_d: 'Your region’s “Auto_ujb” package (the thread’s first post) puts OPPO’s firmware back, from a USB stick the same way. The player’s backup stays on this PC.',
       jk_warn: 'Unofficial firmware, made by the community: at your own risk. Never run “Fmt Buda” or “Fmt apda”.', job_jailbreak: 'All-in-one stick',
       e_stick_not_fat32: 'The stick is not FAT32.', e_stick_too_small: 'Not enough room on the stick (1 GB free).', e_no_such_drive: 'This stick is no longer plugged in.', e_unknown_region: 'Unknown region.', e_jb_file_changed: 'A downloaded file is not the one expected: it was not put on the stick.', e_jb_file_missing: 'A file is missing from the thread’s package.', e_mega_error: 'MEGA refuses the download for now; try again later.',
       setup_sub: 'The first setup, step by step. Nothing is written to the DAC without your go.',
@@ -533,8 +537,6 @@
       big(0, t('jk_p'), pk), big(1, t('jk_1'), sk), big(2, t('jk_2'), [m('jk_2d')]), big(3, t('jk_3'), rk),
       big(4, t('jk_4'), [m('jk_4d'), el('div', { style: 'margin-top:8px' }, [el('button', { class: 'btn primary', text: t('jk_done'), onclick: function () { setJb(true); } })])])]);
     return el('div', {}, [card,
-      el('div', { class: 'grid g2', style: 'margin-top:14px' }, [el('div', { class: 'card' }, [el('h2', { text: t('jk_ov') }), el('p', { class: 'd', style: 'margin:0', text: t('jk_ov_d') })]),
-        el('div', { class: 'card' }, [el('h2', { text: t('jk_undo') }), el('p', { class: 'd', style: 'margin:0', text: t('jk_undo_d') })])]),
       el('p', { class: 'note bad', text: t('jk_warn') })]);
   }
   function pageSetup(main) {
@@ -850,6 +852,44 @@
     main.appendChild(el('div', { class: 'grid g2' }, [left, right]));
     var jp = jobPanel(['reset']);
     if (jp) main.appendChild(jp);
+    main.appendChild(undoCard());
+  }
+
+  var UNDO = { region: null, drive: null, res: null };
+  function undoCard() {
+    if (UNDO.region == null) UNDO.region = (S.settings || {}).player_region || '';
+    var sel = el('select', { onchange: function () { UNDO.region = sel.value; } },
+      [el('option', { value: '', text: '—' })].concat(JB_REGIONS.map(function (r) { var op = el('option', { value: r, text: t('jk_r_' + r) }); if (UNDO.region === r) op.selected = true; return op; })));
+    var kids = [el('h2', { text: t('un_title') }), el('p', { class: 'd', style: 'margin:0 0 10px', text: t('un_d') }),
+      el('div', { class: 'item kv' }, [el('div', {}, [el('div', { class: 'n', text: t('un_region') }), el('div', { class: 'm', text: t('un_region_d') })]), sel])];
+    if (DRIVES == null) { api('drives').then(function (d) { DRIVES = d; render(); }).catch(function () { DRIVES = []; }); kids.push(el('span', { class: 'spin' })); }
+    else {
+      if (!DRIVES.length) kids.push(el('p', { class: 'note warn', text: t('s2_no_drive') }));
+      DRIVES.forEach(function (d) {
+        var fat = /FAT32/i.test(d.fs || '');
+        kids.push(el('div', { class: 'item' }, [el('div', { class: 'ic', text: d.drive.slice(0, 2) }),
+          el('div', {}, [el('div', { class: 'n', text: (d.label || 'USB') + ' (' + d.drive + ')' }), el('div', { class: 'm', text: fat ? d.fs + ' · ' + Math.round((d.size || 0) / 1e9) + ' Go' : t('jk_no_fat', d.drive, d.fs || '?') })]),
+          el('button', { class: 'btn small', disabled: !fat || jobRunning(), text: t('un_make', d.drive.slice(0, 2)), onclick: function () {
+            if (!UNDO.region) { toast(t('jk_pick_region')); return; }
+            UNDO.drive = d.drive; UNDO.res = null;
+            api('undo/stick', { drive: d.drive, region: UNDO.region }).then(refresh).catch(fail);
+          } })]));
+      });
+    }
+    var jp = jobPanel(['undo']);
+    if (jp) kids.push(jp);
+    kids.push(el('div', { class: 'log', style: 'margin-top:10px', text: t('un_steps') }));
+    var drive = UNDO.drive || (DRIVES && DRIVES[0] && DRIVES[0].drive);
+    if (drive) kids.push(el('div', { style: 'margin-top:10px' }, [el('button', { class: 'btn small', text: t('un_read', drive.slice(0, 2)), onclick: function () {
+      api('undo/stick?drive=' + encodeURIComponent(drive)).then(function (r) { UNDO.res = r; render(); }).catch(fail);
+    } })]));
+    var r = UNDO.res;
+    if (r) {
+      kids.push(el('p', { class: 'note ' + (r.done ? '' : r.log ? 'bad' : 'warn'), text: r.done ? t('un_ok') : r.log ? t('un_fail') : t('un_none') }));
+      if (r.log) kids.push(el('div', { class: 'log', style: 'margin-top:8px', text: r.log }));
+    }
+    kids.push(el('p', { class: 'note bad', text: t('jk_warn') }));
+    return el('div', { class: 'card', style: 'margin-top:14px' }, kids);
   }
 
   // ---------------------------------------------------------------------------------------------- start

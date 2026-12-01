@@ -82,6 +82,8 @@ class Page(BaseHTTPRequestHandler):
                 return self.send(200, Impl.stick_result((q.get("drive") or [""])[0]))
             if url.path == "/api/jailbreak/stick":
                 return self.send(200, Impl.jailbreak_result((q.get("drive") or [""])[0]))
+            if url.path == "/api/undo/stick":
+                return self.send(200, Impl.undo_result((q.get("drive") or [""])[0]))
             if url.path == "/api/log":
                 return self.send(200, {"log": LOG[-200:]})
             if url.path.startswith("/api/"):
@@ -122,6 +124,8 @@ class Page(BaseHTTPRequestHandler):
                 return self.send(200, Impl.test_channel(str(b.get("channel") or "")))
             if path == "/api/patch/network":
                 return self.send(200, Impl.patch_network(bool(b.get("uninstall")), str(b.get("server") or "") or None))
+            if path == "/api/undo/stick":
+                return self.send(200, Impl.undo_stick(str(b.get("drive") or ""), str(b.get("region") or "")))
             if path == "/api/jailbreak/stick":
                 return self.send(200, Impl.jailbreak_stick(str(b.get("drive") or ""), str(b.get("region") or "")))
             if path == "/api/patch/stick":
@@ -140,7 +144,7 @@ class Page(BaseHTTPRequestHandler):
             if path == "/api/updates/app":
                 return self.send(200, Impl.update_app())
             if path == "/api/settings":
-                allowed = {k: b[k] for k in ("oppo_ip", "oppo_password", "serve_patch", "check_updates", "lang", "jailbreak") if k in b}
+                allowed = {k: b[k] for k in ("oppo_ip", "oppo_password", "serve_patch", "check_updates", "lang", "jailbreak", "player_region") if k in b}
                 Settings.update(**allowed)
                 PatchServer.apply()
                 return self.send(200, Impl.state())

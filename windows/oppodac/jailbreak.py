@@ -22,28 +22,86 @@ import urllib.request
 from .common import data_dir, log
 
 POST = "https://www.avforums.com/threads/free-oppo-and-clones-jailbreak.2332399/"
-# where the files are kept (the same, unchanged, checked by the same SHA-256): first the release of the project's
-# files repository, then the thread's MEGA links
+# Where the files are kept (unchanged, checked by the same SHA-256): first the release of the project's files repository
+# (its manifest.json says the same), then the thread's MEGA links. Each package: the files of its stick, as
+# (path on the stick, file of the release, size, SHA-256). "jailbreak": Auto_jb V1.1; "undo": Auto_ujb V1.1, back to
+# OPPO's own firmware (a B&O USA player goes back to the US 65-0131).
 FILES = "https://github.com/run51/oppo-udp20x-files/releases/download/files-v1/"
-ASSET = {"AutoScript/jb_stk_bdpprog.sh": {"EUBO": "jb_stk_bdpprog-EUBO.sh", "USBO": "jb_stk_bdpprog-USBO.sh"}}
-MAIN = ("MAIN20XCN_RU.bin", 138015408, "8c7c1c709771c139df60b82b991c2f1b0f15223e7d70589e10ab104b9d6a6e8f")
-SCRIPT = ("AutoScript/jb_stk_bdpprog.sh", 3229, "9e41b0982b356178142a34450de29c62f4531e3ec8d5f2c9f4217049e864a207")
-# region: (the player's firmware, the MEGA folder, OPPO's own firmware of that region, the package's script)
-PACKAGES = {
-    "USA": ("UDP20X-65-0131", "https://mega.nz/folder/kYAl0CiC#h3Z9E_Ye7m9fNIqftl8g0w",
-            ("UDP20X.bin", 138086400, "20dd66cf6a1db79a28a435f283697aae25b096dae22ca9fa52f0dc35142f8b04"), SCRIPT),
-    "EU": ("UDP20XEU-65-0131", "https://mega.nz/folder/0NIjHZ4R#NJ5TY-slHfEU01fdnp0vvg",
-           ("UDP20XEU.bin", 138086400, "954aa2f5c4c921e327d91267fa8ffc632976920f2cf98cec573873921b70417d"), SCRIPT),
-    "RU": ("UDP20XRU-65-0131", "https://mega.nz/folder/tUJhRJBT#kam4TF21iCsGzhKHObqL-w",
-           ("UDP20XRU.bin", 138086400, "7d444a2f343503defbdc05dcc9f3edb9d37c43bbe485387aa3c21648827be79b"), SCRIPT),
-    "AU": ("UDP20XAU-65-0131", "https://mega.nz/folder/BQQH2QoQ#1eVOuvVCCFo9fKwLxAC1Ow",
-           ("UDP20XAU.bin", 138086400, "01381b7280a58262f1d22bcfaaa4e65be080de28d5a970da5eccf61ab45641eb"), SCRIPT),
-    "EUBO": ("B&O EUBO 65-0131", "https://mega.nz/folder/FBR3UKCS#gtLQINclsAI-ErB2eowwsQ",
-             ("UDP20XEUBO.bin", 138086400, "2eada44566be656617da8bba511ab828df12fdf5a2c870badcb2d61a84c2d1b6"),
-             ("AutoScript/jb_stk_bdpprog.sh", 3378, "775ee7aa8808d57164479d78f93328a85f7a35916de7e1edba964673ebc5a24b")),
-    "USBO": ("B&O UDP20XBO-60-0625", "https://mega.nz/folder/wYpX0DCS#x4I7ID4ny1XrXqNIhcTTeg",
-             ("UDP20XBO.bin", 138045440, "982e2d9b6aaf952930eca85b07f0c8c45921613732aca3c8f4f15da5b9c5ac4d"),
-             ("AutoScript/jb_stk_bdpprog.sh", 3533, "c087663840be52ea63092d57c7e71e7a3f208cb9b4ee8b33e7e775f5e8fdaaa1")),
+PACKAGES = {"USA": "UDP20X-65-0131", "EU": "UDP20XEU-65-0131", "RU": "UDP20XRU-65-0131", "AU": "UDP20XAU-65-0131",
+            "EUBO": "B&O EUBO 65-0131", "USBO": "B&O UDP20XBO-60-0625"}
+PKG = {
+    ("jailbreak", "AU"): ("https://mega.nz/folder/BQQH2QoQ#1eVOuvVCCFo9fKwLxAC1Ow", [
+        ("AutoScript/AutoScript.TSS", "jb-AutoScript.TSS", 82, "a7f62eceb29d34c27288c8db8ae5e8766fb48230b804d345dee61cc55a58eff7"),
+        ("AutoScript/jb_stk_bdpprog.sh", "jb_stk_bdpprog.sh", 3229, "9e41b0982b356178142a34450de29c62f4531e3ec8d5f2c9f4217049e864a207"),
+        ("MAIN20XCN_RU.bin", "MAIN20XCN_RU.bin", 138015408, "8c7c1c709771c139df60b82b991c2f1b0f15223e7d70589e10ab104b9d6a6e8f"),
+        ("UDP20XAU.bin", "UDP20XAU.bin", 138086400, "01381b7280a58262f1d22bcfaaa4e65be080de28d5a970da5eccf61ab45641eb"),
+    ]),
+    ("jailbreak", "EU"): ("https://mega.nz/folder/0NIjHZ4R#NJ5TY-slHfEU01fdnp0vvg", [
+        ("AutoScript/AutoScript.TSS", "jb-AutoScript.TSS", 82, "a7f62eceb29d34c27288c8db8ae5e8766fb48230b804d345dee61cc55a58eff7"),
+        ("AutoScript/jb_stk_bdpprog.sh", "jb_stk_bdpprog.sh", 3229, "9e41b0982b356178142a34450de29c62f4531e3ec8d5f2c9f4217049e864a207"),
+        ("MAIN20XCN_RU.bin", "MAIN20XCN_RU.bin", 138015408, "8c7c1c709771c139df60b82b991c2f1b0f15223e7d70589e10ab104b9d6a6e8f"),
+        ("UDP20XEU.bin", "UDP20XEU.bin", 138086400, "954aa2f5c4c921e327d91267fa8ffc632976920f2cf98cec573873921b70417d"),
+    ]),
+    ("jailbreak", "EUBO"): ("https://mega.nz/folder/FBR3UKCS#gtLQINclsAI-ErB2eowwsQ", [
+        ("AutoScript/AutoScript.TSS", "jb-AutoScript.TSS", 82, "a7f62eceb29d34c27288c8db8ae5e8766fb48230b804d345dee61cc55a58eff7"),
+        ("AutoScript/jb_stk_bdpprog.sh", "jb_stk_bdpprog-EUBO.sh", 3378, "775ee7aa8808d57164479d78f93328a85f7a35916de7e1edba964673ebc5a24b"),
+        ("MAIN20XCN_RU.bin", "MAIN20XCN_RU.bin", 138015408, "8c7c1c709771c139df60b82b991c2f1b0f15223e7d70589e10ab104b9d6a6e8f"),
+        ("UDP20XEUBO.bin", "UDP20XEUBO.bin", 138086400, "2eada44566be656617da8bba511ab828df12fdf5a2c870badcb2d61a84c2d1b6"),
+    ]),
+    ("jailbreak", "RU"): ("https://mega.nz/folder/tUJhRJBT#kam4TF21iCsGzhKHObqL-w", [
+        ("AutoScript/AutoScript.TSS", "jb-AutoScript.TSS", 82, "a7f62eceb29d34c27288c8db8ae5e8766fb48230b804d345dee61cc55a58eff7"),
+        ("AutoScript/jb_stk_bdpprog.sh", "jb_stk_bdpprog.sh", 3229, "9e41b0982b356178142a34450de29c62f4531e3ec8d5f2c9f4217049e864a207"),
+        ("MAIN20XCN_RU.bin", "MAIN20XCN_RU.bin", 138015408, "8c7c1c709771c139df60b82b991c2f1b0f15223e7d70589e10ab104b9d6a6e8f"),
+        ("UDP20XRU.bin", "UDP20XRU.bin", 138086400, "7d444a2f343503defbdc05dcc9f3edb9d37c43bbe485387aa3c21648827be79b"),
+    ]),
+    ("jailbreak", "USA"): ("https://mega.nz/folder/kYAl0CiC#h3Z9E_Ye7m9fNIqftl8g0w", [
+        ("AutoScript/AutoScript.TSS", "jb-AutoScript.TSS", 82, "a7f62eceb29d34c27288c8db8ae5e8766fb48230b804d345dee61cc55a58eff7"),
+        ("AutoScript/jb_stk_bdpprog.sh", "jb_stk_bdpprog.sh", 3229, "9e41b0982b356178142a34450de29c62f4531e3ec8d5f2c9f4217049e864a207"),
+        ("MAIN20XCN_RU.bin", "MAIN20XCN_RU.bin", 138015408, "8c7c1c709771c139df60b82b991c2f1b0f15223e7d70589e10ab104b9d6a6e8f"),
+        ("UDP20X.bin", "UDP20X.bin", 138086400, "20dd66cf6a1db79a28a435f283697aae25b096dae22ca9fa52f0dc35142f8b04"),
+    ]),
+    ("jailbreak", "USBO"): ("https://mega.nz/folder/wYpX0DCS#x4I7ID4ny1XrXqNIhcTTeg", [
+        ("AutoScript/AutoScript.TSS", "jb-AutoScript.TSS", 82, "a7f62eceb29d34c27288c8db8ae5e8766fb48230b804d345dee61cc55a58eff7"),
+        ("AutoScript/jb_stk_bdpprog.sh", "jb_stk_bdpprog-USBO.sh", 3533, "c087663840be52ea63092d57c7e71e7a3f208cb9b4ee8b33e7e775f5e8fdaaa1"),
+        ("MAIN20XCN_RU.bin", "MAIN20XCN_RU.bin", 138015408, "8c7c1c709771c139df60b82b991c2f1b0f15223e7d70589e10ab104b9d6a6e8f"),
+        ("UDP20XBO.bin", "UDP20XBO.bin", 138045440, "982e2d9b6aaf952930eca85b07f0c8c45921613732aca3c8f4f15da5b9c5ac4d"),
+    ]),
+    ("undo", "AU"): ("https://mega.nz/folder/tYIWzS5I#Nc6BTxmkXmbebMhqIi2gUg", [
+        ("AutoScript/AutoScript.TSS", "ujb-AutoScript.TSS", 83, "5dbe138450c5483c107f67c7bd10140bb5bdeb5459b6a5b0c8672d0184367a92"),
+        ("AutoScript/ujb_stk_bdpprog.sh", "ujb_stk_bdpprog.sh", 3549, "4f2827e978161c1e99e6e81b871fa7c1c892df711df9d4f9da1228bfe3f6a918"),
+        ("UDP20XAU.bin", "UDP20XAU.bin", 138086400, "01381b7280a58262f1d22bcfaaa4e65be080de28d5a970da5eccf61ab45641eb"),
+        ("bdpprog_AU", "bdpprog_AU", 19360584, "e886bc9709b1a755bcd0241fa7e6ed2f7f449f02ddefc70593329a5e384838ad"),
+    ]),
+    ("undo", "EU"): ("https://mega.nz/folder/tNRxSADQ#IGre11l9VhCSxDuKNA5q6w", [
+        ("AutoScript/AutoScript.TSS", "ujb-AutoScript.TSS", 83, "5dbe138450c5483c107f67c7bd10140bb5bdeb5459b6a5b0c8672d0184367a92"),
+        ("AutoScript/ujb_stk_bdpprog.sh", "ujb_stk_bdpprog.sh", 3549, "4f2827e978161c1e99e6e81b871fa7c1c892df711df9d4f9da1228bfe3f6a918"),
+        ("UDP20XEU.bin", "UDP20XEU.bin", 138086400, "954aa2f5c4c921e327d91267fa8ffc632976920f2cf98cec573873921b70417d"),
+        ("bdpprog_eu", "bdpprog_eu", 19360584, "2ced634d51786580f7b8140582438c9407735fdf6e12c53139d05a5b0d199a7a"),
+    ]),
+    ("undo", "EUBO"): ("https://mega.nz/folder/VdYGSK4T#ywZuMYXNjIy4UTf-OP82XQ", [
+        ("AutoScript/AutoScript.TSS", "ujb-AutoScript.TSS", 83, "5dbe138450c5483c107f67c7bd10140bb5bdeb5459b6a5b0c8672d0184367a92"),
+        ("AutoScript/ujb_stk_bdpprog.sh", "ujb_stk_bdpprog-EUBO.sh", 3631, "69df54f048e5b14f645dd651f9646e4da79b826f803375938fd11a652f5f476b"),
+        ("UDP20XEUBO.bin", "UDP20XEUBO.bin", 138086400, "2eada44566be656617da8bba511ab828df12fdf5a2c870badcb2d61a84c2d1b6"),
+        ("bdpprog_eubo", "bdpprog_eubo", 19360624, "d1bdb211ede8721bc3b9dfb070157c5a02996eda700f8c8195c49ea382e988fa"),
+    ]),
+    ("undo", "RU"): ("https://mega.nz/folder/cBJSQBKD#XEQVGwBi6-xPpuAP_sud9g", [
+        ("AutoScript/AutoScript.TSS", "ujb-AutoScript.TSS", 83, "5dbe138450c5483c107f67c7bd10140bb5bdeb5459b6a5b0c8672d0184367a92"),
+        ("AutoScript/ujb_stk_bdpprog.sh", "ujb_stk_bdpprog.sh", 3549, "4f2827e978161c1e99e6e81b871fa7c1c892df711df9d4f9da1228bfe3f6a918"),
+        ("UDP20XRU.bin", "UDP20XRU.bin", 138086400, "7d444a2f343503defbdc05dcc9f3edb9d37c43bbe485387aa3c21648827be79b"),
+        ("bdpprog_ru", "bdpprog_ru", 19360584, "20a81dee2dc06d890ed4bfc2bd9c88b3acb64a488bfcfccb44a070aa4bc76c37"),
+    ]),
+    ("undo", "USA"): ("https://mega.nz/folder/FNYCCaiL#oH-QmXwa2TOmBWVs2DI5Mg", [
+        ("AutoScript/AutoScript.TSS", "ujb-AutoScript.TSS", 83, "5dbe138450c5483c107f67c7bd10140bb5bdeb5459b6a5b0c8672d0184367a92"),
+        ("AutoScript/ujb_stk_bdpprog.sh", "ujb_stk_bdpprog.sh", 3549, "4f2827e978161c1e99e6e81b871fa7c1c892df711df9d4f9da1228bfe3f6a918"),
+        ("UDP20X.bin", "UDP20X.bin", 138086400, "20dd66cf6a1db79a28a435f283697aae25b096dae22ca9fa52f0dc35142f8b04"),
+        ("bdpprog_us", "bdpprog_us", 19364680, "88d919b388f1dc751f79bc69198660658ee0466d46180273f3cf1a76f2e1a780"),
+    ]),
+    ("undo", "USBO"): ("https://mega.nz/folder/IJ4CWBQC#4uWuZW0NKRAB7-_dzB-ouw", [
+        ("AutoScript/AutoScript.TSS", "ujb-AutoScript.TSS", 83, "5dbe138450c5483c107f67c7bd10140bb5bdeb5459b6a5b0c8672d0184367a92"),
+        ("AutoScript/ujb_stk_bdpprog.sh", "ujb_stk_bdpprog.sh", 3549, "4f2827e978161c1e99e6e81b871fa7c1c892df711df9d4f9da1228bfe3f6a918"),
+        ("UDP20X.bin", "UDP20X.bin", 138086400, "20dd66cf6a1db79a28a435f283697aae25b096dae22ca9fa52f0dc35142f8b04"),
+        ("bdpprog_us", "bdpprog_us", 19364680, "88d919b388f1dc751f79bc69198660658ee0466d46180273f3cf1a76f2e1a780"),
+    ]),
 }
 # the player's memory, as the thread's "NAND dump" AutoScript copies it (/dev/mtdN -> name.bin), and /acfg/sm.dat
 NAND = ("boot_1", "part_info_1", "part_info_2", "mac_addr_1", "mac_addr_2", "key_block_1", "key_block_2", "fe_bin_1",
@@ -173,24 +231,24 @@ def _from_files(asset, local, size, digest, add, progress):
     return False
 
 
-def fetch(region, add, progress):
-    """The package's files in the app's data (downloaded once), each one checked: {path: local file}."""
-    if region not in PACKAGES:
+def fetch(kind, region, add, progress, skip=()):
+    """A package's files in the app's data (downloaded once), each one checked: {path on the stick: local file}."""
+    if (kind, region) not in PKG:
         raise RuntimeError("unknown_region")
-    _fw, link, firmware, script = PACKAGES[region]
-    want = [MAIN, firmware, script]
-    cache = os.path.join(data_dir(), "jailbreak", region)
-    os.makedirs(os.path.join(cache, "AutoScript"), exist_ok=True)
+    link, want = PKG[(kind, region)]
+    want = [w for w in want if w[0] not in skip]
+    cache = os.path.join(data_dir(), "jailbreak", "%s-%s" % (kind, region))
     listing = None
-    total = float(sum(w[1] for w in want))
+    total = float(sum(w[2] for w in want))
     before = 0
     out = {}
-    for path, size, digest in want:
+    for path, asset, size, digest in want:
         local = os.path.join(cache, *path.split("/"))
-        asset = ASSET.get(path, {}).get(region) or os.path.basename(path)
+        os.makedirs(os.path.dirname(local), exist_ok=True)
+        step = lambda x, b=before, sz=size: progress((b + x * sz) / total)
         if os.path.isfile(local) and os.path.getsize(local) == size and _sha(local) == digest:
             add("%s: already here, checked" % path)
-        elif _from_files(asset, local, size, digest, add, lambda x, b=before, s=size: progress((b + x * s) / total)):
+        elif _from_files(asset, local, size, digest, add, step):
             add("%s: checked (SHA-256)" % path)
         else:
             if listing is None:
@@ -198,9 +256,8 @@ def fetch(region, add, progress):
                 folder, listing = _listing(link)
             if path not in listing:
                 raise RuntimeError("jb_file_missing:%s" % path)
-            add("downloading %s (%d MB)" % (path, size // 1000000))
-            got = _download(folder, listing[path][0], listing[path][1], local, size,
-                            lambda x, b=before, s=size: progress((b + x * s) / total))
+            add("downloading %s from MEGA (%d MB)" % (path, size // 1000000))
+            got = _download(folder, listing[path][0], listing[path][1], local, size, step)
             if got != digest or os.path.getsize(local) != size:
                 os.remove(local)
                 raise RuntimeError("jb_file_changed:%s" % path)    # (not the file tried: never written to a stick)
@@ -259,7 +316,7 @@ OLD = ("oppo-dac71-setup.log", "install_jb.log", "oppo-dac71-result.txt", "oppo-
 
 def write_stick(drive, region, patch_files, add, progress):
     """The all-in-one stick on drive ("E:\\"): FAT32 with room needed; what it held of an earlier stick removed."""
-    files = fetch(region, add, lambda x: progress(0.05 + 0.6 * x))
+    files = fetch("jailbreak", region, add, lambda x: progress(0.05 + 0.6 * x), skip=("AutoScript/AutoScript.TSS",))
     add("writing the stick %s" % drive)
     root = os.path.join(drive, "AutoScript")
     if os.path.isdir(root):
@@ -271,9 +328,7 @@ def write_stick(drive, region, patch_files, add, progress):
             pass
     if os.path.isdir(os.path.join(drive, "NAND_backup")):
         shutil.rmtree(os.path.join(drive, "NAND_backup"))
-    for f in os.listdir(drive):
-        if f.upper().startswith(("MAIN20X", "UDP20X")) and f.upper().endswith(".BIN"):
-            os.remove(os.path.join(drive, f))
+    _clear(drive)
     big = [(p, l) for p, l in files.items() if p.endswith(".bin")]
     for i, (path, local) in enumerate(big):
         add("  %s" % path)
@@ -293,6 +348,43 @@ def write_stick(drive, region, patch_files, add, progress):
         f.write(TSS.encode())
     add("  AutoScript: all.sh, jb_stk_bdpprog.sh, the player patch")
     progress(1.0)
+
+
+def _clear(drive):
+    """What an earlier jailbreak or undo stick left at the root (firmwares, programs, logs)."""
+    for f in os.listdir(drive):
+        u = f.upper()
+        if (u.startswith(("MAIN20X", "UDP20X")) and u.endswith(".BIN")) or u.startswith("BDPPROG_") or \
+                f in OLD + ("revert_stock_ujb.log",):
+            os.remove(os.path.join(drive, f))
+
+
+def write_undo_stick(drive, region, add, progress):
+    """The way back to OPPO's own firmware (Auto_ujb V1.1 of the region, as published): three starts, the tray opens
+    at the end; its log revert_stock_ujb.log on the stick."""
+    files = fetch("undo", region, add, lambda x: progress(0.05 + 0.6 * x))
+    add("writing the stick %s" % drive)
+    root = os.path.join(drive, "AutoScript")
+    if os.path.isdir(root):
+        shutil.rmtree(root)
+    _clear(drive)
+    paths = sorted(files)
+    for i, path in enumerate(paths):
+        add("  %s" % path)
+        dst = os.path.join(drive, *path.split("/"))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        _copy(files[path], dst, lambda x, i=i: progress(0.65 + 0.33 * (i + x) / len(paths)))
+    add("the stick is ready: OPPO on (jailbroken), the stick at the back, then leave it: it restarts twice, the tray opens at the end")
+    progress(1.0)
+
+
+def read_undo(drive):
+    try:
+        with open(os.path.join(drive, "revert_stock_ujb.log"), encoding="utf-8", errors="replace") as f:
+            text = f.read().strip()
+    except OSError:
+        text = None
+    return {"log": text, "done": bool(text and "Undo JB successfuly done" in text)}
 
 
 def _copy(src, dst, progress):

@@ -70,7 +70,7 @@ def write_json(path, value):
 class Settings:
     """settings.json in the data folder: the OPPO's address, its SSH password if not the default, choices."""
     DEFAULTS = {"oppo_ip": "", "oppo_password": "", "serve_patch": True, "patch_port": 8099,
-                "check_updates": True, "lang": "", "jailbreak": None}
+                "check_updates": True, "lang": "", "jailbreak": None, "player_region": ""}
     lock = threading.Lock()
 
     @classmethod

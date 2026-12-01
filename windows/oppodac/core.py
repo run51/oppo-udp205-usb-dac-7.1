@@ -61,7 +61,7 @@ class Real:
         st = Settings.get()
         ip = st.get("oppo_ip") or ""
         out = {"simulated": False, "app": {"name": APP_NAME, "version": VERSION, "frozen": bool(getattr(sys, "frozen", False))},
-               "settings": {k: st[k] for k in ("oppo_ip", "serve_patch", "patch_port", "check_updates", "lang", "jailbreak")}}
+               "settings": {k: st[k] for k in ("oppo_ip", "serve_patch", "patch_port", "check_updates", "lang", "jailbreak", "player_region")}}
         # the OPPO
         o = {"ip": ip or None}
         if ip:
@@ -318,6 +318,7 @@ class Real:
             jailbreak.write_stick(drive, region, files, job.add, lambda x: job.progress(x, "stick"))
             job.add("the stick is ready: OPPO off, the stick at the back, switch on, leave it until the tray opens")
             return {"drive": drive}
+        Settings.update(player_region=region)                  # (a jailbroken player then says "20XRU" whatever its region)
         return Job.start("jailbreak", work, drive=drive, region=region)
 
     @staticmethod
@@ -328,7 +329,7 @@ class Real:
             try:
                 for f in os.listdir(base):
                     p = os.path.join(base, f)
-                    if os.path.isfile(p) and (base != drive or f.upper().startswith(("MAIN20X", "UDP20X"))):
+                    if os.path.isfile(p) and (base != drive or f.upper().startswith(("MAIN20X", "UDP20X", "BDPPROG_"))):
                         n += os.path.getsize(p)
             except OSError:
                 pass
@@ -337,6 +338,24 @@ class Real:
     @classmethod
     def jailbreak_result(cls, drive):
         return jailbreak.read_stick(drive)
+
+    @classmethod
+    def undo_stick(cls, drive, region):
+        """The stick back to OPPO's own player firmware (the community's Auto_ujb, as published)."""
+        if region not in jailbreak.PACKAGES:
+            raise RuntimeError("unknown_region")
+        d = cls.check_stick(drive)
+        if (d.get("free") or 0) + cls.stick_reclaim(drive) < 200 * 1000000:
+            raise RuntimeError("stick_too_small")
+
+        def work(job):
+            jailbreak.write_undo_stick(drive, region, job.add, lambda x: job.progress(x, "stick"))
+            return {"drive": drive}
+        return Job.start("undo", work, drive=drive, region=region)
+
+    @classmethod
+    def undo_result(cls, drive):
+        return jailbreak.read_undo(drive)
 
     # ---------------------------------------------------------------------------------------------- the firmware
 

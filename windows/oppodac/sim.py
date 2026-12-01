@@ -50,7 +50,7 @@ class Sim:
         return {
             "simulated": True, "scenario": cls.scenario,
             "app": {"name": APP_NAME, "version": VERSION, "frozen": False},
-            "settings": {k: st[k] for k in ("oppo_ip", "serve_patch", "patch_port", "check_updates", "lang", "jailbreak")},
+            "settings": {k: st[k] for k in ("oppo_ip", "serve_patch", "patch_port", "check_updates", "lang", "jailbreak", "player_region")},
             "oppo": o,
             "device": {"present": w["device"], "firmware": w["firmware"] if w["device"] else None,
                        "name": "OPPO UDP-205 USB AUDIO 2.0 Device" if w["driver"] else "USB Audio Device",
@@ -298,7 +298,8 @@ class Sim:
         def work(job):
             job.add("player patch of the release: 9 files, updates from http://192.168.1.20:8099/")
             job.add("MEGA: the %s package" % region)
-            for name, n in (("MAIN20XCN_RU.bin", 138), (PACKAGES[region][2][0], 138)):
+            from .jailbreak import PKG
+            for name, n in [(w[0], w[2] // 1000000) for w in PKG[("jailbreak", region)][1] if w[0].endswith(".bin")]:
                 job.add("downloading %s (%d MB)" % (name, n))
                 for i in range(10):
                     time.sleep(0.25)
@@ -313,7 +314,40 @@ class Sim:
             job.progress(1.0)
             cls.stick[drive] = {"jailbreak": True, "at": time.time()}
             return {"drive": drive}
+        Settings.update(player_region=region)                  # (a jailbroken player then says "20XRU" whatever its region)
         return Job.start("jailbreak", work, drive=drive, region=region)
+
+    @classmethod
+    def undo_stick(cls, drive, region):
+        from .jailbreak import PKG
+        if ("undo", region) not in PKG:
+            raise RuntimeError("unknown_region")
+        if drive.upper().startswith("F"):
+            raise RuntimeError("stick_not_fat32")
+
+        def work(job):
+            files = PKG[("undo", region)][1]
+            for i, w in enumerate(files):
+                job.add("downloading %s (%d MB)" % (w[1], w[2] // 1000000))
+                time.sleep(0.4)
+                job.add("%s: checked (SHA-256)" % w[0])
+                job.progress(0.05 + 0.6 * (i + 1) / len(files), "stick")
+            job.add("writing the stick %s" % drive)
+            time.sleep(1)
+            job.add("the stick is ready: OPPO on (jailbroken), the stick at the back, then leave it: it restarts twice, the tray opens at the end")
+            job.progress(1.0)
+            cls.stick[drive] = {"undo": True, "at": time.time()}
+            return {"drive": drive}
+        return Job.start("undo", work, drive=drive, region=region)
+
+    @classmethod
+    def undo_result(cls, drive):
+        s = cls.stick.get(drive)
+        if not s or not s.get("undo") or time.time() - s["at"] < 8:
+            return {"log": None, "done": False}
+        cls.w["patch"], cls.w["mchfix"] = None, None
+        return {"log": "Install stock ubiboot bdpprog\nFlag Ubiboot stock bdpprog\nRevert to stock FW\nRemove ubiboot stock bdpprog\n"
+                       "Restore initial ubiboot bdpprog\nRemove ubiboot stock bdpprog flag installation\nUndo JB successfuly done", "done": True}
 
     @classmethod
     def jailbreak_result(cls, drive):
