@@ -2,6 +2,11 @@
 
 ## v3.40
 
+Windows app 0.1.4 (same firmware):
+- a notification by the clock when a new app, DAC firmware or player patch is out (once per version, while checking
+  for updates is on);
+- the player patch's stick opens the tray when the install is done, as the all-in-one stick does.
+
 Windows app 0.1.3 (1 December 2026, same firmware):
 - the jailbreak page switches an OPPO in standby on, to read its firmware (and so its region) by itself.
 
