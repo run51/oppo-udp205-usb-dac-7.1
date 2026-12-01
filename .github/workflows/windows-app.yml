@@ -1,0 +1,72 @@
+# OPPO DAC 7.1 for Windows (windows/): tried end to end in simulation (from its source, then as the built .exe), built
+# on a Windows runner, kept as an artifact. When its version (windows/oppodac/common.py) is new, the .exe is attached to
+# the latest firmware release, where the app looks for its own updates (the older .exe is taken off).
+name: Windows app
+
+"on":
+  push:
+    branches:
+      - main
+    paths:
+      - "windows/**"
+      - ".github/workflows/windows-app.yml"
+  pull_request:
+    paths:
+      - "windows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Modules
+        run: python -m pip install --disable-pip-version-check -r windows/requirements.txt pyinstaller pillow
+
+      - name: Simulation, from the source
+        run: python windows/tests/smoke.py
+
+      - name: Build the .exe
+        shell: pwsh
+        run: |
+          $env:PYTHON = (Get-Command python).Source
+          ./windows/build.ps1
+
+      - name: Simulation, the .exe
+        run: |
+          EXE=$(ls windows/dist/OPPO-DAC-7.1-*.exe)
+          echo "EXE=$EXE" >> "$GITHUB_ENV"
+          echo "NAME=$(basename "$EXE")" >> "$GITHUB_ENV"
+          python windows/tests/smoke.py "$EXE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.EXE }}
+
+      - name: Attach to the latest release (a new version only)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          TAG=$(git describe --tags --abbrev=0 --match 'v*')
+          HAVE=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          echo "$TAG has: $HAVE"
+          if echo "$HAVE" | grep -qx "$NAME"; then echo "$NAME already there"; exit 0; fi
+          gh release upload "$TAG" "$EXE"
+          for old in $(echo "$HAVE" | grep -E '^OPPO-DAC-7\.1-.+\.exe$'); do gh release delete-asset "$TAG" "$old" -y; done
+          gh release view "$TAG" --json assets --jq '.assets[].name'

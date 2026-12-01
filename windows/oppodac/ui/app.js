@@ -1,0 +1,642 @@
+/* OPPO DAC 7.1 for Windows: the page. Talks to the app on this PC (/api/…); everything shown comes from it. */
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------------------------------------- texts
+  var I18N = {
+    fr: {
+      nav_home: 'Tableau de bord', nav_setup: 'Assistant', nav_sound: 'Son et canaux', nav_signal: 'Signal',
+      nav_oppo: 'Télécommande', nav_updates: 'Mises à jour', nav_reset: 'Remise à zéro', quit: 'Quitter',
+      sim_mode: 'Mode simulation : aucun OPPO branché, les réponses sont inventées.', sim_fresh: 'Départ : rien d\'installé', sim_ready: 'Départ : tout est prêt',
+      home_sub: 'Tout ce qui compte pour le DAC, d\'un coup d\'œil.',
+      c_oppo: 'OPPO', c_fw: 'Firmware', c_driver: 'Pilote', c_patch: 'Patch',
+      online: 'en ligne', standby: 'en veille', unreachable: 'injoignable', not_found: 'à trouver', up_to_date: 'à jour', available: '%s dispo',
+      oppo_fw: 'stéréo', absent: 'absent', missing: 'à installer', unknown: 'inconnu', ok: 'OK', problem: 'problème',
+      oppo_none: 'pas encore trouvé', oppo_none_d: 'L\'assistant le cherche sur le réseau.', input: 'entrée %s', ssh_yes: 'jb_overlay avec SSH', ssh_no: 'pas de SSH',
+      fw_none: 'DAC non branché', fw_none_d: 'Branche le port USB DAC de l\'OPPO sur ce PC.', fw_71: 'USB DAC 7.1, 8 canaux', fw_oppo: 'firmware d\'OPPO, stéréo', fw_factory: 'image d\'usine d\'OPPO (secours)',
+      drv_none: 'pas installé', drv_none_d: 'Le pilote OPPO 3.34 est dans l\'assistant.', drv_d: 'Secure Boot : %s · format : %s', yes: 'oui', no: 'non',
+      fmt_manual: 'manuel', fmt_auto: 'automatique', drv_code: 'code %s : le pilote ne démarre pas',
+      patch_none: 'pas installé', patch_unknown: 'inconnu', patch_unknown_d: 'Il se signale à ce PC à chaque démarrage de l\'OPPO.', patch_d: 'canaux 3 à 8 : %s',
+      sig_old: 'dernier connu, il y a %s', sig_title: 'Signal en ce moment', live: 'en direct', sig_usb: 'Le DAC reçoit (USB)', sig_dac: 'Le DAC', sig_out: 'L\'OPPO',
+      sig_none: 'rien', sig_novid: 'vidinfo ne répond pas : il vient avec le patch du lecteur.', vol: 'volume %s', muted: 'muet', sound_on: 'son actif',
+      q_test: 'Test des 8 canaux', q_test_d: 'Deux bips sur chaque enceinte, l\'une après l\'autre.', q_test_b: 'Lancer le test',
+      q_fmt: 'Format du pilote', q_fmt_d: 'Le format que le pilote donne à Windows.', q_fmt_b: 'Changer',
+      q_up: 'Mises à jour', q_up_none: 'Tout est à jour.', q_up_some: '%s à mettre à jour.', q_up_b: 'Voir',
+      setup_sub: 'La première installation, pas à pas. Rien n\'est écrit dans le DAC sans ton accord.',
+      st_oppo: 'OPPO', st_patch: 'Patch du lecteur', st_driver: 'Pilote', st_fw: 'Firmware DAC', st_test: 'Test des canaux',
+      next: 'Suivant', back: 'Précédent', done_all: 'Tout est en place. Bonne écoute !',
+      s1_title: 'Trouver l\'OPPO', s1_d: 'L\'OPPO doit être allumé (ou en veille), sur le même réseau que ce PC, avec le contrôle IP activé (Réglages › Réseau).',
+      find: 'Chercher sur le réseau', finding: 'Recherche…', found_none: 'Aucun OPPO trouvé. Vérifie le contrôle IP, ou tape son adresse.', use: 'Utiliser', ip_ph: 'adresse IP, ex. 192.168.1.40',
+      s1_ok: 'OPPO %s : contrôle IP actif.', telnet_found: '%s : un serveur Telnet répond sur le port 23. Si c\'est l\'OPPO, coupe Telnet (jb_overlay) pour le contrôle IP.',
+      s2_title: 'Patch du lecteur', s2_d: 'Il fait passer les canaux 3 à 8 sur l\'entrée USB DAC, et lance vidinfo (ce que reçoit le DAC). Il faut un OPPO jailbreaké.',
+      s2_net: 'Par le réseau', s2_net_d: 'L\'OPPO a jb_overlay et son SSH : installation directe, en une minute.', s2_net_b: 'Installer par le réseau',
+      s2_stick: 'Par une clé USB', s2_stick_d: 'Une clé en FAT32 : l\'application y prépare le dossier AutoScript.', s2_stick_b: 'Préparer la clé',
+      s2_stick_steps: '1. Éteins l\'OPPO et branche la clé à l\'arrière.\n2. Débranche l\'OPPO du secteur, rebranche-le, allume-le.\n3. Attends une minute, puis rebranche la clé sur ce PC : le résultat s\'affiche ici.',
+      s2_stick_wait: 'En attente du résultat sur la clé %s…', s2_no_drive: 'Aucune clé USB. Branche-en une sur ce PC.', s2_not_fat: 'La clé %s est en %s : il faut du FAT32.',
+      s2_have: 'Patch %s installé.', s2_from: 'mises à jour depuis %s', s2_server_q: 'D\'où le patch prendra-t-il ses mises à jour ?',
+      s2_server_d: 'Aujourd\'hui il les demande à %s (OPPO USB Music, sans doute). Ce PC est %s : il ne les sert que quand l\'application tourne.', s2_keep: 'Garder %s', s2_this_pc: 'Ce PC', s2_read: 'Lire sur l\'OPPO', s2_auth: 'Mot de passe root de l\'OPPO (si ce n\'est pas celui de jb_overlay)', save: 'Enregistrer',
+      s3_title: 'Pilote OPPO', s3_d: 'Le pilote 3.34 d\'OPPO (signé Thesycon) : il passe avec Secure Boot, et donne l\'ASIO et le DSD natif.',
+      s3_b: 'Installer le pilote', s3_started: 'L\'installateur d\'OPPO est lancé : suis ses fenêtres, puis reviens ici.', s3_have: 'Pilote %s installé.',
+      s3_code52: 'Windows refuse le pilote (code 52, signature). Désinstalle l\'ancien pilote OPPO (Gestionnaire de périphériques), redémarre, puis installe celui-ci.',
+      s3_generic: 'Le DAC utilise le pilote USB Audio de Windows : installe le pilote OPPO pour l\'ASIO, le DSD natif et la mise à jour du firmware.',
+      s4_title: 'Firmware du DAC USB', s4_d: 'Le firmware USB DAC 7.1 donne 8 canaux au DAC. On peut revenir au firmware d\'OPPO quand on veut.',
+      now: 'aujourd\'hui', after: 'après', s4_b: 'Écrire le firmware %s', s4_confirm: 'Écrire le firmware %s dans le DAC ?', s4_confirm_d: 'L\'outil de mise à jour d\'OPPO s\'ouvre et écrit le firmware (environ une minute). Ne débranche rien pendant l\'écriture.',
+      s4_input: 'L\'OPPO est sur l\'entrée %s : le DAC USB n\'apparaît que sur l\'entrée USB DAC.', s4_to_usb: 'Passer sur USB DAC', s4_yes: 'Oui, écrire', cancel: 'Annuler', s4_safe: 'Si l\'écriture est interrompue, la puce repart sur l\'image d\'usine d\'OPPO, qui n\'est jamais effacée : on peut toujours recommencer.',
+      s4_have: 'Le DAC a le firmware %s.', s4_need_dev: 'Branche le port USB DAC de l\'OPPO sur ce PC, OPPO allumé sur l\'entrée USB DAC.', s4_need_drv: 'Il faut d\'abord le pilote OPPO (étape 3).',
+      s5_title: 'Test des 8 canaux', s5_d: 'Touche une enceinte : deux bips après 4 secondes (l\'OPPO coupe le son au début de chaque flux USB).',
+      test_all: 'Tout tester', s5_hint: 'Si seules l\'avant gauche et l\'avant droite sonnent, le patch du lecteur ne tourne pas.', heard: 'Entendu', not_heard: 'Rien entendu',
+      spk_fl: 'avant gauche', spk_fr: 'avant droite', spk_c: 'centre', spk_lfe: 'caisson', spk_sl: 'surround', spk_sr: 'surround', spk_bl: 'arrière', spk_br: 'arrière', you: 'toi',
+      sound_sub: 'Le format que le pilote donne à Windows, et le test des enceintes.', fmt_title: 'Format du pilote',
+      fmt_m: 'Manuel', fmt_m_d: 'Le format choisi dans le panneau OPPO (onglet Format) reste : 8 canaux est recommandé.', fmt_a: 'Automatique', fmt_a_d: 'Le pilote choisit pour chaque morceau. JRiver se bloque quand il passe de 8 à 2 canaux.',
+      recommended: 'recommandé', discouraged: 'déconseillé', fmt_panel: 'Ouvrir le panneau OPPO', fmt_formats: 'Les formats du panneau OPPO',
+      fmt_8: '8 canaux : PCM stéréo, 5.1 et 7.1 jusqu\'à 192 kHz · DSD natif stéréo et 5.1 jusqu\'au DSD128', fmt_2: '2 canaux : PCM stéréo jusqu\'à 768 kHz · DSD natif stéréo jusqu\'au DSD512', fmt_6: '6 canaux, 24 bit : PCM 5.1 jusqu\'à 384 kHz · DSD natif 5.1 jusqu\'au DSD128',
+      fmt_admin: 'Windows demande l\'autorisation d\'administrateur, puis le DAC redémarre (deux secondes de coupure).',
+      signal_sub: 'Ce que le DAC reçoit vraiment, lu en direct sur l\'OPPO (vidinfo, port 8436).', sig_rate: 'Entrée USB', sig_mode: 'Mode du DAC', sig_vol: 'Volume du DAC', sig_src: 'Source du DAC', sig_hist: 'Les derniers changements', sig_hist_none: 'Rien encore.',
+      sig_note: 'Pratique pour vérifier qu\'un lecteur ne rééchantillonne pas : ce que le morceau contient doit être ce que le DAC reçoit.',
+      oppo_sub: 'L\'OPPO par le réseau (contrôle IP), sans chercher sa télécommande.', volume: 'Volume', mute: 'Muet', power: 'Marche', power_off_b: 'Veille', power_d: 'marche / veille',
+      in_usb: 'USB DAC', in_player: 'Lecteur', in_hdmi: 'HDMI', in_d: 'entrée', pure: 'Pure Audio', pure_d: 'vidéo coupée', oppo_about: 'L\'OPPO',
+      ip_ok: 'contrôle IP sur le port 23', ssh_d: 'sert à installer et mettre à jour le patch', telnet_note: 'Telnet actif sur l\'OPPO bloque le contrôle IP (même port).',
+      updates_sub: 'Vérifiées sur GitHub. Rien ne s\'installe sans un clic.', u_app: 'Application OPPO DAC 7.1', u_fw: 'Firmware du DAC', u_patch: 'Patch du lecteur', u_driver: 'Pilote OPPO',
+      u_installed: '%s installée · %s la dernière', u_dac: '%s sur le DAC · %s la dernière', u_patch_m: '%s sur l\'OPPO · %s le dernier', u_driver_m: '%s, la dernière version d\'OPPO',
+      update: 'Mettre à jour', install: 'Installer', check_now: 'Vérifier maintenant', u_check: 'Vérifier chaque jour', u_check_d: 'et le signaler ici',
+      u_serve: 'Servir le patch à l\'OPPO', u_serve_d: 'l\'OPPO demande les mises à jour du patch à ce PC à chaque démarrage (quand l\'application tourne)',
+      reset_sub: 'Revenir à l\'OPPO d\'origine. Coche ce qu\'il faut défaire.', r_patch: 'Retirer le patch du lecteur', r_patch_d: 'Par le réseau (jb_overlay), ou par une clé USB avec le fichier UNINSTALL. oppo-dv-mkv n\'est pas touché.',
+      r_fw: 'Remettre le firmware DAC d\'OPPO (1.18)', r_fw_d: 'Stéréo, celui d\'origine. Fichiers d\'OPPO, inchangés.', r_fmt: 'Remettre le format du pilote en manuel', r_fmt_d: 'Le réglage par défaut du pilote.',
+      r_drv: 'Désinstaller le pilote OPPO', r_drv_d: 'Seulement si tu n\'utilises plus le DAC USB depuis ce PC.', r_go: 'Remettre à zéro…', r_confirm: 'Tout remettre à zéro maintenant ?', r_yes: 'Oui, remettre à zéro',
+      r_before: 'Avant de commencer', r_steps: '1. OPPO allumé, sur l\'entrée USB DAC, branché sur ce PC\n2. Retrait du patch (par le réseau)\n3. Firmware → 1.18 (outil d\'OPPO)\n4. Format manuel\n5. Pilote (si coché)',
+      r_note: 'Le jailbreak et jb_overlay ne sont pas concernés : ils ne viennent pas de cette application.', r_stick: 'Pas de SSH ? Préparer une clé de retrait',
+      job_patch: 'Patch du lecteur', job_firmware: 'Firmware %s', job_reset: 'Remise à zéro', job_driver: 'Pilote', job_app_update: 'Mise à jour de l\'application',
+      job_done: 'Terminé.', job_failed: 'Échec : %s', job_click: 'Clique sur « Start » dans la fenêtre d\'OPPO.', job_ok: 'OK',
+      e_no_oppo: 'Aucun OPPO choisi : l\'assistant le cherche.', e_no_ip_control: 'L\'OPPO ne répond pas au contrôle IP (port 23).', e_telnet: 'Telnet occupe le port 23 de l\'OPPO.',
+      e_not_an_oppo: 'Ce n\'est pas un OPPO (pas de réponse à #QPW).', e_no_ssh: 'Pas de SSH sur l\'OPPO (jb_overlay avec USE_SSH).', e_oppo_auth: 'Mot de passe root refusé par l\'OPPO.',
+      e_no_vidinfo: 'vidinfo ne répond pas (port 8436) : il vient avec le patch du lecteur.', e_no_device: 'Le DAC n\'est pas branché sur ce PC (ou l\'OPPO n\'est pas sur l\'entrée USB DAC).',
+      e_no_oppo_driver: 'Le pilote OPPO n\'est pas installé.', e_flash_timeout: 'Le DAC n\'est pas revenu avec le nouveau firmware. Regarde la fenêtre d\'OPPO.', e_not_allowed: 'Autorisation refusée.',
+      e_no_control_panel: 'Le panneau OPPO est introuvable (pilote absent ?).', e_no_oppo_output: 'Aucune sortie audio OPPO dans Windows.', e_not_8_channels: 'Le DAC n\'offre pas 8 canaux : firmware 7.1 et format 8 canaux nécessaires.',
+      e_bad_server: 'Adresse de serveur invalide.', e_busy: 'Une autre tâche est en cours.', e_no_release: 'GitHub ne répond pas : vérifie la connexion.', e_not_windows: 'Fonction réservée à Windows.', e_no_app_update: 'Pas de nouvelle version de l\'application.',
+      e_not_installed: 'La mise à jour ne marche que dans l\'application installée (.exe).', e_oppo_off: 'L\'OPPO est en veille.', e_network: 'L\'application ne répond plus.',
+      oppo_name: 'OPPO UDP-205'
+    },
+    en: {
+      nav_home: 'Dashboard', nav_setup: 'Setup', nav_sound: 'Sound & channels', nav_signal: 'Signal',
+      nav_oppo: 'Remote', nav_updates: 'Updates', nav_reset: 'Reset', quit: 'Quit',
+      sim_mode: 'Simulation: no OPPO connected, the answers are made up.', sim_fresh: 'Start: nothing installed', sim_ready: 'Start: all set',
+      home_sub: 'Everything that matters for the DAC, at a glance.',
+      c_oppo: 'OPPO', c_fw: 'Firmware', c_driver: 'Driver', c_patch: 'Patch',
+      online: 'online', standby: 'standby', unreachable: 'unreachable', not_found: 'to find', up_to_date: 'up to date', available: '%s available',
+      oppo_fw: 'stereo', absent: 'absent', missing: 'to install', unknown: 'unknown', ok: 'OK', problem: 'problem',
+      oppo_none: 'not found yet', oppo_none_d: 'Setup looks for it on the network.', input: '%s input', ssh_yes: 'jb_overlay with SSH', ssh_no: 'no SSH',
+      fw_none: 'DAC not connected', fw_none_d: 'Plug the OPPO\'s USB DAC port into this PC.', fw_71: 'USB DAC 7.1, 8 channels', fw_oppo: 'OPPO\'s firmware, stereo', fw_factory: 'OPPO\'s factory image (fallback)',
+      drv_none: 'not installed', drv_none_d: 'OPPO\'s 3.34 driver is in Setup.', drv_d: 'Secure Boot: %s · format: %s', yes: 'yes', no: 'no',
+      fmt_manual: 'manual', fmt_auto: 'automatic', drv_code: 'code %s: the driver does not start',
+      patch_none: 'not installed', patch_unknown: 'unknown', patch_unknown_d: 'It reports to this PC at every start of the OPPO.', patch_d: 'channels 3-8: %s',
+      sig_old: 'last known, %s ago', sig_title: 'Signal now', live: 'live', sig_usb: 'The DAC receives (USB)', sig_dac: 'The DAC', sig_out: 'The OPPO',
+      sig_none: 'nothing', sig_novid: 'vidinfo does not answer: it comes with the player patch.', vol: 'volume %s', muted: 'muted', sound_on: 'sound on',
+      q_test: 'Test of the 8 channels', q_test_d: 'Two beeps on each speaker, one after the other.', q_test_b: 'Start the test',
+      q_fmt: 'Driver format', q_fmt_d: 'The format the driver gives Windows.', q_fmt_b: 'Change',
+      q_up: 'Updates', q_up_none: 'Everything is up to date.', q_up_some: '%s to update.', q_up_b: 'See',
+      setup_sub: 'The first setup, step by step. Nothing is written to the DAC without your go.',
+      st_oppo: 'OPPO', st_patch: 'Player patch', st_driver: 'Driver', st_fw: 'DAC firmware', st_test: 'Channel test',
+      next: 'Next', back: 'Back', done_all: 'All set. Enjoy the music!',
+      s1_title: 'Find the OPPO', s1_d: 'The OPPO on (or in standby), on the same network as this PC, with IP control on (Setup › Network).',
+      find: 'Search the network', finding: 'Searching…', found_none: 'No OPPO found. Check its IP control, or type its address.', use: 'Use', ip_ph: 'IP address, e.g. 192.168.1.40',
+      s1_ok: 'OPPO %s: IP control on.', telnet_found: '%s: a Telnet server answers on port 23. If it is the OPPO, turn Telnet off (jb_overlay) for IP control.',
+      s2_title: 'Player patch', s2_d: 'It passes channels 3-8 on the USB DAC input and starts vidinfo (what the DAC receives). Needs a jailbroken OPPO.',
+      s2_net: 'Over the network', s2_net_d: 'The OPPO has jb_overlay and its SSH: installed directly, in a minute.', s2_net_b: 'Install over the network',
+      s2_stick: 'With a USB stick', s2_stick_d: 'A FAT32 stick: the app writes the AutoScript folder to it.', s2_stick_b: 'Prepare the stick',
+      s2_stick_steps: '1. Switch the OPPO off and plug the stick into its rear port.\n2. Unplug the OPPO from the mains, plug it back, switch it on.\n3. Wait a minute, then plug the stick back into this PC: the result shows here.',
+      s2_stick_wait: 'Waiting for the result on stick %s…', s2_no_drive: 'No USB stick. Plug one into this PC.', s2_not_fat: 'Stick %s is %s: it must be FAT32.',
+      s2_have: 'Patch %s installed.', s2_from: 'updates from %s', s2_server_q: 'Where should the patch get its updates?',
+      s2_server_d: 'Today it asks %s (OPPO USB Music, most likely). This PC is %s: it serves them only while the app runs.', s2_keep: 'Keep %s', s2_this_pc: 'This PC', s2_read: 'Read it on the OPPO', s2_auth: 'The OPPO\'s root password (if not jb_overlay\'s)', save: 'Save',
+      s3_title: 'OPPO driver', s3_d: 'OPPO\'s 3.34 driver (signed by Thesycon): it passes Secure Boot and gives ASIO and native DSD.',
+      s3_b: 'Install the driver', s3_started: 'OPPO\'s installer is open: follow its windows, then come back here.', s3_have: 'Driver %s installed.',
+      s3_code52: 'Windows refuses the driver (code 52, signature). Uninstall the old OPPO driver (Device Manager), restart, then install this one.',
+      s3_generic: 'The DAC uses Windows\' USB Audio driver: install OPPO\'s for ASIO, native DSD and the firmware update.',
+      s4_title: 'USB DAC firmware', s4_d: 'The USB DAC 7.1 firmware gives the DAC 8 channels. Going back to OPPO\'s is possible at any time.',
+      now: 'now', after: 'after', s4_b: 'Write firmware %s', s4_confirm: 'Write firmware %s to the DAC?', s4_confirm_d: 'OPPO\'s update tool opens and writes the firmware (about a minute). Unplug nothing while it writes.',
+      s4_input: 'The OPPO is on its %s input: the USB DAC shows up on the USB DAC input only.', s4_to_usb: 'Switch to USB DAC', s4_yes: 'Yes, write it', cancel: 'Cancel', s4_safe: 'If writing stops halfway, the chip starts OPPO\'s factory image, never erased: you can always try again.',
+      s4_have: 'The DAC has firmware %s.', s4_need_dev: 'Plug the OPPO\'s USB DAC port into this PC, the OPPO on its USB DAC input.', s4_need_drv: 'OPPO\'s driver first (step 3).',
+      s5_title: 'Test of the 8 channels', s5_d: 'Touch a speaker: two beeps after 4 seconds (the OPPO mutes the start of every USB stream).',
+      test_all: 'Test all', s5_hint: 'If only front left and right sound, the player patch is not running.', heard: 'Heard', not_heard: 'Heard nothing',
+      spk_fl: 'front left', spk_fr: 'front right', spk_c: 'centre', spk_lfe: 'subwoofer', spk_sl: 'surround', spk_sr: 'surround', spk_bl: 'back', spk_br: 'back', you: 'you',
+      sound_sub: 'The format the driver gives Windows, and the speaker test.', fmt_title: 'Driver format',
+      fmt_m: 'Manual', fmt_m_d: 'The format chosen in OPPO\'s control panel (Format tab) stays: 8 channels is recommended.', fmt_a: 'Automatic', fmt_a_d: 'The driver picks for each track. JRiver hangs when it goes from 8 to 2 channels.',
+      recommended: 'recommended', discouraged: 'not recommended', fmt_panel: 'Open OPPO\'s control panel', fmt_formats: 'The formats of OPPO\'s panel',
+      fmt_8: '8 channels: PCM stereo, 5.1 and 7.1 up to 192 kHz · native DSD stereo and 5.1 up to DSD128', fmt_2: '2 channels: PCM stereo up to 768 kHz · native DSD stereo up to DSD512', fmt_6: '6 channels, 24-bit: PCM 5.1 up to 384 kHz · native DSD 5.1 up to DSD128',
+      fmt_admin: 'Windows asks for administrator rights, then the DAC restarts (two seconds of silence).',
+      signal_sub: 'What the DAC really receives, read live on the OPPO (vidinfo, port 8436).', sig_rate: 'USB input', sig_mode: 'DAC mode', sig_vol: 'DAC volume', sig_src: 'DAC source', sig_hist: 'Latest changes', sig_hist_none: 'Nothing yet.',
+      sig_note: 'Handy to check a player does not resample: what the track holds should be what the DAC receives.',
+      oppo_sub: 'The OPPO over the network (IP control), no remote needed.', volume: 'Volume', mute: 'Mute', power: 'On', power_off_b: 'Standby', power_d: 'on / standby',
+      in_usb: 'USB DAC', in_player: 'Player', in_hdmi: 'HDMI', in_d: 'input', pure: 'Pure Audio', pure_d: 'video off', oppo_about: 'The OPPO',
+      ip_ok: 'IP control on port 23', ssh_d: 'installs and updates the patch', telnet_note: 'Telnet on the OPPO blocks IP control (same port).',
+      updates_sub: 'Checked on GitHub. Nothing installs without a click.', u_app: 'OPPO DAC 7.1 app', u_fw: 'DAC firmware', u_patch: 'Player patch', u_driver: 'OPPO driver',
+      u_installed: '%s installed · %s the latest', u_dac: '%s on the DAC · %s the latest', u_patch_m: '%s on the OPPO · %s the latest', u_driver_m: '%s, OPPO\'s latest',
+      update: 'Update', install: 'Install', check_now: 'Check now', u_check: 'Check every day', u_check_d: 'and say so here',
+      u_serve: 'Serve the patch to the OPPO', u_serve_d: 'the OPPO asks this PC for patch updates at every start (while the app runs)',
+      reset_sub: 'Back to the OPPO as it came. Tick what to undo.', r_patch: 'Remove the player patch', r_patch_d: 'Over the network (jb_overlay), or with a USB stick holding UNINSTALL. oppo-dv-mkv is left alone.',
+      r_fw: 'Put OPPO\'s DAC firmware back (1.18)', r_fw_d: 'Stereo, as it came. OPPO\'s own files, unchanged.', r_fmt: 'Driver format back to manual', r_fmt_d: 'The driver\'s default.',
+      r_drv: 'Uninstall OPPO\'s driver', r_drv_d: 'Only if this PC no longer uses the USB DAC.', r_go: 'Reset…', r_confirm: 'Reset everything now?', r_yes: 'Yes, reset',
+      r_before: 'Before you start', r_steps: '1. OPPO on, on its USB DAC input, plugged into this PC\n2. Patch removed (over the network)\n3. Firmware → 1.18 (OPPO\'s tool)\n4. Manual format\n5. Driver (if ticked)',
+      r_note: 'The jailbreak and jb_overlay are not touched: they do not come from this app.', r_stick: 'No SSH? Prepare a removal stick',
+      job_patch: 'Player patch', job_firmware: 'Firmware %s', job_reset: 'Reset', job_driver: 'Driver', job_app_update: 'App update',
+      job_done: 'Done.', job_failed: 'Failed: %s', job_click: 'Click "Start" in OPPO\'s window.', job_ok: 'OK',
+      e_no_oppo: 'No OPPO chosen: Setup looks for it.', e_no_ip_control: 'The OPPO does not answer IP control (port 23).', e_telnet: 'Telnet holds the OPPO\'s port 23.',
+      e_not_an_oppo: 'Not an OPPO (no answer to #QPW).', e_no_ssh: 'No SSH on the OPPO (jb_overlay with USE_SSH).', e_oppo_auth: 'The OPPO refused the root password.',
+      e_no_vidinfo: 'vidinfo does not answer (port 8436): it comes with the player patch.', e_no_device: 'The DAC is not plugged into this PC (or the OPPO is not on its USB DAC input).',
+      e_no_oppo_driver: 'OPPO\'s driver is not installed.', e_flash_timeout: 'The DAC did not come back with the new firmware. See OPPO\'s window.', e_not_allowed: 'Permission refused.',
+      e_no_control_panel: 'OPPO\'s control panel not found (driver missing?).', e_no_oppo_output: 'No OPPO audio output in Windows.', e_not_8_channels: 'The DAC offers no 8 channels: firmware 7.1 and the 8-channel format needed.',
+      e_bad_server: 'Invalid server address.', e_busy: 'Another task is running.', e_no_release: 'GitHub does not answer: check the connection.', e_not_windows: 'Windows only.', e_no_app_update: 'No new version of the app.',
+      e_not_installed: 'Updating works in the installed app (.exe) only.', e_oppo_off: 'The OPPO is in standby.', e_network: 'The app no longer answers.',
+      oppo_name: 'OPPO UDP-205'
+    }
+  };
+  var LANG = 'fr';
+  try { LANG = localStorage.getItem('oppodac.lang') || ((navigator.language || '').slice(0, 2) === 'fr' ? 'fr' : 'en'); } catch (e) { /* none */ }
+  function t(k) {
+    var s = (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k, args = Array.prototype.slice.call(arguments, 1), i = 0;
+    return s.replace(/%s/g, function () { var a = args[i++]; return a == null ? '' : String(a); });
+  }
+  function errText(code) {
+    code = String(code || '');
+    var base = code.split(':')[0];
+    return I18N[LANG]['e_' + base] || I18N.en['e_' + base] || code;
+  }
+
+  // ---------------------------------------------------------------------------------------------- helpers
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k];
+      if (v == null || v === false) return;
+      if (k === 'text') n.textContent = v;
+      else if (k === 'html') n.innerHTML = v;
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v);
+      else if (k === 'class') n.className = v;
+      else n.setAttribute(k, v === true ? '' : v);
+    });
+    (kids || []).forEach(function (c) { if (c != null && c !== false) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function api(path, body) {
+    return fetch('/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || 'http_' + r.status); e.code = j.error; throw e; } return j; }); });
+  }
+  var toastTimer = null;
+  function toast(text, ok) {
+    var n = document.getElementById('toast');
+    n.textContent = text; n.className = 'toast' + (ok ? ' ok' : ''); n.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { n.hidden = true; }, 5000);
+  }
+  function fail(e) { toast(errText(e && (e.code || e.message))); }
+  function pill(kind, text) { return el('span', { class: 'pill ' + (kind || '') }, [el('i'), text]); }
+  function newer(a, b) {
+    var k = function (v) { var m = /^v?(\d+)\.(\d+)(?:\.(\d+))?/.exec(String(v || '')); return m ? [+m[1], +m[2], +(m[3] || 0)] : null; };
+    var x = k(a), y = k(b); if (!x || !y) return false;
+    for (var i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+    return false;
+  }
+  var INPUTS = { 0: 'in_player', 1: 'in_hdmi', 5: 'in_usb' };
+  function inputName(o) { return INPUTS[o.input_id] ? t(INPUTS[o.input_id]) : (o.input || '?'); }
+  function ago(s) { if (s == null) return '?'; s = Math.round(s); return s < 90 ? s + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h'; }
+  function rateText(r) { if (!r) return '—'; return r >= 1e6 ? (r / 1e6).toFixed(1) + ' MHz' : (r % 1000 ? (r / 1000).toFixed(1) : r / 1000) + ' kHz'; }
+  var ICON = {
+    home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    setup: '<path d="M4 6h16M4 12h10M4 18h6"/><circle cx="18" cy="16" r="3"/>',
+    sound: '<rect x="6" y="3" width="12" height="18" rx="2"/><circle cx="12" cy="14" r="3.5"/><circle cx="12" cy="7" r="1"/>',
+    signal: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+    oppo: '<rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="8" r="2"/><path d="M10 14h4M10 17h4"/>',
+    updates: '<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>',
+    reset: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v5h5"/>',
+    app: '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/>',
+    chip: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/>',
+    patch: '<path d="M14 3l7 7-11 11H3v-7z"/>',
+    driver: '<path d="M4 7h16M4 12h16M4 17h10"/>'
+  };
+  function icon(name) { return el('span', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">' + ICON[name] + '</svg>' }).firstChild; }
+
+  // ---------------------------------------------------------------------------------------------- state
+  var S = null, PAGE = 'home', STEP = null, SIG = null, SIG_ERR = null, HIST = [], FOUND = null, FINDING = false, DRIVES = null;
+  var CONFIRM = null, TESTED = {}, PLAYING = null, STICK = null, RESET = { patch: true, firmware: true, format: true, driver: false };
+  var PAGES = ['home', 'setup', 'sound', 'signal', 'oppo', 'updates', 'reset'];
+  try { var h = location.hash.slice(1); if (PAGES.indexOf(h) >= 0) PAGE = h; } catch (e) { /* none */ }
+
+  function fwLatest() { return (S && S.release && S.release.firmware) || '3.40'; }
+  function stepDone(i) {
+    if (!S) return false;
+    var o = S.oppo || {}, d = S.device || {}, p = S.patch || {};
+    if (i === 0) return !!(o.ip && o.power);
+    if (i === 1) return !!p.version;
+    if (i === 2) return !!S.driver && (!d.present || d.oppo_driver);
+    if (i === 3) return !!(d.present && d.firmware === fwLatest());
+    if (i === 4) return ['fl', 'fr', 'c', 'lfe', 'sl', 'sr', 'bl', 'br'].every(function (c) { return TESTED[c] === 'ok'; });
+    return false;
+  }
+  function updatesCount() {
+    if (!S) return 0;
+    var r = S.release || {}, n = 0;
+    if (r.app && newer(r.app, S.app.version)) n++;
+    if (S.device && S.device.firmware && r.firmware && S.device.firmware !== r.firmware && /^3\./.test(S.device.firmware)) n++;
+    if (S.patch && S.patch.version && r.patch && newer(r.patch, S.patch.version)) n++;
+    return n;
+  }
+
+  function refresh() {
+    return api('state').then(function (s) { S = s; render(); }).catch(function () { /* the next poll */ });
+  }
+  function pollSignal() {
+    if (!S || !(S.oppo || {}).ip || (PAGE !== 'home' && PAGE !== 'signal')) return;
+    api('signal').then(function (x) {
+      SIG = x; SIG_ERR = null;
+      var key = x.format ? [x.format, x.dsd || rateText(x.rate)].join(' ') : null, last = HIST[0];
+      if (key && (!last || last.key !== key)) HIST.unshift({ key: key, at: new Date() });
+      HIST = HIST.slice(0, 12);
+      if (!busyInput()) render();
+    }).catch(function (e) { SIG = null; SIG_ERR = e.code || e.message; });
+  }
+  function busyInput() { var a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'SELECT') && document.getElementById('main').contains(a); }
+
+  // ---------------------------------------------------------------------------------------------- shell
+  function go(page) { PAGE = page; CONFIRM = null; try { history.replaceState(null, '', '#' + page); } catch (e) { /* none */ } render(); pollSignal(); }
+
+  function renderNav() {
+    var nav = document.getElementById('nav');
+    nav.textContent = '';
+    nav.appendChild(el('div', { class: 'brand' }, [el('b', { text: 'OPPO DAC 7.1' }), el('span', { text: 'UDP-205 · USB DAC · ' + ((S && S.app.version) || '') })]));
+    PAGES.forEach(function (p) {
+      var a = el('a', { class: PAGE === p ? 'on' : '', onclick: function () { go(p); } }, [icon(p), t('nav_' + p)]);
+      if (p === 'updates' && updatesCount()) a.appendChild(el('span', { class: 'dot' }));
+      nav.appendChild(a);
+    });
+    nav.appendChild(el('div', { class: 'grow' }));
+    if (S && S.simulated) {
+      var sel = el('select', { onchange: function () { api('sim', { scenario: sel.value }).then(function () { TESTED = {}; HIST = []; STEP = null; return refresh(); }); } },
+        ['ready', 'fresh'].map(function (k) { var o = el('option', { value: k, text: t('sim_' + k) }); if (S.scenario === k) o.selected = true; return o; }));
+      nav.appendChild(el('div', { class: 'sim' }, [t('sim_mode'), sel]));
+    }
+    nav.appendChild(el('div', { class: 'foot' }, [
+      el('button', { class: LANG === 'fr' ? 'on' : '', text: 'FR', onclick: function () { setLang('fr'); } }),
+      el('button', { class: LANG === 'en' ? 'on' : '', text: 'EN', onclick: function () { setLang('en'); } }),
+      el('span', { class: 'sp' }),
+      el('button', { text: t('quit'), onclick: function () { api('quit', {}).then(function () { window.close(); }); } })
+    ]));
+  }
+  function setLang(l) { LANG = l; try { localStorage.setItem('oppodac.lang', l); } catch (e) { /* none */ } document.documentElement.lang = l; render(); }
+
+  function render() {
+    renderNav();
+    if (busyInput()) return;
+    var main = document.getElementById('main');
+    var y = window.scrollY;
+    main.textContent = '';
+    if (!S) { main.appendChild(el('p', { class: 'sub' }, [el('span', { class: 'spin' }), ' …'])); return; }
+    ({ home: pageHome, setup: pageSetup, sound: pageSound, signal: pageSignal, oppo: pageOppo, updates: pageUpdates, reset: pageReset })[PAGE](main);
+    window.scrollTo(0, y);
+  }
+  function head(main, title, sub) { main.appendChild(el('h1', { text: title })); main.appendChild(el('p', { class: 'sub', text: sub })); }
+
+  // ---------------------------------------------------------------------------------------------- job panel
+  function jobPanel(kinds) {
+    var j = S.job || {};
+    if (!j.kind || kinds.indexOf(j.kind) < 0 || j.phase === 'idle') return null;
+    var title = j.kind === 'firmware' ? t('job_firmware', j.target) : t('job_' + j.kind);
+    var kids = [el('div', { class: 'row', style: 'margin-bottom:10px' }, [
+      el('b', { text: title }), el('span', { class: 'sp' }),
+      j.phase === 'done' ? pill('ok', t('job_done')) : j.phase === 'failed' ? pill('bad', t('problem')) : el('span', { class: 'spin' })])];
+    if (j.progress != null && j.phase !== 'failed') {
+      kids.push(el('div', { class: 'row', style: 'margin-bottom:6px' }, [el('span', { class: 'sp' }), el('span', { class: 'spec', text: Math.round(j.progress * 100) + ' %' + (j.progress_label && !/^(tool|writing|done|dfu)$/.test(j.progress_label) ? ' · ' + j.progress_label : '') })]));
+      kids.push(el('div', { class: 'bar' }, [el('i', { style: 'width:' + Math.round(j.progress * 100) + '%' })]));
+    }
+    if (j.waiting === 'click_start') kids.push(el('p', { class: 'note warn', text: t('job_click') }));
+    if (j.log && j.log.length) kids.push(el('div', { class: 'log', style: 'margin-top:12px', text: j.log.join('\n') }));
+    if (j.phase === 'failed') kids.push(el('p', { class: 'note bad', text: t('job_failed', errText(j.error)) }));
+    if (j.phase === 'done' || j.phase === 'failed') kids.push(el('div', { class: 'row', style: 'margin-top:12px' }, [el('span', { class: 'sp' }), el('button', { class: 'btn small', text: t('job_ok'), onclick: function () { api('job/clear', {}).then(refresh); } })]));
+    return el('div', { class: 'card', style: 'margin-top:14px' }, kids);
+  }
+  function jobRunning() { var j = (S && S.job) || {}; return j.phase === 'running' || j.phase === 'waiting'; }
+
+  // ---------------------------------------------------------------------------------------------- dashboard
+  function cardOppo() {
+    var o = S.oppo || {}, kids;
+    if (!o.ip) return el('div', { class: 'card' }, [el('div', { class: 'k' }, [t('c_oppo'), el('span', { class: 'sp' }), pill('warn', t('not_found'))]), el('div', { class: 'v', text: t('oppo_none') }), el('div', { class: 'd', text: t('oppo_none_d') })]);
+    var p = o.error ? pill('bad', t('unreachable')) : o.power === 'on' ? pill('ok', t('online')) : pill('', t('standby'));
+    kids = [t('oppo_name') + (o.input ? ' · ' + t('input', inputName(o)) : ''), el('br'), o.ssh ? t('ssh_yes') : t('ssh_no')];
+    return el('div', { class: 'card' }, [el('div', { class: 'k' }, [t('c_oppo'), el('span', { class: 'sp' }), p]), el('div', { class: 'v', text: o.ip }), el('div', { class: 'd' }, kids)]);
+  }
+  function fwInfo(v) { return v === fwLatest() || /^3\./.test(v || '') ? t('fw_71') : v === '1.12' ? t('fw_factory') : t('fw_oppo'); }
+  function cardFw() {
+    var d = S.device || {};
+    if (!d.present) return el('div', { class: 'card' }, [el('div', { class: 'k' }, [t('c_fw'), el('span', { class: 'sp' }), pill('', t('absent'))]), el('div', { class: 'v', text: t('fw_none') }), el('div', { class: 'd', text: t('fw_none_d') })]);
+    var latest = fwLatest(), p = d.firmware === latest ? pill('ok', t('up_to_date')) : /^3\./.test(d.firmware || '') ? pill('warn', t('available', latest)) : pill('warn', t('oppo_fw'));
+    return el('div', { class: 'card' }, [el('div', { class: 'k' }, [t('c_fw'), el('span', { class: 'sp' }), p]), el('div', { class: 'v', text: d.firmware || '?' }), el('div', { class: 'd', text: fwInfo(d.firmware) })]);
+  }
+  function cardDriver() {
+    var dr = S.driver, d = S.device || {};
+    if (!dr) return el('div', { class: 'card' }, [el('div', { class: 'k' }, [t('c_driver'), el('span', { class: 'sp' }), pill('warn', t('missing'))]), el('div', { class: 'v', text: t('drv_none') }), el('div', { class: 'd', text: t('drv_none_d') })]);
+    var prob = d.present && d.problem && d.problem !== 0;
+    return el('div', { class: 'card' }, [el('div', { class: 'k' }, [t('c_driver'), el('span', { class: 'sp' }), prob ? pill('bad', t('problem')) : pill('ok', t('ok'))]),
+      el('div', { class: 'v', text: 'OPPO ' + (dr.version || '?') }),
+      el('div', { class: 'd', text: prob ? t('drv_code', d.problem) : t('drv_d', S.secure_boot == null ? '?' : S.secure_boot ? t('yes') : t('no'), t('fmt_' + (S.format_mode || 'manual'))) })]);
+  }
+  function cardPatch() {
+    var p = S.patch || {}, latest = (S.release || {}).patch;
+    if (!p.version) return el('div', { class: 'card' }, [el('div', { class: 'k' }, [t('c_patch'), el('span', { class: 'sp' }), pill('', t('unknown'))]), el('div', { class: 'v', text: t('patch_unknown') }), el('div', { class: 'd', text: t('patch_unknown_d') })]);
+    var pp = latest && newer(latest, p.version) ? pill('warn', t('available', latest)) : pill('ok', t('up_to_date'));
+    return el('div', { class: 'card' }, [el('div', { class: 'k' }, [t('c_patch'), el('span', { class: 'sp' }), pp]), el('div', { class: 'v', text: p.version }), el('div', { class: 'd', text: t('patch_d', p.mchfix || '?') })]);
+  }
+  function signalStrip() {
+    var o = S.oppo || {}, node = function (title, big, small) { return el('div', { class: 'node' }, [el('div', { class: 't', text: title }), el('div', { class: 'b', text: big }), el('div', { class: 'spec', text: small || '' })]); };
+    var stale = SIG && (o.power !== 'on' || (SIG.age != null && SIG.age > 120));
+    var box = el('div', { class: 'card', style: 'margin-top:14px' }, [el('div', { class: 'row', style: 'margin-bottom:12px' }, [el('h2', { style: 'margin:0', text: t('sig_title') }), el('span', { class: 'sp' }),
+      SIG ? (stale ? pill('', t('sig_old', ago(SIG.age))) : pill('ok', t('live'))) : null])]);
+    if (!o.ip || !SIG) { box.appendChild(el('p', { class: 'd', text: !o.ip ? t('oppo_none_d') : t('sig_novid') })); return box; }
+    var x = SIG;
+    box.appendChild(el('div', { class: 'signal' }, [
+      node(t('sig_usb'), x.format ? x.format + ' · ' + (x.dsd || rateText(x.rate)) : t('sig_none'), 'vidinfo /audio'),
+      el('div', { class: 'arrow', text: '→' }),
+      node(t('sig_dac'), x.dac_mode || '—', x.dac_source ? 'source : ' + x.dac_source : ''),
+      el('div', { class: 'arrow', text: '→' }),
+      node(t('sig_out'), o.input ? inputName(o) : '—', x.muted ? t('muted') : x.volume != null ? t('vol', x.volume) : t('sound_on'))]));
+    return box;
+  }
+  function pageHome(main) {
+    head(main, t('nav_home'), t('home_sub'));
+    main.appendChild(el('div', { class: 'grid g4' }, [cardOppo(), cardFw(), cardDriver(), cardPatch()]));
+    main.appendChild(signalStrip());
+    var n = updatesCount();
+    main.appendChild(el('div', { class: 'grid g3', style: 'margin-top:14px' }, [
+      el('div', { class: 'card' }, [el('h2', { text: t('q_test') }), el('p', { class: 'd', style: 'margin:0 0 12px', text: t('q_test_d') }), el('button', { class: 'btn primary', text: t('q_test_b'), onclick: function () { go('sound'); } })]),
+      el('div', { class: 'card' }, [el('h2', { text: t('q_fmt') }), el('p', { class: 'd', style: 'margin:0 0 12px', text: t('q_fmt_d') }), el('button', { class: 'btn', text: t('q_fmt_b'), onclick: function () { go('sound'); } })]),
+      el('div', { class: 'card' }, [el('h2', { text: t('q_up') }), el('p', { class: 'd', style: 'margin:0 0 12px', text: n ? t('q_up_some', n) : t('q_up_none') }), el('button', { class: 'btn', text: t('q_up_b'), onclick: function () { go('updates'); } })])]));
+  }
+
+  // ---------------------------------------------------------------------------------------------- setup
+  function pageSetup(main) {
+    head(main, t('nav_setup'), t('setup_sub'));
+    var names = ['st_oppo', 'st_patch', 'st_driver', 'st_fw', 'st_test'];
+    if (STEP == null) { STEP = 0; while (STEP < 4 && stepDone(STEP)) STEP++; }
+    main.appendChild(el('div', { class: 'steps' }, names.map(function (n, i) {
+      return el('a', { class: i === STEP ? 'cur' : stepDone(i) ? 'done' : '', onclick: function () { STEP = i; CONFIRM = null; render(); } }, [(i + 1) + ' · ' + t(n)]);
+    })));
+    var body = [stepOppo, stepPatch, stepDriver, stepFirmware, stepTest][STEP]();
+    main.appendChild(body);
+    main.appendChild(el('div', { class: 'row', style: 'margin-top:14px' }, [
+      STEP > 0 ? el('button', { class: 'btn', text: t('back'), onclick: function () { STEP--; CONFIRM = null; render(); } }) : null,
+      el('span', { class: 'sp' }),
+      STEP < 4 ? el('button', { class: 'btn' + (stepDone(STEP) ? ' primary' : ''), text: t('next'), onclick: function () { STEP++; CONFIRM = null; render(); } }) : (stepDone(4) ? el('span', { class: 'pill ok', text: t('done_all') }) : null)]));
+  }
+  function stepCard(title, desc, kids) { return el('div', { class: 'card' }, [el('h2', { text: title }), el('p', { class: 'd', style: 'margin:0 0 14px', text: desc })].concat(kids)); }
+
+  function stepOppo() {
+    var o = S.oppo || {}, kids = [];
+    if (o.ip && o.power) kids.push(el('p', { class: 'note', text: t('s1_ok', o.ip) }));
+    var ipIn = el('input', { type: 'text', placeholder: t('ip_ph'), value: o.ip || '' });
+    kids.push(el('div', { class: 'row' }, [
+      el('button', { class: 'btn primary', disabled: FINDING, onclick: function () {
+        FINDING = true; FOUND = null; render();
+        api('find', {}).then(function (r) { FOUND = r.found; }).catch(fail).then(function () { FINDING = false; render(); });
+      } }, [FINDING ? el('span', { class: 'spin' }) : null, FINDING ? t('finding') : t('find')]),
+      ipIn, el('button', { class: 'btn', text: t('use'), onclick: function () { choose(ipIn.value.trim()); } })]));
+    if (FOUND) {
+      if (!FOUND.length) kids.push(el('p', { class: 'note warn', text: t('found_none') }));
+      kids.push(el('div', { class: 'list', style: 'margin-top:10px' }, FOUND.slice().sort(function (a, b) { return (a.kind === 'oppo' ? 0 : 1) - (b.kind === 'oppo' ? 0 : 1); }).map(function (f) {
+        if (f.kind === 'telnet') return el('div', { class: 'item' }, [el('div', { class: 'ic', text: '23' }), el('div', {}, [el('div', { class: 'n', text: f.ip }), el('div', { class: 'm', text: t('telnet_found', f.ip) })]), null]);
+        return el('div', { class: 'item', onclick: function () { choose(f.ip); } }, [el('div', { class: 'ic', text: 'ip' }), el('div', {}, [el('div', { class: 'n', text: t('oppo_name') + ' · ' + f.ip }), el('div', { class: 'm', text: f.power === 'on' ? t('online') : t('standby') })]), el('button', { class: 'btn small primary', text: t('use') })]);
+      })));
+    }
+    return stepCard(t('s1_title'), t('s1_d'), kids);
+  }
+  function choose(ip) { if (!ip) return; api('select', { ip: ip }).then(function () { FOUND = null; return refresh(); }).then(function () { toast(t('s1_ok', ip), true); }).catch(fail); }
+
+  function stepPatch() {
+    var o = S.oppo || {}, p = S.patch || {}, kids = [];
+    if (p.version) kids.push(el('p', { class: 'note', text: t('s2_have', p.version) + ' · ' + t('patch_d', p.mchfix || '?') + (p.server ? ' · ' + t('s2_from', p.server) : '') + (p.dvmkv ? ' · oppo-dv-mkv' : '') }));
+    var net = el('div', { class: 'card' }, [el('h2', { text: t('s2_net') }), el('p', { class: 'd', style: 'margin:0 0 12px', text: t('s2_net_d') }),
+      el('div', { class: 'row' }, [
+        el('button', { class: 'btn primary', disabled: !o.ip || !o.ssh || jobRunning(), text: t('s2_net_b'), onclick: function () {
+          if (p.server && p.server !== p.this_pc) { CONFIRM = 'patch'; render(); } else api('patch/network', {}).then(refresh).catch(fail);
+        } }),
+        o.ip && o.ssh ? el('button', { class: 'btn', text: t('s2_read'), onclick: function () { api('patch/ssh').then(function (r) { toast('patch: ' + (r.version || '—') + ' · mchfix: ' + (r.mchfix || '—'), true); }).catch(fail); } }) : null]),
+      !o.ssh && o.ip ? el('p', { class: 'note warn', text: errText('no_ssh') }) : null,
+      CONFIRM === 'patch' ? el('div', { class: 'card', style: 'margin-top:12px;border-color:var(--accent)' }, [el('b', { text: t('s2_server_q') }), el('p', { class: 'd', text: t('s2_server_d', p.server, p.this_pc || '—') }),
+        el('div', { class: 'row', style: 'margin-top:8px' }, [el('button', { class: 'btn small primary', text: t('s2_keep', p.server), onclick: function () { CONFIRM = null; api('patch/network', { server: p.server }).then(refresh).catch(fail); } }),
+          el('button', { class: 'btn small', disabled: !p.this_pc, text: t('s2_this_pc'), onclick: function () { CONFIRM = null; api('patch/network', {}).then(refresh).catch(fail); } }),
+          el('button', { class: 'btn small', text: t('cancel'), onclick: function () { CONFIRM = null; render(); } })])]) : null,
+      passwordRow()]);
+    var stick = el('div', { class: 'card' }, [el('h2', { text: t('s2_stick') }), el('p', { class: 'd', style: 'margin:0 0 12px', text: t('s2_stick_d') }), stickBox(false)]);
+    kids.push(el('div', { class: 'grid g2' }, [net, stick]));
+    var jp = jobPanel(['patch']);
+    if (jp) kids.push(jp);
+    return stepCard(t('s2_title'), t('s2_d'), kids);
+  }
+  function passwordRow() {
+    var pw = el('input', { type: 'password', placeholder: '••••' });
+    return el('details', { style: 'margin-top:12px' }, [el('summary', { class: 'd', style: 'cursor:pointer', text: t('s2_auth') }),
+      el('div', { class: 'row', style: 'margin-top:8px' }, [pw, el('button', { class: 'btn small', text: t('save'), onclick: function () { api('settings', { oppo_password: pw.value }).then(function () { toast(t('save') + ' ✓', true); }).catch(fail); } })])]);
+  }
+  function stickBox(uninstall) {
+    var box = el('div', {});
+    if (DRIVES == null) { api('drives').then(function (d) { DRIVES = d; render(); }).catch(function () { DRIVES = []; }); box.appendChild(el('span', { class: 'spin' })); return box; }
+    if (!DRIVES.length) box.appendChild(el('p', { class: 'note warn', text: t('s2_no_drive') }));
+    DRIVES.forEach(function (d) {
+      var fat = /FAT32/i.test(d.fs || '');
+      box.appendChild(el('div', { class: 'item' }, [el('div', { class: 'ic', text: d.drive.slice(0, 2) }),
+        el('div', {}, [el('div', { class: 'n', text: (d.label || 'USB') + ' (' + d.drive + ')' }), el('div', { class: 'm', text: fat ? (d.fs + ' · ' + Math.round((d.size || 0) / 1e9) + ' Go') : t('s2_not_fat', d.drive, d.fs || '?') })]),
+        el('button', { class: 'btn small' + (fat ? ' primary' : ''), disabled: !fat, text: t('s2_stick_b'), onclick: function () {
+          api('patch/stick', { drive: d.drive, uninstall: uninstall }).then(function () { STICK = { drive: d.drive, since: Date.now() }; render(); }).catch(fail);
+        } })]));
+    });
+    box.appendChild(el('div', { class: 'row', style: 'margin-top:8px' }, [el('button', { class: 'btn small', text: '↻', onclick: function () { DRIVES = null; render(); } })]));
+    if (STICK) {
+      box.appendChild(el('div', { class: 'log', style: 'margin-top:10px', text: t('s2_stick_steps') }));
+      box.appendChild(el('p', { class: 'note' }, [el('span', { class: 'spin' }), ' ', t('s2_stick_wait', STICK.drive)]));
+    }
+    return box;
+  }
+  function pollStick() {
+    if (!STICK) return;
+    api('patch/stick?drive=' + encodeURIComponent(STICK.drive)).then(function (r) {
+      if (r.result) { toast(r.result, /INSTALLED|REMOVED/.test(r.result)); STICK = null; refresh(); }
+    }).catch(function () { /* stick not there */ });
+  }
+
+  function stepDriver() {
+    var dr = S.driver, d = S.device || {}, kids = [];
+    if (dr) kids.push(el('p', { class: 'note', text: t('s3_have', dr.version || '?') }));
+    if (d.present && d.problem === 52) kids.push(el('p', { class: 'note bad', text: t('s3_code52') }));
+    else if (d.present && !d.oppo_driver) kids.push(el('p', { class: 'note warn', text: t('s3_generic') }));
+    kids.push(el('div', { class: 'row' }, [el('button', { class: 'btn' + (dr ? '' : ' primary'), disabled: jobRunning(), text: t('s3_b'), onclick: function () {
+      api('driver/install', {}).then(function () { toast(t('s3_started'), true); refresh(); }).catch(fail);
+    } })]));
+    var jp = jobPanel(['driver']);
+    if (jp) kids.push(jp);
+    return stepCard(t('s3_title'), t('s3_d'), kids);
+  }
+
+  function firmwareBox(target) {
+    var d = S.device || {}, kids = [];
+    kids.push(el('div', { class: 'fw' }, [
+      el('div', { class: 'box' }, [el('div', { class: 'spec', text: t('now') }), el('div', { class: 'n', text: d.present ? (d.firmware || '?') : '—' }), el('div', { class: 'd', text: d.present ? fwInfo(d.firmware) : t('fw_none') })]),
+      el('div', { class: 'arrow', text: '→' }),
+      el('div', { class: 'box to' }, [el('div', { class: 'spec', text: t('after') }), el('div', { class: 'n', text: target }), el('div', { class: 'd', text: fwInfo(target) })])]));
+    var o = S.oppo || {};
+    if (o.ip && o.power === 'on' && o.input_id != null && o.input_id !== 5) {
+      kids.push(el('div', { class: 'note warn' }, [t('s4_input', inputName(o)), ' ', el('button', { class: 'btn small', text: t('s4_to_usb'), onclick: function () { act('usb_dac'); } })]));
+    }
+    if (!d.present) kids.push(el('p', { class: 'note warn', text: t('s4_need_dev') }));
+    else if (!d.oppo_driver) kids.push(el('p', { class: 'note warn', text: t('s4_need_drv') }));
+    else if (d.firmware === target) kids.push(el('p', { class: 'note', text: t('s4_have', target) }));
+    var can = d.present && d.oppo_driver && d.firmware !== target && !jobRunning();
+    if (CONFIRM === 'flash:' + target) {
+      kids.push(el('div', { class: 'card', style: 'margin-top:14px;border-color:var(--accent)' }, [el('b', { text: t('s4_confirm', target) }), el('p', { class: 'd', text: t('s4_confirm_d') }),
+        el('div', { class: 'row', style: 'margin-top:10px' }, [el('span', { class: 'sp' }), el('button', { class: 'btn', text: t('cancel'), onclick: function () { CONFIRM = null; render(); } }),
+          el('button', { class: 'btn primary', text: t('s4_yes'), onclick: function () { CONFIRM = null; api('firmware', { target: target }).then(refresh).catch(fail); } })])]));
+    } else {
+      kids.push(el('div', { class: 'row', style: 'margin-top:14px' }, [el('button', { class: 'btn primary', disabled: !can, text: t('s4_b', target), onclick: function () { CONFIRM = 'flash:' + target; render(); } })]));
+    }
+    kids.push(el('p', { class: 'note', text: t('s4_safe') }));
+    var jp = jobPanel(['firmware']);
+    if (jp) kids.push(jp);
+    return kids;
+  }
+  function stepFirmware() { return stepCard(t('s4_title'), t('s4_d'), firmwareBox(fwLatest())); }
+
+  var SPK = [['fl', 22, 16, 'AVG', 'FL'], ['c', 50, 12, 'C', 'C'], ['fr', 78, 16, 'AVD', 'FR'], ['lfe', 50, 38, 'LFE', 'LFE'], ['sl', 9, 55, 'SG', 'SL'], ['sr', 91, 55, 'SD', 'SR'], ['bl', 28, 88, 'ARG', 'BL'], ['br', 72, 88, 'ARD', 'BR']];
+  function room() {
+    var r = el('div', { class: 'room' });
+    SPK.forEach(function (s) {
+      var st = TESTED[s[0]];
+      r.appendChild(el('div', { class: 'spk' + (PLAYING === s[0] ? ' play' : st === 'ok' ? ' ok' : ''), style: 'left:' + s[1] + '%;top:' + s[2] + '%' + (s[0] === 'lfe' ? ';width:56px;margin-left:-28px' : ''),
+        onclick: function () { testOne(s[0]); } }, [LANG === 'fr' ? s[3] : s[4], el('small', { text: PLAYING === s[0] ? '♪ …' : t('spk_' + s[0]) })]));
+    });
+    r.appendChild(el('div', { class: 'seat', html: '●<br>' + t('you') }));
+    return r;
+  }
+  function testOne(ch) {
+    if (PLAYING) return Promise.resolve();
+    PLAYING = ch; render();
+    return api('test', { channel: ch }).then(function () { TESTED[ch] = 'ok'; }).catch(function (e) { TESTED[ch] = 'err'; fail(e); throw e; }).then(function () { PLAYING = null; render(); }, function (e) { PLAYING = null; render(); throw e; });
+  }
+  function testAll() {
+    var chain = Promise.resolve();
+    SPK.forEach(function (s) { chain = chain.then(function () { return testOne(s[0]); }); });
+    chain.catch(function () { /* stopped at the first error */ });
+  }
+  function testCard() {
+    return el('div', { class: 'card' }, [el('div', { class: 'row', style: 'margin-bottom:12px' }, [el('h2', { style: 'margin:0', text: t('s5_title') }), el('span', { class: 'sp' }), el('button', { class: 'btn small', disabled: !!PLAYING, text: t('test_all'), onclick: testAll })]),
+      room(), el('p', { class: 'd', text: t('s5_d') + ' ' + t('s5_hint') })]);
+  }
+  function stepTest() { return testCard(); }
+
+  // ---------------------------------------------------------------------------------------------- sound
+  function pageSound(main) {
+    head(main, t('nav_sound'), t('sound_sub'));
+    var mode = S.format_mode || 'manual', has = !!S.driver;
+    var opt = function (m, title, desc, tag) {
+      return el('div', { class: 'opt' + (mode === m ? ' on' : ''), onclick: function () {
+        if (!has || mode === m) return;
+        toast(t('fmt_admin'), true);
+        api('format', { mode: m }).then(refresh).catch(fail);
+      } }, [el('div', { class: 'radio' }), el('div', {}, [el('b', { text: title }), ' ', tag, el('p', { text: desc })])]);
+    };
+    var left = el('div', { class: 'card' }, [el('h2', { text: t('fmt_title') }),
+      has ? null : el('p', { class: 'note warn', text: t('drv_none_d') }),
+      opt('manual', t('fmt_m'), t('fmt_m_d'), el('span', { class: 'pill ok', text: t('recommended') })),
+      opt('auto', t('fmt_a'), t('fmt_a_d'), el('span', { class: 'pill warn', text: t('discouraged') })),
+      el('h2', { style: 'margin:18px 0 8px', text: t('fmt_formats') }),
+      el('div', { class: 'log', text: [t('fmt_8'), t('fmt_2'), t('fmt_6')].join('\n') }),
+      el('div', { class: 'row', style: 'margin-top:12px' }, [el('button', { class: 'btn', disabled: !has, text: t('fmt_panel'), onclick: function () { api('format/panel', {}).catch(fail); } })]),
+      el('p', { class: 'note', text: t('fmt_admin') })]);
+    main.appendChild(el('div', { class: 'grid g2' }, [left, testCard()]));
+  }
+
+  // ---------------------------------------------------------------------------------------------- signal
+  function pageSignal(main) {
+    head(main, t('nav_signal'), t('signal_sub'));
+    var x = SIG || {}, card = function (k, v, d) { return el('div', { class: 'card' }, [el('div', { class: 'k', text: k }), el('div', { class: 'v', text: v }), el('div', { class: 'd', text: d || '' })]); };
+    if (!SIG) { main.appendChild(el('p', { class: 'note warn', text: SIG_ERR ? errText(SIG_ERR) : t('sig_novid') })); }
+    main.appendChild(el('div', { class: 'grid g4' }, [
+      card(t('sig_rate'), x.format ? (x.dsd || rateText(x.rate)) : '—', x.format || ''),
+      card(t('sig_mode'), x.dac_mode || '—', x.mqa ? 'MQA' : ''),
+      card(t('sig_vol'), x.volume != null ? String(x.volume) : '—', x.muted ? t('muted') : x.muted === false ? t('sound_on') : ''),
+      card(t('sig_src'), x.dac_source || '—', 'vidinfo ' + (x.vidinfo || ''))]));
+    main.appendChild(el('div', { class: 'card', style: 'margin-top:14px' }, [el('h2', { text: t('sig_hist') }),
+      el('div', { class: 'log', text: HIST.length ? HIST.map(function (h) { return h.at.toLocaleTimeString() + ' · ' + h.key; }).join('\n') : t('sig_hist_none') }),
+      el('p', { class: 'note', text: t('sig_note') })]));
+  }
+
+  // ---------------------------------------------------------------------------------------------- remote
+  function act(name, value) { return api('action', { name: name, value: value }).then(refresh).catch(fail); }
+  function pageOppo(main) {
+    head(main, t('nav_oppo'), t('oppo_sub'));
+    var o = S.oppo || {};
+    if (!o.ip) { main.appendChild(el('p', { class: 'note warn', text: t('oppo_none_d') })); return; }
+    var on = o.power === 'on';
+    var left = el('div', { class: 'card' }, [
+      el('div', { class: 'row' }, [el('div', {}, [el('div', { class: 'k', text: t('volume') }), el('div', { class: 'vol', text: o.muted ? t('muted') : o.volume != null ? String(o.volume) : '—' })]), el('span', { class: 'sp' }),
+        el('div', { class: 'row' }, [el('button', { class: 'btn', disabled: !on, text: '−', onclick: function () { act('volume_down'); } }), el('button', { class: 'btn', disabled: !on, text: '+', onclick: function () { act('volume_up'); } }), el('button', { class: 'btn', disabled: !on, text: t('mute'), onclick: function () { act('mute'); } })])]),
+      el('div', { class: 'bar', style: 'margin-top:16px' }, [el('i', { style: 'width:' + (o.volume || 0) + '%' })]),
+      el('div', { class: 'remote', style: 'margin-top:18px' }, [
+        el('button', { class: 'rk' + (on ? ' on' : ''), onclick: function () { act(on ? 'power_off' : 'power_on'); } }, [on ? t('power') : t('power_off_b'), el('small', { text: t('power_d') })]),
+        el('button', { class: 'rk' + (o.input_id === 5 ? ' on' : ''), disabled: !on, onclick: function () { act('usb_dac'); } }, [t('in_usb'), el('small', { text: t('in_d') })]),
+        el('button', { class: 'rk' + (o.input_id === 0 ? ' on' : ''), disabled: !on, onclick: function () { act('player'); } }, [t('in_player'), el('small', { text: t('in_d') })]),
+        el('button', { class: 'rk', disabled: !on, onclick: function () { act('pure_audio'); } }, [t('pure'), el('small', { text: t('pure_d') })])])]);
+    var right = el('div', { class: 'card' }, [el('h2', { text: t('oppo_about') }),
+      el('div', { class: 'item' }, [el('div', { class: 'ic', text: 'ip' }), el('div', {}, [el('div', { class: 'n', text: o.ip }), el('div', { class: 'm', text: t('ip_ok') })]), o.error ? pill('bad', errText(o.error)) : pill('ok', t('ok'))]),
+      el('div', { class: 'item' }, [el('div', { class: 'ic', text: 'ssh' }), el('div', {}, [el('div', { class: 'n', text: 'jb_overlay' }), el('div', { class: 'm', text: t('ssh_d') })]), o.ssh ? pill('ok', t('ok')) : pill('', t('absent'))]),
+      el('div', { class: 'item' }, [el('div', { class: 'ic', text: '8436' }), el('div', {}, [el('div', { class: 'n', text: 'vidinfo' }), el('div', { class: 'm', text: t('signal_sub') })]), o.vidinfo ? pill('ok', t('ok')) : pill('', t('absent'))]),
+      el('p', { class: 'note', text: t('telnet_note') })]);
+    main.appendChild(el('div', { class: 'grid g2' }, [left, right]));
+  }
+
+  // ---------------------------------------------------------------------------------------------- updates
+  function toggle(key) {
+    var on = !!(S.settings || {})[key];
+    return el('button', { class: 'toggle' + (on ? ' on' : ''), onclick: function () { var b = {}; b[key] = !on; api('settings', b).then(function (s) { S = s; render(); }).catch(fail); } });
+  }
+  function pageUpdates(main) {
+    head(main, t('nav_updates'), t('updates_sub'));
+    var r = S.release || {}, d = S.device || {}, p = S.patch || {};
+    var row = function (ic, name, meta, right) { return el('div', { class: 'item' }, [el('div', { class: 'ic' }, [icon(ic)]), el('div', {}, [el('div', { class: 'n', text: name }), el('div', { class: 'm', text: meta })]), right]); };
+    var appNew = r.app && newer(r.app, S.app.version);
+    var fwNew = d.present && d.firmware && r.firmware && d.firmware !== r.firmware && /^3\./.test(d.firmware);
+    var patchNew = p.version && r.patch && newer(r.patch, p.version);
+    main.appendChild(el('div', { class: 'card' }, [
+      row('app', t('u_app'), t('u_installed', S.app.version, r.app || '?'), appNew ? el('button', { class: 'btn primary small', disabled: jobRunning(), text: t('update'), onclick: function () { api('updates/app', {}).then(refresh).catch(fail); } }) : pill('ok', t('up_to_date'))),
+      row('chip', t('u_fw'), t('u_dac', d.present ? d.firmware : '—', r.firmware || '?'), fwNew ? el('button', { class: 'btn primary small', text: t('update'), onclick: function () { STEP = 3; go('setup'); } }) : d.present && d.firmware === r.firmware ? pill('ok', t('up_to_date')) : pill('', d.present ? fwInfo(d.firmware) : t('absent'))),
+      row('patch', t('u_patch'), t('u_patch_m', p.version || '—', r.patch || '?'), patchNew ? el('button', { class: 'btn primary small', text: t('install'), onclick: function () { STEP = 1; go('setup'); } }) : p.version ? pill('ok', t('up_to_date')) : pill('', t('unknown'))),
+      row('driver', t('u_driver'), t('u_driver_m', '3.34.0'), S.driver ? pill('ok', t('up_to_date')) : el('button', { class: 'btn small', text: t('install'), onclick: function () { STEP = 2; go('setup'); } }))]));
+    main.appendChild(el('div', { class: 'row', style: 'margin-top:12px' }, [el('span', { class: 'sp' }), el('button', { class: 'btn small', text: t('check_now'), onclick: function () { api('updates/check', {}).then(function (s) { S = s; render(); toast(t('check_now') + ' ✓', true); }).catch(fail); } })]));
+    var jp = jobPanel(['app_update']);
+    if (jp) main.appendChild(jp);
+    main.appendChild(el('div', { class: 'grid g2', style: 'margin-top:14px' }, [
+      el('div', { class: 'card' }, [el('div', { class: 'row' }, [el('div', { style: 'flex:1;min-width:0' }, [el('b', { text: t('u_check') }), el('div', { class: 'd', text: t('u_check_d') })]), toggle('check_updates')])]),
+      el('div', { class: 'card' }, [el('div', { class: 'row' }, [el('div', { style: 'flex:1;min-width:0' }, [el('b', { text: t('u_serve') }), el('div', { class: 'd', text: t('u_serve_d') })]), toggle('serve_patch')])])]));
+  }
+
+  // ---------------------------------------------------------------------------------------------- reset
+  function pageReset(main) {
+    head(main, t('nav_reset'), t('reset_sub'));
+    var chk = function (key, title, desc) {
+      return el('div', { class: 'chk' + (RESET[key] ? ' on' : ''), onclick: function () { RESET[key] = !RESET[key]; render(); } }, [el('div', { class: 'box2' }), el('div', {}, [el('b', { text: title }), el('p', { text: desc })])]);
+    };
+    var any = RESET.patch || RESET.firmware || RESET.format || RESET.driver;
+    var left = el('div', { class: 'card' }, [chk('patch', t('r_patch'), t('r_patch_d')), chk('firmware', t('r_fw'), t('r_fw_d')), chk('format', t('r_fmt'), t('r_fmt_d')), chk('driver', t('r_drv'), t('r_drv_d')),
+      CONFIRM === 'reset' ? el('div', { class: 'card', style: 'margin-top:14px;border-color:var(--danger)' }, [el('b', { text: t('r_confirm') }),
+        el('div', { class: 'row', style: 'margin-top:10px' }, [el('span', { class: 'sp' }), el('button', { class: 'btn', text: t('cancel'), onclick: function () { CONFIRM = null; render(); } }),
+          el('button', { class: 'btn danger', text: t('r_yes'), onclick: function () { CONFIRM = null; api('reset', RESET).then(refresh).catch(fail); } })])])
+        : el('div', { class: 'row', style: 'margin-top:14px' }, [el('span', { class: 'sp' }), el('button', { class: 'btn danger', disabled: !any || jobRunning(), text: t('r_go'), onclick: function () { CONFIRM = 'reset'; render(); } })])]);
+    var right = el('div', { class: 'card' }, [el('h2', { text: t('r_before') }), el('div', { class: 'log', text: t('r_steps') }), el('p', { class: 'note', text: t('r_note') }),
+      el('details', { style: 'margin-top:12px' }, [el('summary', { class: 'd', style: 'cursor:pointer', text: t('r_stick') }), stickBox(true)])]);
+    main.appendChild(el('div', { class: 'grid g2' }, [left, right]));
+    var jp = jobPanel(['reset']);
+    if (jp) main.appendChild(jp);
+  }
+
+  // ---------------------------------------------------------------------------------------------- start
+  document.documentElement.lang = LANG;
+  render();
+  refresh().then(pollSignal);
+  setInterval(function () { if (!busyInput()) refresh(); }, 3000);
+  setInterval(function () { if (jobRunning()) api('job').then(function (j) { S.job = j; if (!busyInput()) render(); }).catch(function () { /* next */ }); }, 800);
+  setInterval(pollSignal, 2500);
+  setInterval(pollStick, 3000);
+})();

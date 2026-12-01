@@ -1,0 +1,73 @@
+"""OPPO DAC 7.1 for Windows: starts the page's server on this PC and opens it in an app window (Edge's app mode, else
+the default browser). One copy at a time: a second start only shows the window again.
+  --simulate   no OPPO needed: made-up answers (also OPPODAC_SIMULATE=1)
+  --no-window  the server only (tests)
+  --port N     another port than 47205"""
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import webbrowser
+
+from .common import SIMULATE, VERSION, data_dir, log
+
+DEFAULT_PORT = 47205
+
+
+def arg(name, default=None):
+    if name in sys.argv:
+        i = sys.argv.index(name)
+        if i + 1 < len(sys.argv):
+            return sys.argv[i + 1]
+    return default
+
+
+def running(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def open_window(url):
+    """Edge in app mode with a profile of its own: a window of its own, which ends the app when closed."""
+    candidates = [shutil.which("msedge")] + [os.path.join(os.environ.get(v, ""), r"Microsoft\Edge\Application\msedge.exe")
+                                             for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
+    edge = next((c for c in candidates if c and os.path.isfile(c)), None)
+    if edge:
+        profile = os.path.join(data_dir(), "window-sim" if SIMULATE else "window")   # each its own Edge
+        return subprocess.Popen([edge, "--app=" + url, "--user-data-dir=" + profile, "--no-first-run",
+                                 "--no-default-browser-check", "--window-size=1240,860"])
+    webbrowser.open(url)
+    return None
+
+
+def main():
+    port = int(arg("--port", DEFAULT_PORT + (1 if SIMULATE else 0)))
+    url = "http://127.0.0.1:%d/" % port + ("?sim=1" if SIMULATE else "")
+    if running(port):
+        if "--no-window" not in sys.argv:
+            open_window(url)
+        return
+    from .server import serve
+    httpd = serve(port)
+    log("OPPO DAC 7.1 %s%s on %s" % (VERSION, " (simulation)" if SIMULATE else "", url))
+    if SIMULATE:
+        from .sim import Sim
+        Sim.load(os.environ.get("OPPODAC_SIM", "ready"))
+    if "--no-window" in sys.argv:
+        httpd.serve_forever()
+        return
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    win = open_window(url)
+    if win:
+        win.wait()          # the window closed: the app ends
+    else:
+        threading.Event().wait()
+
+
+if __name__ == "__main__":
+    main()

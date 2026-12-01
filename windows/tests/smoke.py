@@ -1,0 +1,132 @@
+"""The whole path in simulation, through the page's API: find and choose the OPPO, the player patch (network and stick),
+the driver, the firmware there and back, a speaker, the remote, the format, the updates, the reset. Then the page and
+its files are served. Runs anywhere (no OPPO, no Windows): python windows/tests/smoke.py [the .exe]"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PORT = 47290
+
+
+def free(port):
+    with socket.socket() as s:
+        return s.connect_ex(("127.0.0.1", port)) != 0
+
+
+def call(path, body=None, ok=True):
+    req = urllib.request.Request("http://127.0.0.1:%d/api/%s" % (PORT, path), method="GET" if body is None else "POST",
+                                 data=None if body is None else json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as ex:
+        if ok:
+            raise AssertionError("%s: %s %s" % (path, ex.code, ex.read().decode()))
+        return {"_code": ex.code, **json.loads(ex.read().decode() or "{}")}
+
+
+def wait_job(kind, timeout=60):
+    end = time.time() + timeout
+    while time.time() < end:
+        j = call("job")
+        if j.get("kind") == kind and j.get("phase") in ("done", "failed"):
+            assert j["phase"] == "done", "%s failed: %s" % (kind, j)
+            call("job/clear", {})
+            return j
+        time.sleep(0.3)
+    raise AssertionError("%s did not end" % kind)
+
+
+def main():
+    assert free(PORT), "port %d busy" % PORT
+    exe = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
+    cmd = [exe] if exe else [sys.executable, "-m", "oppodac"]
+    env = dict(os.environ, OPPODAC_SIMULATE="1", OPPODAC_SIM="fresh", LOCALAPPDATA=os.path.join(HERE, ".smoke-data"))
+    p = subprocess.Popen(cmd + ["--simulate", "--no-window", "--port", str(PORT)], cwd=os.path.dirname(HERE), env=env)
+    try:
+        for _ in range(100):
+            if not free(PORT):
+                break
+            time.sleep(0.2)
+        s = call("state")
+        assert s["simulated"] and s["scenario"] == "fresh" and not s["oppo"]["ip"], s
+        assert call("signal", ok=False)["error"] == "no_oppo"
+        found = call("find", {})["found"]
+        assert found and found[0]["kind"] == "oppo", found
+        call("select", {"ip": found[0]["ip"]})
+        assert call("state")["oppo"]["power"] == "on"
+        # the patch over the network, then removed with a stick, then back over the network
+        call("patch/network", {})
+        j = wait_job("patch")
+        assert "INSTALLED" in j["result"], j
+        assert call("state")["patch"]["version"] == "1.1"
+        drive = call("drives")[0]["drive"]
+        call("patch/stick", {"drive": drive, "uninstall": True})
+        time.sleep(8.5)
+        assert "REMOVED" in call("patch/stick?drive=" + drive)["result"]
+        assert call("state")["patch"]["version"] is None
+        call("patch/network", {"server": "http://192.168.1.20:8098"})
+        assert any("192.168.1.20:8098" in ln for ln in wait_job("patch")["log"])
+        # the firmware needs the driver
+        assert call("firmware", {"target": "3.40"}, ok=False) and wait_fail("firmware") == "no_oppo_driver"
+        call("driver/install", {})
+        wait_job("driver")
+        assert call("state")["driver"]["version"] == "3.34.0"
+        call("action", {"name": "usb_dac"})
+        call("firmware", {"target": "3.40"})
+        assert call("firmware", {"target": "1.18"}, ok=False)["error"] == "busy"
+        wait_job("firmware")
+        assert call("state")["device"]["firmware"] == "3.40"
+        call("test", {"channel": "lfe"})
+        assert call("test", {"channel": "x"}, ok=False)["error"] == "unknown_channel"
+        sig = call("signal")
+        assert sig["dac_source"] == "USB" and sig["format"], sig
+        # remote, format, settings
+        call("action", {"name": "volume", "value": 55})
+        assert call("oppo")["volume"] == 55
+        assert call("format", {"mode": "auto"})["mode"] == "auto"
+        assert call("settings", {"serve_patch": False})["settings"]["serve_patch"] is False
+        call("updates/app", {})
+        wait_job("app_update")
+        # reset: patch, format, firmware back to 1.18, driver
+        call("reset", {"patch": True, "firmware": True, "format": True, "driver": True})
+        wait_job("reset", timeout=90)
+        s = call("state")
+        assert s["patch"]["version"] is None and s["device"]["firmware"] == "1.18" and s["driver"] is None and s["format_mode"] is None, s
+        # the page and its files; another site may not drive the app
+        for f in ("/", "/app.js", "/fonts/inter-latin.woff2", "/icon.png"):
+            with urllib.request.urlopen("http://127.0.0.1:%d%s" % (PORT, f), timeout=10) as r:
+                assert r.status == 200 and r.read(), f
+        bad = urllib.request.Request("http://127.0.0.1:%d/api/find" % PORT, method="POST", data=b"{}", headers={"Origin": "http://evil.example"})
+        try:
+            urllib.request.urlopen(bad, timeout=10)
+            raise AssertionError("a foreign origin was let in")
+        except urllib.error.HTTPError as ex:
+            assert ex.code == 403
+        print("smoke test: OK")
+    finally:
+        p.terminate()
+        try:
+            p.wait(10)
+        except subprocess.TimeoutExpired:
+            p.kill()
+
+
+def wait_fail(kind):
+    end = time.time() + 20
+    while time.time() < end:
+        j = call("job")
+        if j.get("kind") == kind and j.get("phase") == "failed":
+            call("job/clear", {})
+            return j.get("error")
+        time.sleep(0.3)
+    raise AssertionError("%s did not fail" % kind)
+
+
+if __name__ == "__main__":
+    main()

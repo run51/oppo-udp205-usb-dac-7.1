@@ -1,0 +1,4 @@
+# OPPO DAC 7.1 for Windows (python -m oppodac). Build: pyinstaller oppodac.spec
+paramiko==3.5.1
+sounddevice==0.5.1
+pywinauto==0.6.9
