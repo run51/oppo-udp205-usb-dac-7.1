@@ -76,9 +76,9 @@ The firmware then finds by itself that the player is on its USB input: nothing e
 device as "OPPO UDP-205 USB DAC 7.1".
 
 **2. Player patch** (jailbroken player, for channels 3-8): copy the folder `2-Player-patch (USB stick)\AutoScript`
-to the root of a FAT32 USB stick. Player off, plug the stick into the rear USB port, switch the player on and wait a
-minute: `oppo-dac71-result.txt` on the stick should say INSTALLED. No result file at all means the
-script did not run: check that the stick is FAT32 with `AutoScript` at its root, use the rear port, and make it a cold
+to the root of a FAT32 USB stick. Player off, plug the stick into the rear USB port, switch the player on and wait:
+the tray opens when it is done (about a minute), and `oppo-dac71-result.txt` on the stick says INSTALLED. No tray
+opening and no result file means the script did not run: check that the stick is FAT32 with `AutoScript` at its root, use the rear port, and make it a cold
 start (with the player set to Quick Start, switching on from standby does not restart it: unplug the mains, plug the
 stick, plug the mains back, switch on). Remove the stick. The patch is on at once and at
 every start. To remove it, add an empty file named `UNINSTALL` to the `AutoScript` folder and do the same again.
