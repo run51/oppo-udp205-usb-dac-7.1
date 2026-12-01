@@ -85,6 +85,18 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/f /im ""{#ExeName}"""; Flags: runh
 Filename: "{app}\{#ExeName}"; Parameters: "--remove-driver"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveDriver"
 
 [Code]
+// The app may be running by the clock (in this user's session or another): stopped before its files are replaced
+// (Windows' Restart Manager does not reach an app with no window in another session, and a silent setup then gives up)
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  rc: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im "{#ExeName}"', '', SW_HIDE, ewWaitUntilTerminated, rc);
+  if rc = 0 then
+    Sleep(1500);
+  Result := '';
+end;
+
 function Relaunch(): Boolean;
 var
   i: Integer;

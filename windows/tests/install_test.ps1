@@ -31,6 +31,13 @@ Check (-not (Test-Path "$env:ProgramFiles\OPPO\OPPO_USB_Audio_Driver\OPPOUSBAudi
 Check (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp\OPPO USB Audio Control Panel Autostart.lnk")) "OPPO's control panel no longer starts with Windows"
 & $py tests\smoke.py $exe
 Check ($LASTEXITCODE -eq 0) "the installed app, in simulation"
+# installed again over the app while it runs (an update): the setup stops it first
+$run = Start-Process $exe -ArgumentList "--simulate", "--no-window", "--port", "47296" -PassThru
+Start-Sleep 8
+$p = Start-Process (Resolve-Path $Setup) -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru
+$p.WaitForExit()
+Check ($p.ExitCode -eq 0) "installed again over the running app"
+Check ($run.HasExited) "the running app stopped for it"
 $p = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -PassThru
 $p.WaitForExit()
 # (the uninstaller goes on from a copy of itself, taking the driver out, then the folder)

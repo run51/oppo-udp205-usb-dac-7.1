@@ -207,6 +207,8 @@ pnputil /add-driver "$d\OPPOUSBAudioks.inf" /install | Out-Null
 & "$env:SystemRoot\System32\regsvr32.exe" /s "$d\OPPOUSBAudioasio_x64.dll"
 & "$env:SystemRoot\SysWOW64\regsvr32.exe" /s "$d\OPPOUSBAudioapi.dll"
 & "$env:SystemRoot\SysWOW64\regsvr32.exe" /s "$d\OPPOUSBAudioasio.dll"
+# OPPO's uninstaller takes the DAC's device out of Windows: found again, it gets the driver just put in
+pnputil /scan-devices | Out-Null
 """ % (OPPO_PACKAGE_DIR, q)
 
 
