@@ -41,10 +41,11 @@
       un_region: 'La région d’origine du lecteur', un_region_d: 'Celle de son firmware avant le jailbreak (un lecteur jailbreaké affiche toujours 20XRU). Une mauvaise région fait échouer le retour : le lecteur s’éteint et reste jailbreaké.', un_make: 'Préparer la clé de retour %s',
       un_steps: 'OPPO allumé et jailbreaké : éteins-le, branche la clé à l’arrière, rallume-le et ne touche plus à rien. Il redémarre deux fois de lui-même ; c’est fini quand il est revenu sur le firmware d’OPPO et que le tiroir s’ouvre. Puis : réglages d’usine.',
       un_read: 'Lire la clé %s', un_ok: 'Le lecteur est revenu au firmware officiel d’OPPO.', un_none: 'Pas encore de résultat sur cette clé.', un_fail: 'Le retour n’a pas été fait ; le journal ci-dessous dit pourquoi.', job_undo: 'Clé de retour',
-      jk_title: 'Tout en une seule clé USB', jk_d: 'La sauvegarde du lecteur, le jailbreak (la méthode gratuite et automatique de la communauté : AVForums, « FREE Oppo and Clones Jailbreak », script de Liwil) et le patch du lecteur, d’un seul coup. L’application télécharge les fichiers depuis les liens du fil et les vérifie ; le lecteur fait le reste tout seul, en redémarrant une fois de lui-même.',
+      jk_title: 'Tout en une seule clé USB', jk_d: 'La sauvegarde du lecteur, le jailbreak (la méthode gratuite et automatique de la communauté : AVForums, « FREE Oppo and Clones Jailbreak », script de Liwil) et le patch du lecteur, d’un seul coup. L’application télécharge les fichiers de la communauté, non modifiés, et vérifie chacun ; le lecteur fait le reste tout seul, en redémarrant une fois de lui-même.',
       jk_post: 'Le fil, la méthode et ses fichiers', jk_open: 'Ouvrir',
       jk_p: 'Ton lecteur', jk_p_ok: 'OPPO %s : firmware %s, paquet %s.', jk_p_none: 'OPPO pas encore trouvé sur le réseau : choisis la région de ton firmware (Réglages › Device Setup › Firmware), ou cherche l’OPPO.', jk_find: 'Chercher l’OPPO',
       jk_p_unknown: 'Firmware %s : région non reconnue, choisis-la.', jk_p_old: 'Firmware %s : il faut d’abord le firmware officiel 65-0131 d’OPPO (par clé USB). Depuis 42-0329 ou plus ancien, passer d’abord par 45-0605.', jk_p_jb: 'Firmware %s : ce lecteur est peut-être déjà jailbreaké. Si oui, réponds « Oui » plus haut.',
+      jk_p_standby: 'OPPO %s trouvé, en veille : allume-le pour que l’application lise sa version (et donc sa région).', jk_power: 'Allumer l’OPPO', jk_p_nofw: 'OPPO %s allumé, mais il ne donne pas encore sa version (il démarre ?) : attends quelques secondes, ou choisis la région.',
       jk_region: 'Région', jk_r_USA: 'USA (UDP20X)', jk_r_EU: 'Europe (UDP20XEU)', jk_r_RU: 'Russie (UDP20XRU)', jk_r_AU: 'Australie (UDP20XAU)', jk_r_EUBO: 'B&O Europe (EUBO)', jk_r_USBO: 'B&O USA (UDP20XBO-60-0625)',
       jk_1: '1. Préparer la clé', jk_1d: 'Une clé USB en FAT32 d’au moins 1 Go, branchée sur ce PC. Ses autres fichiers ne sont pas touchés.',
       jk_files: 'Dessus : la sauvegarde de la mémoire du lecteur (faite en premier, environ 515 Mo), le jailbreak (MAIN20XCN_RU.bin) et le firmware officiel de ta région (138 Mo chacun, téléchargés une seule fois), le patch du lecteur, et le script qui enchaîne tout.',
@@ -149,10 +150,11 @@
       un_region: 'The player’s own region', un_region_d: 'That of its firmware before the jailbreak (a jailbroken player always shows 20XRU). A wrong region makes it fail: the player switches off and stays jailbroken.', un_make: 'Prepare the way-back stick %s',
       un_steps: 'OPPO on and jailbroken: switch it off, plug the stick in at the back, switch it on and leave it alone. It restarts twice by itself; done when it is back on OPPO’s firmware and the tray opens. Then: factory reset.',
       un_read: 'Read stick %s', un_ok: 'The player is back on OPPO’s own firmware.', un_none: 'No result on this stick yet.', un_fail: 'The way back was not done; the log below says why.', job_undo: 'Way-back stick',
-      jk_title: 'All on one USB stick', jk_d: 'The player’s backup, the jailbreak (the community’s free automatic method: AVForums, “FREE Oppo and Clones Jailbreak”, Liwil’s script) and the player patch, in one go. The app downloads the files from the thread’s links and checks them; the player does the rest by itself, restarting once on its own.',
+      jk_title: 'All on one USB stick', jk_d: 'The player’s backup, the jailbreak (the community’s free automatic method: AVForums, “FREE Oppo and Clones Jailbreak”, Liwil’s script) and the player patch, in one go. The app downloads the community’s files, unchanged, and checks each one; the player does the rest by itself, restarting once on its own.',
       jk_post: 'The thread, its method and files', jk_open: 'Open',
       jk_p: 'Your player', jk_p_ok: 'OPPO %s: firmware %s, package %s.', jk_p_none: 'OPPO not found on the network yet: pick your firmware’s region (Setup › Device Setup › Firmware), or look for the OPPO.', jk_find: 'Look for the OPPO',
       jk_p_unknown: 'Firmware %s: region not recognised, pick it.', jk_p_old: 'Firmware %s: OPPO’s official 65-0131 first (from a USB stick). From 42-0329 or older, 45-0605 first.', jk_p_jb: 'Firmware %s: this player may be jailbroken already. If so, answer “Yes” above.',
+      jk_p_standby: 'OPPO %s found, in standby: switch it on for the app to read its version (and so its region).', jk_power: 'Switch the OPPO on', jk_p_nofw: 'OPPO %s on, but it does not give its version yet (starting?): wait a few seconds, or pick the region.',
       jk_region: 'Region', jk_r_USA: 'USA (UDP20X)', jk_r_EU: 'Europe (UDP20XEU)', jk_r_RU: 'Russia (UDP20XRU)', jk_r_AU: 'Australia (UDP20XAU)', jk_r_EUBO: 'B&O Europe (EUBO)', jk_r_USBO: 'B&O USA (UDP20XBO-60-0625)',
       jk_1: '1. Prepare the stick', jk_1d: 'A FAT32 USB stick with 1 GB free, plugged into this PC. Its other files are left alone.',
       jk_files: 'On it: the backup of the player’s memory (done first, about 515 MB), the jailbreak (MAIN20XCN_RU.bin) and OPPO’s firmware of your region (138 MB each, downloaded once), the player patch, and the script that chains them.',
@@ -498,7 +500,12 @@
     var m = function (k) { var a = Array.prototype.slice.call(arguments); return el('div', { class: 'm', text: t.apply(null, a) }); };
     // the player
     var pk = [];
-    if (o.ip && fw) {
+    if (o.ip && o.power === 'off') {
+      pk.push(m('jk_p_standby', o.ip));
+      pk.push(el('div', { style: 'margin-top:8px' }, [el('button', { class: 'btn small primary', text: t('jk_power'), onclick: function () { act('power_on'); } })]));
+    } else if (o.ip && o.power === 'on' && !fw) {
+      pk.push(m('jk_p_nofw', o.ip));
+    } else if (o.ip && fw) {
       pk.push(m('jk_p_ok', o.ip, fw, auto ? t('jk_r_' + auto) : '?'));
       if (/20XRU/i.test(fw)) pk.push(el('p', { class: 'note warn', text: t('jk_p_jb', fw) }));
       else if (!/65-0131|60-0625/.test(fw)) pk.push(el('p', { class: 'note warn', text: t('jk_p_old', fw) }));
