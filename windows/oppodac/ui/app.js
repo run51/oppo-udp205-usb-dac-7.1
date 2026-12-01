@@ -34,12 +34,15 @@
       jb_q: 'Ton OPPO est-il jailbreaké ?', jb_yes: 'Oui, il est jailbreaké', jb_no: 'Pas encore',
       jb_why: 'Sans jailbreak, le nouveau firmware du DAC n’apporte rien : il reste en stéréo, comme aujourd’hui, et le MQA est perdu. L’assistant attend donc le jailbreak.',
       jb_ssh: 'Jailbreak détecté : le SSH de l’OPPO répond.', jb_said: 'Lecteur jailbreaké (ta réponse).', jb_change: 'Changer',
-      jg_title: 'Jailbreaker l’OPPO', jg_d: 'Le jailbreak est un firmware non officiel du lecteur, fait par la communauté. Cette application ne le fournit pas et ne l’installe pas : suis l’un des guides ci-dessous, à tes risques, puis reviens ici.',
-      jg_1: '1. Le firmware officiel 65-0131', jg_1d: 'Le dernier firmware d’OPPO, par clé USB. Depuis 42-0329 ou plus ancien : passer d’abord par 45-0605. On ne peut plus revenir en arrière après.',
-      jg_2: '2. Sauvegarder la mémoire du lecteur (NAND)', jg_2d: 'Les guides la demandent avant le jailbreak : c’est la seule façon de revenir en arrière.',
-      jg_3: '3. Le jailbreak, au choix', jg_free: 'Gratuit : le fil « FREE Oppo and Clones Jailbreak » d’AVForums', jg_free_d: 'Paquet selon la région du lecteur, décompressé sur une clé USB en FAT32 ; lire les dernières pages avant de commencer.',
-      jg_paid: 'Payant : oppo-jb.com', jg_paid_d: 'Firmware préparé pour ton lecteur (il demande l’adresse MAC Ethernet et la version du firmware) ; s’installe comme une mise à jour normale.',
-      jg_4: '4. Revenir ici', jg_4d: 'Une fois le lecteur redémarré et jailbreaké, l’assistant reprend.', jg_done: 'C’est fait, il est jailbreaké', jg_open: 'Ouvrir',
+      jg_title: 'Jailbreaker l’OPPO', jg_d: 'La méthode gratuite et automatique de la communauté (premier message du fil AVForums « FREE Oppo and Clones Jailbreak »). Cette application ne fournit pas le jailbreak : tu le fais à tes risques, avec deux clés USB, puis tu reviens ici.',
+      jg_post: 'Le premier message du fil (fichiers et méthode)', jg_open: 'Ouvrir',
+      jg_1: '1. Le firmware officiel 65-0131', jg_1ok: 'Ton lecteur est en %s : rien à faire.', jg_1d: 'Le lecteur doit être sur le firmware officiel 65-0131, sans modification (réinstaller le 65-0131 avant est conseillé). Depuis 42-0329 ou plus ancien : passer d’abord par 45-0605.',
+      jg_2: '2. Sauvegarder la mémoire du lecteur, deux fois', jg_2d: 'Télécharge « NAND dump AutoScript » (premier message). Mets son dossier AutoScript à la racine d’une clé USB en FAT32, branche-la à l’arrière, allume l’OPPO : environ 5 minutes, puis le tiroir s’ouvre. Éteins, vérifie les 23 fichiers (environ 515 Mo) sur la clé et garde-les. Recommence une deuxième fois.',
+      jg_3: '3. Le jailbreak', jg_3d: 'Télécharge le paquet « Auto_jb » de ta région (%s) et décompresse-le sur une clé USB. Éteins l’OPPO, aucune autre clé branchée, clé à l’arrière, allume — et ne touche pas à la télécommande : il choisit seul « Yes re-install ». L’afficheur montre preparing… upgrading… rebooting. Réussi quand le fichier install_jb de la clé dit « JB successfuly done ».',
+      jg_reg: 'paquet %s', jg_reg_any: 'USA, EU, RU, AU ou B&O : celle de ton firmware actuel',
+      jg_4: '4. Après le redémarrage', jg_4d: 'Réglages › Device Setup › Firmware doit montrer 20XRU65-0131. Remets les réglages d’usine (Device Setup › Reset Factory Defaults). Si les menus passent en russe : bouton SETTINGS, 1re rubrique, 4e sous-rubrique, langue EN. Puis réactive le contrôle IP (Réglages › Réseau).',
+      jg_5: '5. Revenir ici', jg_5d: 'L’assistant reprend une fois le lecteur jailbreaké.', jg_done: 'C’est fait, il est jailbreaké',
+      jg_warn: 'Ne lance jamais « Fmt Buda » ni « Fmt apda » : le lecteur serait perdu. Pour revenir au firmware officiel : le paquet « Auto_ujb » de ta région, même méthode.',
       jb_fw_warn: 'Firmware du lecteur : %s. Le patch demande le 65-0131 (jailbreaké).', jb_fw: 'firmware %s',
       setup_sub: 'La première installation, pas à pas. Rien n\'est écrit dans le DAC sans ton accord.',
       st_oppo: 'OPPO', st_patch: 'Patch du lecteur', st_driver: 'Pilote', st_fw: 'Firmware DAC', st_test: 'Test des canaux',
@@ -128,12 +131,15 @@
       jb_q: 'Is your OPPO jailbroken?', jb_yes: 'Yes, it is jailbroken', jb_no: 'Not yet',
       jb_why: 'Without the jailbreak the DAC’s new firmware brings nothing: it stays stereo, as today, and MQA is lost. So setup waits for the jailbreak.',
       jb_ssh: 'Jailbreak found: the OPPO’s SSH answers.', jb_said: 'Jailbroken player (your answer).', jb_change: 'Change',
-      jg_title: 'Jailbreaking the OPPO', jg_d: 'The jailbreak is an unofficial player firmware, made by the community. This app neither provides nor installs it: follow one of the guides below, at your own risk, then come back here.',
-      jg_1: '1. OPPO’s firmware 65-0131', jg_1d: 'OPPO’s last firmware, from a USB stick. From 42-0329 or older: 45-0605 first. There is no going back afterwards.',
-      jg_2: '2. Back up the player’s memory (NAND)', jg_2d: 'The guides ask for it before the jailbreak: it is the only way back.',
-      jg_3: '3. The jailbreak, either', jg_free: 'Free: AVForums’ “FREE Oppo and Clones Jailbreak” thread', jg_free_d: 'A package for the player’s region, unzipped to a FAT32 USB stick; read the last pages before you start.',
-      jg_paid: 'Paid: oppo-jb.com', jg_paid_d: 'A firmware made for your player (it asks for the Ethernet MAC address and the firmware version); installed like a normal update.',
-      jg_4: '4. Come back here', jg_4d: 'Once the player has restarted jailbroken, setup goes on.', jg_done: 'Done, it is jailbroken', jg_open: 'Open',
+      jg_title: 'Jailbreaking the OPPO', jg_d: 'The community’s free, automatic method (first post of AVForums’ “FREE Oppo and Clones Jailbreak” thread). This app does not provide the jailbreak: you do it at your own risk, with two USB sticks, then come back here.',
+      jg_post: 'The thread’s first post (files and method)', jg_open: 'Open',
+      jg_1: '1. OPPO’s firmware 65-0131', jg_1ok: 'Your player runs %s: nothing to do.', jg_1d: 'The player must run OPPO’s official 65-0131, unmodified (installing 65-0131 again first is advised). From 42-0329 or older: 45-0605 first.',
+      jg_2: '2. Back up the player’s memory, twice', jg_2d: 'Download “NAND dump AutoScript” (first post). Put its AutoScript folder at the root of a FAT32 USB stick, plug it in at the back, switch the OPPO on: about 5 minutes, then the tray opens. Switch off, check the 23 files (about 515 MB) on the stick and keep them. Do it a second time.',
+      jg_3: '3. The jailbreak', jg_3d: 'Download the “Auto_jb” package of your region (%s) and unzip it to a USB stick. Switch the OPPO off, no other stick in, the stick at the back, switch on, and leave the remote alone: it picks “Yes re-install” by itself. The display shows preparing… upgrading… rebooting. Done when the stick’s install_jb file says “JB successfuly done”.',
+      jg_reg: '%s package', jg_reg_any: 'USA, EU, RU, AU or B&O: that of your current firmware',
+      jg_4: '4. After the restart', jg_4d: 'Setup › Device Setup › Firmware must show 20XRU65-0131. Reset the settings (Device Setup › Reset Factory Defaults). If the menus turn Russian: SETTINGS button, 1st section, 4th subsection, language EN. Then turn IP control on again (Setup › Network).',
+      jg_5: '5. Come back here', jg_5d: 'Setup goes on once the player is jailbroken.', jg_done: 'Done, it is jailbroken',
+      jg_warn: 'Never run “Fmt Buda” or “Fmt apda”: it would brick the player. Back to OPPO’s firmware: your region’s “Auto_ujb” package, same method.',
       jb_fw_warn: 'Player firmware: %s. The patch needs 65-0131 (jailbroken).', jb_fw: 'firmware %s',
       setup_sub: 'The first setup, step by step. Nothing is written to the DAC without your go.',
       st_oppo: 'OPPO', st_patch: 'Player patch', st_driver: 'Driver', st_fw: 'DAC firmware', st_test: 'Channel test',
@@ -422,8 +428,19 @@
   }
 
   // ---------------------------------------------------------------------------------------------- setup
-  var JB_LINKS = { fw: 'https://www.oppodigital.com/blu-ray-udp-203/UDP203-firmware-65-0131.aspx',
-    free: 'https://www.avforums.com/threads/free-oppo-and-clones-jailbreak.2332399/', paid: 'https://oppo-jb.com/' };
+  var JB_POST = 'https://www.avforums.com/threads/free-oppo-and-clones-jailbreak.2332399/';
+  var JB_FW = 'https://www.oppodigital.com/blu-ray-udp-203/UDP203-firmware-65-0131.aspx';
+  function jbRegion(fw) {        // the player's firmware (#QVR) -> the Auto_jb package of the thread's first post
+    fw = String(fw || '').toUpperCase();
+    if (!fw) return null;
+    if (/EUBO/.test(fw)) return 'B&O EUBO 65-0131';
+    if (/20XBO/.test(fw)) return 'US B&O UDP20XBO';
+    if (/20XRU/.test(fw)) return 'RU 20XRU-65-0131';
+    if (/20XEU/.test(fw)) return 'EU 20XEU-65-0131';
+    if (/20XAU/.test(fw)) return 'AU 20XAU-65-0131';
+    if (/20X-/.test(fw)) return 'USA 20X-65-0131';
+    return null;
+  }
   function jbKnown() { return !!((S.oppo || {}).ssh || (S.settings || {}).jailbreak === true); }
   function setJb(v) { return api('settings', { jailbreak: v }).then(function (s) { S = s; STEP = null; render(); }).catch(fail); }
   function jbGate() {
@@ -437,15 +454,17 @@
         el('button', { class: 'btn' + (said === false ? ' on' : ''), text: t('jb_no'), onclick: function () { setJb(false); } })]),
       el('p', { class: 'note warn', text: t('jb_why') })]);
     if (said !== false) return gate;
+    var fw = (S.oppo || {}).firmware, reg = jbRegion(fw), stock = fw && /65-0131/.test(fw);
     var step = function (title, desc, kids) { return el('div', { class: 'item kv' }, [el('div', {}, [el('div', { class: 'n', text: title }), el('div', { class: 'm', text: desc })].concat(kids || [])), null]); };
-    var link = function (k, href) { return el('a', { class: 'btn small', href: href, target: '_blank', rel: 'noopener', style: 'text-decoration:none;margin-top:8px', text: t('jg_open') + ' ↗' }); };
-    var guide = el('div', { class: 'card' }, [el('h2', { text: t('jg_title') }), el('p', { class: 'd', style: 'margin:0 0 6px', text: t('jg_d') }),
-      step(t('jg_1'), t('jg_1d'), [link('fw', JB_LINKS.fw)]),
+    var link = function (href, label) { return el('a', { class: 'btn small', href: href, target: '_blank', rel: 'noopener', style: 'text-decoration:none;margin-top:8px', text: (label || t('jg_open')) + ' ↗' }); };
+    var guide = el('div', { class: 'card' }, [el('h2', { text: t('jg_title') }), el('p', { class: 'd', style: 'margin:0 0 10px', text: t('jg_d') }),
+      link(JB_POST, t('jg_post')),
+      step(t('jg_1'), stock ? t('jg_1ok', fw) : t('jg_1d'), stock ? [] : [link(JB_FW)]),
       step(t('jg_2'), t('jg_2d')),
-      el('div', { class: 'item kv' }, [el('div', {}, [el('div', { class: 'n', text: t('jg_3') }),
-        el('div', { style: 'margin-top:8px' }, [el('b', { text: t('jg_free') }), el('div', { class: 'm', text: t('jg_free_d') }), link('free', JB_LINKS.free)]),
-        el('div', { style: 'margin-top:12px' }, [el('b', { text: t('jg_paid') }), el('div', { class: 'm', text: t('jg_paid_d') }), link('paid', JB_LINKS.paid)])]), null]),
-      step(t('jg_4'), t('jg_4d'), [el('div', {}, [el('button', { class: 'btn primary', style: 'margin-top:8px', text: t('jg_done'), onclick: function () { setJb(true); } })])])]);
+      step(t('jg_3'), t('jg_3d', reg ? t('jg_reg', reg) : t('jg_reg_any'))),
+      step(t('jg_4'), t('jg_4d')),
+      step(t('jg_5'), t('jg_5d'), [el('div', {}, [el('button', { class: 'btn primary', style: 'margin-top:8px', text: t('jg_done'), onclick: function () { setJb(true); } })])]),
+      el('p', { class: 'note bad', text: t('jg_warn') })]);
     return el('div', { class: 'grid g2' }, [gate, guide]);
   }
   function pageSetup(main) {
