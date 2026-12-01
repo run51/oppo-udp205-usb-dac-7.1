@@ -49,10 +49,12 @@ def main():
     env = dict(os.environ, OPPODAC_SIMULATE="1", OPPODAC_SIM="fresh", LOCALAPPDATA=os.path.join(HERE, ".smoke-data"))
     p = subprocess.Popen(cmd + ["--simulate", "--no-window", "--port", str(PORT)], cwd=os.path.dirname(HERE), env=env)
     try:
-        for _ in range(100):
-            if not free(PORT):
+        for _ in range(450):            # a one-file .exe unpacks itself (and is scanned) first: up to 90 s
+            if not free(PORT) or p.poll() is not None:
                 break
             time.sleep(0.2)
+        assert p.poll() is None, "the app ended at once (exit %s)" % p.returncode
+        assert not free(PORT), "the app does not listen on %d after 90 s" % PORT
         s = call("state")
         assert s["simulated"] and s["scenario"] == "fresh" and not s["oppo"]["ip"], s
         assert call("signal", ok=False)["error"] == "no_oppo"
@@ -131,4 +133,8 @@ def wait_fail(kind):
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except AssertionError as ex:
+        print("::error title=smoke test::%s" % str(ex)[:500])      # shown in GitHub's annotations
+        raise
