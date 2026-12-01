@@ -339,6 +339,28 @@ def click_dfu_start(timeout=30):
     return False
 
 
+def hide_dfu(timeout=15):
+    """Hides the tool's window as soon as it shows (it is driven from the app, its messages shown in the app's log)."""
+    end = time.time() + timeout
+    while time.time() < end:
+        h = dfu_window()
+        if h:
+            ctypes, u = _user32()
+            u.ShowWindow(h, 0)                           # SW_HIDE
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def show_dfu():
+    """Shows the tool's window again (the app could not drive it: the user takes over)."""
+    h = dfu_window()
+    if h:
+        ctypes, u = _user32()
+        u.ShowWindow(h, 5)                               # SW_SHOW
+        u.SetForegroundWindow(h)
+
+
 def close_dfu():
     h = dfu_window()
     if h:

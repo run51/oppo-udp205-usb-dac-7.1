@@ -233,18 +233,22 @@ class Sim:
             raise RuntimeError("no_oppo_driver")
         job.set(before=w["firmware"], target=target)
         job.add("DAC now: %s" % w["firmware"])
-        job.add("OPPO's update tool ready (firmware %s)" % target)
+        job.add("OPPO's update tool ready: %s" % target)
         time.sleep(1)
         job.add("update started")
-        job.add("Entering DFU mode...")
-        job.progress(0.08, "dfu")
-        time.sleep(1.2)
-        size = 64 if target == "3.40" else 103
+        size = 65536 if target == "3.40" else 105216
+        for line in ("Device opened.", "Ready for firmware update from version %s to %s." % (w["firmware"], target),
+                     "Entering upgrade mode...", "Upgrading firmware..."):
+            time.sleep(0.6)
+            job.add("OPPO's tool: " + line)
         for k in range(1, 21):
             time.sleep(0.35)
-            job.progress(0.1 + 0.8 * k / 20, "%d / %d KB" % (size * k // 20, size))
-        job.add("the DAC restarts")
-        time.sleep(2)
+            job.progress(0.05 + 0.85 * k / 20, "writing")
+        for line in ("%d of %d bytes transferred." % (size, size), "Starting firmware...", "Firmware upgrade finished successfully."):
+            time.sleep(0.6)
+            job.add("OPPO's tool: " + line)
+        job.progress(0.92, "restart")
+        time.sleep(1.5)
         w["firmware"] = target
         job.progress(1.0, "done")
         job.add("DAC now: %s" % target)

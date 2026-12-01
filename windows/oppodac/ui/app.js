@@ -66,11 +66,11 @@
       r_before: 'Avant de commencer', r_steps: '1. OPPO allumé, sur l\'entrée USB DAC, branché sur ce PC\n2. Retrait du patch (par le réseau)\n3. Firmware → 1.18 (outil d\'OPPO)\n4. Format manuel\n5. Pilote (si coché)',
       r_note: 'Le jailbreak et jb_overlay ne sont pas concernés : ils ne viennent pas de cette application.', r_stick: 'Pas de SSH ? Préparer une clé de retrait',
       job_patch: 'Patch du lecteur', job_firmware: 'Firmware %s', job_reset: 'Remise à zéro', job_driver: 'Pilote', job_app_update: 'Mise à jour de l\'application',
-      job_done: 'Terminé.', job_failed: 'Échec : %s', job_click: 'Clique sur « Start » dans la fenêtre d\'OPPO (le bouton s\'active quand elle voit le DAC).', job_question: 'La fenêtre d\'OPPO pose une question, réponds-y : %s', job_ok: 'OK',
+      job_log: 'Journal détaillé (%s lignes)', job_done: 'Terminé.', job_failed: 'Échec : %s', job_click: 'Clique sur « Start » dans la fenêtre d\'OPPO (le bouton s\'active quand elle voit le DAC).', job_question: 'La fenêtre d\'OPPO pose une question, réponds-y : %s', job_ok: 'OK',
       e_no_oppo: 'Aucun OPPO choisi : l\'assistant le cherche.', e_no_ip_control: 'L\'OPPO ne répond pas au contrôle IP (port 23).', e_telnet: 'Telnet occupe le port 23 de l\'OPPO.',
       e_not_an_oppo: 'Ce n\'est pas un OPPO (pas de réponse à #QPW).', e_no_ssh: 'Pas de SSH sur l\'OPPO (jb_overlay avec USE_SSH).', e_oppo_auth: 'Mot de passe root refusé par l\'OPPO.',
       e_no_vidinfo: 'vidinfo ne répond pas (port 8436) : il vient avec le patch du lecteur.', e_no_device: 'Le DAC n\'est pas branché sur ce PC (ou l\'OPPO n\'est pas sur l\'entrée USB DAC).',
-      e_no_oppo_driver: 'Le pilote OPPO n\'est pas installé.', e_flash_timeout: 'Le DAC n\'est pas revenu avec le nouveau firmware. Regarde la fenêtre d\'OPPO.', e_not_allowed: 'Windows n\'a pas eu l\'autorisation d\'administrateur.',
+      e_no_oppo_driver: 'Le pilote OPPO n\'est pas installé.', e_flash_timeout: 'Le DAC n\'est pas revenu avec le nouveau firmware. Regarde la fenêtre d\'OPPO.', e_flash_failed: 'L\'outil d\'OPPO signale un échec (sa fenêtre est affichée).', e_not_allowed: 'Windows n\'a pas eu l\'autorisation d\'administrateur.',
       e_no_control_panel: 'Le panneau OPPO est introuvable (pilote absent ?).', e_no_oppo_output: 'Aucune sortie audio OPPO dans Windows.', e_not_8_channels: 'Le DAC n\'offre pas 8 canaux : firmware 7.1 et format 8 canaux nécessaires.',
       e_no_device_seen: 'Le DAC n\'a encore jamais été branché sur ce PC : branche-le une fois (OPPO sur l\'entrée USB DAC).', e_unexpected: 'Erreur inattendue', e_driver_timeout: 'Le pilote n\'est pas apparu dans Windows au bout de 5 minutes.', e_driver_installer_missing: 'L\'installateur du pilote manque dans la release.', e_bad_server: 'Adresse de serveur invalide.', e_busy: 'Une autre tâche est en cours.', e_no_release: 'GitHub ne répond pas : vérifie la connexion.', e_not_windows: 'Fonction réservée à Windows.', e_no_app_update: 'Pas de nouvelle version de l\'application.',
       e_not_installed: 'La mise à jour ne marche que dans l\'application installée (.exe).', e_oppo_off: 'L\'OPPO est en veille.', e_network: 'L\'application ne répond plus.',
@@ -138,11 +138,11 @@
       r_before: 'Before you start', r_steps: '1. OPPO on, on its USB DAC input, plugged into this PC\n2. Patch removed (over the network)\n3. Firmware → 1.18 (OPPO\'s tool)\n4. Manual format\n5. Driver (if ticked)',
       r_note: 'The jailbreak and jb_overlay are not touched: they do not come from this app.', r_stick: 'No SSH? Prepare a removal stick',
       job_patch: 'Player patch', job_firmware: 'Firmware %s', job_reset: 'Reset', job_driver: 'Driver', job_app_update: 'App update',
-      job_done: 'Done.', job_failed: 'Failed: %s', job_click: 'Click "Start" in OPPO\'s window (it turns on once the tool sees the DAC).', job_question: 'OPPO\'s window asks something, answer it there: %s', job_ok: 'OK',
+      job_log: 'Detailed log (%s lines)', job_done: 'Done.', job_failed: 'Failed: %s', job_click: 'Click "Start" in OPPO\'s window (it turns on once the tool sees the DAC).', job_question: 'OPPO\'s window asks something, answer it there: %s', job_ok: 'OK',
       e_no_oppo: 'No OPPO chosen: Setup looks for it.', e_no_ip_control: 'The OPPO does not answer IP control (port 23).', e_telnet: 'Telnet holds the OPPO\'s port 23.',
       e_not_an_oppo: 'Not an OPPO (no answer to #QPW).', e_no_ssh: 'No SSH on the OPPO (jb_overlay with USE_SSH).', e_oppo_auth: 'The OPPO refused the root password.',
       e_no_vidinfo: 'vidinfo does not answer (port 8436): it comes with the player patch.', e_no_device: 'The DAC is not plugged into this PC (or the OPPO is not on its USB DAC input).',
-      e_no_oppo_driver: 'OPPO\'s driver is not installed.', e_flash_timeout: 'The DAC did not come back with the new firmware. See OPPO\'s window.', e_not_allowed: 'Windows was not given administrator rights.',
+      e_no_oppo_driver: 'OPPO\'s driver is not installed.', e_flash_timeout: 'The DAC did not come back with the new firmware. See OPPO\'s window.', e_flash_failed: 'OPPO\'s tool reports a failure (its window is shown).', e_not_allowed: 'Windows was not given administrator rights.',
       e_no_control_panel: 'OPPO\'s control panel not found (driver missing?).', e_no_oppo_output: 'No OPPO audio output in Windows.', e_not_8_channels: 'The DAC offers no 8 channels: firmware 7.1 and the 8-channel format needed.',
       e_no_device_seen: 'The DAC was never plugged into this PC: plug it in once (the OPPO on its USB DAC input).', e_unexpected: 'Unexpected error', e_driver_timeout: 'The driver did not show up in Windows within 5 minutes.', e_driver_installer_missing: 'The driver installer is missing from the release.', e_bad_server: 'Invalid server address.', e_busy: 'Another task is running.', e_no_release: 'GitHub does not answer: check the connection.', e_not_windows: 'Windows only.', e_no_app_update: 'No new version of the app.',
       e_not_installed: 'Updating works in the installed app (.exe) only.', e_oppo_off: 'The OPPO is in standby.', e_network: 'The app no longer answers.',
@@ -215,7 +215,7 @@
 
   // ---------------------------------------------------------------------------------------------- state
   var S = null, PAGE = 'home', STEP = null, SIG = null, SIG_ERR = null, HIST = [], FOUND = null, FINDING = false, DRIVES = null;
-  var CONFIRM = null, TESTED = {}, PLAYING = null, STICK = null, RESET = { patch: true, firmware: true, format: true, driver: false };
+  var LOG_OPEN = true, CONFIRM = null, TESTED = {}, PLAYING = null, STICK = null, RESET = { patch: true, firmware: true, format: true, driver: false };
   var PAGES = ['home', 'setup', 'sound', 'signal', 'oppo', 'updates', 'reset'];
   try { var h = location.hash.slice(1); if (PAGES.indexOf(h) >= 0) PAGE = h; } catch (e) { /* none */ }
 
@@ -307,7 +307,14 @@
     }
     if (j.waiting === 'click_start') kids.push(el('p', { class: 'note warn', text: t('job_click') }));
     if (j.waiting === 'tool_question') kids.push(el('p', { class: 'note warn', text: t('job_question', (j.question || []).join(' — ')) }));
-    if (j.log && j.log.length) kids.push(el('div', { class: 'log', style: 'margin-top:12px', text: j.log.join('\n') }));
+    if (j.progress != null && j.phase === 'running' && j.log && j.log.length) kids.push(el('div', { class: 'd', style: 'margin-top:6px', text: j.log[j.log.length - 1] }));
+    if (j.log && j.log.length) {
+      var box = el('div', { class: 'log', text: j.log.join('\n') });
+      var det = el('details', { style: 'margin-top:12px', ontoggle: function () { LOG_OPEN = det.open; } }, [el('summary', { class: 'd', style: 'cursor:pointer', text: t('job_log', j.log.length) }), box]);
+      det.open = LOG_OPEN;
+      kids.push(det);
+      setTimeout(function () { box.scrollTop = box.scrollHeight; }, 0);
+    }
     if (j.phase === 'failed') kids.push(el('p', { class: 'note bad', text: t('job_failed', errText(j.error)) }));
     if (j.phase === 'done' || j.phase === 'failed') kids.push(el('div', { class: 'row', style: 'margin-top:12px' }, [el('span', { class: 'sp' }), el('button', { class: 'btn small', text: t('job_ok'), onclick: function () { api('job/clear', {}).then(refresh); } })]));
     return el('div', { class: 'card', style: 'margin-top:14px' }, kids);

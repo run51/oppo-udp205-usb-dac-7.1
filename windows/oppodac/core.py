@@ -13,7 +13,16 @@ from .jobs import Job
 
 
 def this_pc_address(towards):
-    """This PC's address on the way to `towards` (the OPPO): what the patch on the OPPO calls for its updates."""
+    """This PC's address that the OPPO can reach (what the patch calls for its updates): one in the OPPO's own /24 if
+    this PC has one (a VPN such as Tailscale may route the OPPO's network through itself), else the way there."""
+    try:
+        import ipaddress
+        net = ipaddress.ip_network((towards or "") + "/24", strict=False)
+        for a in sorted({i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}):
+            if ipaddress.ip_address(a) in net:
+                return a
+    except (OSError, ValueError):
+        pass
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect((towards or "192.0.2.1", 9))
@@ -267,21 +276,28 @@ class Real:
             job.add("DAC now: %s" % before)
             exe = windev.prepare_dfu(target)
             job.add("OPPO's update tool ready: %s" % os.path.basename(os.path.dirname(exe)))
-            windev.close_dfu()
-            windev.launch_dfu(exe)
-            job.progress(0.02, "tool")
-            if windev.click_dfu_start():
-                job.add("update started")
-            else:
-                job.set(phase="waiting", waiting="click_start")
-                job.add("the update tool does not see the DAC yet: click Start in its window once it does")
-            return cls.follow_flash(job, target, 0.0)
+            cls.start_tool(job, exe)
+            return cls.follow_flash(job, target, before)
         return Job.start("firmware", work, target=target)
 
     @classmethod
-    def follow_flash(cls, job, target, base):
-        """Until the DAC comes back with `target`: the tool's progress bar and status lines on the page."""
-        gone, end, seen, popups = False, time.time() + 600, [], []
+    def start_tool(cls, job, exe):
+        """OPPO's update tool, hidden, its Start pressed by the app; shown only if the app cannot press it."""
+        windev.close_dfu()
+        windev.launch_dfu(exe)
+        windev.hide_dfu()
+        job.progress(0.02, "tool")
+        if windev.click_dfu_start():
+            job.add("update started")
+        else:
+            windev.show_dfu()
+            job.set(phase="waiting", waiting="click_start")
+            job.add("the update tool does not see the DAC: its window is shown, click Start once it does")
+
+    @classmethod
+    def follow_flash(cls, job, target, before):
+        """Until the DAC answers with `target`: the tool's progress bar and messages in the job's log."""
+        end, seen, popups, finished = time.time() + 600, [], [], False
         while time.time() < end:
             time.sleep(1)
             info = windev.dfu_info()
@@ -290,21 +306,27 @@ class Real:
                     if line not in seen:
                         seen.append(line)
                         job.add("OPPO's tool: " + line)
+                        low = line.lower()
+                        if "finished successfully" in low:
+                            finished = True
+                        elif "fail" in low or "error" in low:
+                            windev.show_dfu()
+                            raise RuntimeError("flash_failed: " + line)
                 if info["progress"]:
-                    job.progress(base + (1 - base) * 0.9 * info["progress"], "writing")
+                    job.progress(0.05 + 0.85 * info["progress"], "writing")
                     job.set(phase="running", waiting=None)
             for p in windev.dfu_popups():
                 if p not in popups:
                     popups.append(p)
+                    windev.show_dfu()
                     job.add("OPPO's tool asks: " + " | ".join(p))
                     job.set(waiting="tool_question", question=p)
             now = windev.device()
             if not now.get("present"):
-                if not gone:
-                    job.add("the DAC restarts")
-                gone = True
+                job.progress(0.92, "restart")
                 continue
-            if gone and now.get("firmware") == target:
+            # done: the DAC answers with the new firmware (it may come back too fast to be seen gone)
+            if now.get("firmware") == target and (finished or before != target):
                 forget("device")
                 job.progress(1.0, "done")
                 job.add("DAC now: %s" % target)
@@ -333,11 +355,8 @@ class Real:
                 if d.get("present") and d.get("firmware") != "1.18":
                     job.add("firmware: back to OPPO's 1.18")
                     exe = windev.prepare_dfu("1.18")
-                    windev.close_dfu()
-                    windev.launch_dfu(exe)
-                    if not windev.click_dfu_start():
-                        job.set(phase="waiting", waiting="click_start")
-                    cls.follow_flash(job, "1.18", 0.0)
+                    cls.start_tool(job, exe)
+                    cls.follow_flash(job, "1.18", d.get("firmware"))
                     job.add("firmware: 1.18")
                 else:
                     job.add("firmware: %s" % ("already 1.18" if d.get("present") else "DAC not connected, left as it is"))

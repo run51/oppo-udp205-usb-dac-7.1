@@ -26,6 +26,9 @@ def body_json(handler):
         return {}
 
 
+SEEN = {"at": None}          # the page's last request (it asks every few seconds while its window is open)
+
+
 class Page(BaseHTTPRequestHandler):
     server_version = "OPPO-DAC"
 
@@ -47,6 +50,8 @@ class Page(BaseHTTPRequestHandler):
         if host not in ("127.0.0.1", "localhost"):
             self.send(403, {"error": "forbidden"})
             return False
+        import time
+        SEEN["at"] = time.time()
         origin = self.headers.get("Origin")
         if self.command == "POST" and origin and urllib.parse.urlparse(origin).hostname not in ("127.0.0.1", "localhost"):
             self.send(403, {"error": "forbidden"})

@@ -62,11 +62,22 @@ def main():
         httpd.serve_forever()
         return
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    win = open_window(url)
-    if win:
-        win.wait()          # the window closed: the app ends
-    else:
-        threading.Event().wait()
+    open_window(url)
+    # The app ends when its page has been quiet for a while (its window closed). Edge's own process cannot tell:
+    # with Edge already running in the background (its startup boost), the one started here hands over and ends.
+    from .server import SEEN
+    import time
+    started = time.time()
+    while True:
+        time.sleep(5)
+        seen = SEEN["at"]
+        if seen and time.time() - seen > 150:     # a minimised window asks only once a minute
+            log("the page is closed: the app ends")
+            break
+        if not seen and time.time() - started > 600:
+            log("no page in 10 minutes: the app ends")
+            break
+    os._exit(0)
 
 
 if __name__ == "__main__":
