@@ -99,6 +99,8 @@ class Page(BaseHTTPRequestHandler):
                 return self.send(200, Impl.install_driver())
             if path == "/api/format":
                 return self.send(200, Impl.set_format_mode(b.get("mode")))
+            if path == "/api/firewall":
+                return self.send(200, Impl.allow_firewall())
             if path == "/api/format/panel":
                 return self.send(200, Impl.control_panel())
             if path == "/api/test":

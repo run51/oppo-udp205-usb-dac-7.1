@@ -135,8 +135,8 @@ class Release:
                             "exe_name": "", "app_version": "0.1.1", "notes": "", "checked": int(time.time())}
                 return cls.info
             try:
-                rel = json.loads(http_get("https://api.github.com/repos/%s/releases/latest" % REPO,
-                                          accept="application/vnd.github+json"))
+                api = os.environ.get("OPPODAC_RELEASE_API") or "https://api.github.com/repos/%s/releases/latest" % REPO   # tests
+                rel = json.loads(http_get(api, accept="application/vnd.github+json"))
             except Exception as ex:          # noqa: BLE001 - offline: keep what we had
                 log("release check failed:", repr(ex))
                 return cached

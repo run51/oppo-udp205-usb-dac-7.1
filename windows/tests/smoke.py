@@ -90,6 +90,8 @@ def main():
         call("action", {"name": "volume", "value": 55})
         assert call("oppo")["volume"] == 55
         assert call("format", {"mode": "auto"})["mode"] == "auto"
+        assert call("state")["firewall"] is False
+        assert call("firewall", {})["firewall"] is True and call("state")["firewall"] is True
         assert call("settings", {"serve_patch": False})["settings"]["serve_patch"] is False
         call("updates/app", {})
         wait_job("app_update")

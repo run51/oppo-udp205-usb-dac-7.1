@@ -89,8 +89,18 @@ class Real:
             out["release"]["patch"] = oppo.Patch.meta()["version"] if rel.get("zip_url") else None
         except Exception:          # noqa: BLE001 - offline, or no release yet
             out["release"]["patch"] = None
+        if st.get("serve_patch"):
+            port = st.get("patch_port") or 8099
+            out["firewall"] = cached("firewall", 30, lambda: windev.firewall_allowed(port))
         out["job"] = Job.view()
         return out
+
+    @classmethod
+    def allow_firewall(cls):
+        if not windev.allow_firewall(Settings.get().get("patch_port") or 8099):
+            raise RuntimeError("not_allowed")
+        forget("firewall")
+        return {"firewall": True}
 
     @classmethod
     def patch_ssh(cls):
@@ -109,8 +119,10 @@ class Real:
     @classmethod
     def select(cls, ip):
         r = oppo.probe23(ip, timeout=2)
-        if not r or r["kind"] != "oppo":
-            raise RuntimeError("telnet" if r and r["kind"] == "telnet" else "not_an_oppo")
+        if not r:
+            raise RuntimeError("no_ip_control")
+        if r["kind"] != "oppo":
+            raise RuntimeError("telnet" if r["kind"] == "telnet" else "not_an_oppo")
         Settings.update(oppo_ip=ip)
         forget("oppo:" + ip)
         return r
@@ -127,6 +139,8 @@ class Real:
         ip = Settings.get().get("oppo_ip")
         if not ip:
             raise RuntimeError("no_oppo")
+        if not name.startswith("power") and "ON" not in oppo.IpControl.send(ip, "#QPW").upper():
+            raise RuntimeError("oppo_off")
         reply = oppo.IpControl.action(ip, name, value)
         forget("oppo:" + ip)
         return {"reply": reply}
@@ -168,6 +182,8 @@ class Real:
 
     @classmethod
     def set_format_mode(cls, mode):
+        if not windev.device_seen():
+            raise RuntimeError("no_device_seen")
         if not windev.set_format_mode(mode == "auto"):
             raise RuntimeError("not_allowed")
         forget("format", "device")
@@ -242,35 +258,50 @@ class Real:
             job.add("DAC now: %s" % before)
             exe = windev.prepare_dfu(target)
             job.add("OPPO's update tool ready: %s" % os.path.basename(os.path.dirname(exe)))
+            windev.close_dfu()
             windev.launch_dfu(exe)
-            job.progress(0.05, "tool")
+            job.progress(0.02, "tool")
             if windev.click_dfu_start():
                 job.add("update started")
             else:
                 job.set(phase="waiting", waiting="click_start")
-                job.add("click Start in OPPO's window")
-            gone, end = False, time.time() + 600
-            seen_text = None
-            while time.time() < end:
-                time.sleep(2)
-                texts = windev.dfu_status_text()
-                if texts and texts != seen_text:
-                    seen_text = texts
-                    job.add(" · ".join(texts[-2:]))
-                now = windev.device()
-                if not now.get("present"):
-                    if not gone:
-                        job.add("the DAC restarts")
-                        job.set(phase="running", waiting=None)
-                        job.progress(0.5, "writing")
-                    gone = True
-                    continue
-                if gone and now.get("firmware") == target:
-                    job.progress(1.0, "done")
-                    job.add("DAC now: %s" % target)
-                    return {"after": target}
-            raise RuntimeError("flash_timeout")
+                job.add("the update tool does not see the DAC yet: click Start in its window once it does")
+            return cls.follow_flash(job, target, 0.0)
         return Job.start("firmware", work, target=target)
+
+    @classmethod
+    def follow_flash(cls, job, target, base):
+        """Until the DAC comes back with `target`: the tool's progress bar and status lines on the page."""
+        gone, end, seen, popups = False, time.time() + 600, [], []
+        while time.time() < end:
+            time.sleep(1)
+            info = windev.dfu_info()
+            if info:
+                for line in info["status"]:
+                    if line not in seen:
+                        seen.append(line)
+                        job.add("OPPO's tool: " + line)
+                if info["progress"]:
+                    job.progress(base + (1 - base) * 0.9 * info["progress"], "writing")
+                    job.set(phase="running", waiting=None)
+            for p in windev.dfu_popups():
+                if p not in popups:
+                    popups.append(p)
+                    job.add("OPPO's tool asks: " + " | ".join(p))
+                    job.set(waiting="tool_question", question=p)
+            now = windev.device()
+            if not now.get("present"):
+                if not gone:
+                    job.add("the DAC restarts")
+                gone = True
+                continue
+            if gone and now.get("firmware") == target:
+                forget("device")
+                job.progress(1.0, "done")
+                job.add("DAC now: %s" % target)
+                windev.close_dfu()
+                return {"after": target, "waiting": None}
+        raise RuntimeError("flash_timeout")
 
     # ---------------------------------------------------------------------------------------------- reset
 
@@ -293,22 +324,12 @@ class Real:
                 if d.get("present") and d.get("firmware") != "1.18":
                     job.add("firmware: back to OPPO's 1.18")
                     exe = windev.prepare_dfu("1.18")
+                    windev.close_dfu()
                     windev.launch_dfu(exe)
                     if not windev.click_dfu_start():
                         job.set(phase="waiting", waiting="click_start")
-                    end, gone = time.time() + 600, False
-                    while time.time() < end:
-                        time.sleep(2)
-                        now = windev.device()
-                        if not now.get("present"):
-                            gone = True
-                            job.set(phase="running", waiting=None)
-                            continue
-                        if gone and now.get("firmware") == "1.18":
-                            job.add("firmware: 1.18")
-                            break
-                    else:
-                        raise RuntimeError("flash_timeout")
+                    cls.follow_flash(job, "1.18", 0.0)
+                    job.add("firmware: 1.18")
                 else:
                     job.add("firmware: %s" % ("already 1.18" if d.get("present") else "DAC not connected, left as it is"))
             if driver:
@@ -335,11 +356,24 @@ class Real:
             with open(new, "wb") as f:
                 f.write(data)
             me = sys.executable
+            args = " ".join('"%s"' % a for a in sys.argv[1:])
             cmd = os.path.join(data_dir(), "update", "swap.cmd")
-            with open(cmd, "w", encoding="ascii", errors="replace") as f:
-                f.write('@echo off\r\n:wait\r\ntasklist /fi "PID eq %d" | find "%d" >nul && (timeout /t 1 >nul & goto wait)\r\n'
-                        'copy /y "%s" "%s" >nul\r\nstart "" "%s"\r\n' % (os.getpid(), os.getpid(), new, me, me))
-            subprocess.Popen(["cmd.exe", "/c", cmd], creationflags=0x08000000)
+            # waits for this app to end (the .exe stays locked until both its processes are gone: copy until it
+            # works, 60 s at most), puts the new one in its place, starts it with the same options
+            with open(cmd, "w", encoding="mbcs" if os.name == "nt" else "ascii", errors="replace") as f:
+                f.write('@echo off\r\n'
+                        'for /l %%%%i in (1,1,60) do (\r\n'
+                        '  copy /y "%s" "%s" >nul 2>&1 && goto started\r\n'
+                        '  ping -n 2 127.0.0.1 >nul\r\n'
+                        ')\r\n'
+                        'exit /b 1\r\n'
+                        ':started\r\n'
+                        'start "" "%s" %s\r\n' % (new, me, me, args))
+            # a fresh start for the new .exe: without this, it would take PyInstaller's variables of this one (its
+            # unpacked folder, about to go) and hang
+            env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))}
+            env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+            subprocess.Popen(["cmd.exe", "/c", cmd], creationflags=0x08000000, env=env)
             job.add("restarting")
             threading_exit()
             return {}

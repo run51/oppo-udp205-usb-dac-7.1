@@ -89,6 +89,12 @@ $r = Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\USB\VID_22D9&PID_0461' -
     return "auto" if m == 2 else "manual"
 
 
+def device_seen():
+    """Has the OPPO's USB DAC ever been plugged into this PC? (its driver settings exist only then)"""
+    v = ps_json(r"@{ v = [bool](Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\USB\VID_22D9&PID_0461' -ErrorAction SilentlyContinue) } | ConvertTo-Json -Compress")
+    return bool((v or {}).get("v"))
+
+
 def set_format_mode(auto):
     """Writes the mode for every OPPO this PC knows and restarts the device: needs administrator rights (UAC)."""
     script = (r"$v = %d; Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\USB\VID_22D9&PID_0461' | ForEach-Object { "
@@ -120,6 +126,36 @@ def run_elevated(script, timeout=120):
     if ok:
         os.remove(mark)
     return ok
+
+
+FIREWALL_RULE = "OPPO DAC 7.1 - player patch updates"
+
+
+def program_path():
+    """The program Windows' firewall sees listening: the .exe, or python.exe when run from the source."""
+    import sys
+    return sys.executable
+
+
+def firewall_allowed(port):
+    """Is there an inbound rule of ours for this program and port? (reading the rules needs no rights)"""
+    v = ps_json(r"""
+$r = Get-NetFirewallRule -DisplayName '%s' -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq 'True' }
+$ok = $false
+foreach ($x in $r) { $a = $x | Get-NetFirewallApplicationFilter; $p = $x | Get-NetFirewallPortFilter
+  if ($a.Program -eq '%s' -and "$($p.LocalPort)" -eq '%d') { $ok = $true } }
+@{ ok = $ok } | ConvertTo-Json -Compress
+""" % (FIREWALL_RULE, program_path().replace("'", "''"), int(port)))
+    return bool((v or {}).get("ok"))
+
+
+def allow_firewall(port):
+    """The inbound rule, replacing an older one of ours: for this program and port, from the local network only (any
+    network category: many home networks are classed "Public"). Administrator (Windows asks)."""
+    return run_elevated(r"""
+Remove-NetFirewallRule -DisplayName '%s' -ErrorAction SilentlyContinue
+New-NetFirewallRule -DisplayName '%s' -Direction Inbound -Action Allow -Protocol TCP -LocalPort %d -Program '%s' -Profile Any -RemoteAddress LocalSubnet | Out-Null
+""" % (FIREWALL_RULE, FIREWALL_RULE, int(port), program_path().replace("'", "''")))
 
 
 def secure_boot():
@@ -211,38 +247,105 @@ def launch_dfu(exe):
     return subprocess.Popen([exe], cwd=os.path.dirname(exe))
 
 
-def click_dfu_start(timeout=20):
-    """Presses the update tool's start button (Windows UI Automation). False if it could not: the page then asks
-    for the click."""
-    try:
-        from pywinauto import Desktop
-    except ImportError:
-        return False
+# OPPO's update tool is a plain Windows dialog (Thesycon's DFU wizard), read and driven with Windows' own calls:
+# its controls, as found on its window (2026-12-01).
+DFU_TITLE = "OPPO USB Audio Firmware Upgrade"
+DFU_START, DFU_EXIT, DFU_STATUS, DFU_FILE, DFU_PROGRESS = 1031, 1032, 1051, 1025, 1029
+DFU_DEVICE = {1040: "manufacturer", 1041: "product", 1042: "vid_pid", 1043: "serial", 1044: "firmware"}
+
+
+def _user32():
+    import ctypes
+    return ctypes, ctypes.windll.user32
+
+
+def _text(h):
+    ctypes, u = _user32()
+    buf = ctypes.create_unicode_buffer(4096)
+    u.SendMessageW(h, 0x000D, 4096, buf)           # WM_GETTEXT (works across processes)
+    return buf.value
+
+
+def dfu_window():
+    """The update tool's window, or None."""
+    if not WINDOWS:
+        return None
+    ctypes, u = _user32()
+    h = u.FindWindowW("#32770", DFU_TITLE)
+    return h or None
+
+
+def dfu_info(h=None):
+    """What the tool shows: its status lines, the DAC it sees, the Start button, the progress (0-1)."""
+    h = h or dfu_window()
+    if not h:
+        return None
+    ctypes, u = _user32()
+    item = lambda i: u.GetDlgItem(h, i)
+    status = [ln.strip() for ln in _text(item(DFU_STATUS)).splitlines() if ln.strip()]
+    bar = item(DFU_PROGRESS)
+    lo, hi = u.SendMessageW(bar, 0x0407, 1, 0), u.SendMessageW(bar, 0x0407, 0, 0)   # PBM_GETRANGE low, high
+    pos = u.SendMessageW(bar, 0x0408, 0, 0)                                        # PBM_GETPOS
+    progress = (pos - lo) / float(hi - lo) if hi > lo else None
+    start = item(DFU_START)
+    return {"status": status[-6:], "device": {k: _text(item(i)).strip() for i, k in DFU_DEVICE.items()},
+            "start_enabled": bool(start and u.IsWindowEnabled(start)), "progress": progress,
+            "file": _text(item(DFU_FILE)).strip()}
+
+
+def dfu_popups():
+    """Message boxes the tool opens (a question, an error): their texts, for the page."""
+    if not WINDOWS:
+        return []
+    ctypes, u = _user32()
+    import ctypes.wintypes as W
+    main = dfu_window()
+    pid = ctypes.c_ulong()
+    if main:
+        u.GetWindowThreadProcessId(main, ctypes.byref(pid))
+    found = []
+    proc = ctypes.WINFUNCTYPE(ctypes.c_bool, W.HWND, W.LPARAM)
+
+    def each(h, _):
+        p = ctypes.c_ulong()
+        u.GetWindowThreadProcessId(h, ctypes.byref(p))
+        if h != main and p.value == pid.value and u.IsWindowVisible(h):
+            cls = ctypes.create_unicode_buffer(64)
+            u.GetClassNameW(h, cls, 64)
+            if cls.value == "#32770":
+                texts = []
+                kid = proc(lambda c, __: texts.append(_text(c)) or True)
+                u.EnumChildWindows(h, kid, 0)
+                found.append([t for t in texts if t.strip()])
+        return True
+    if main:
+        u.EnumWindows(proc(each), 0)
+    return found
+
+
+def click_dfu_start(timeout=30):
+    """Presses Start once the tool sees the DAC (the button is greyed until then). False if it never could."""
     end = time.time() + timeout
     while time.time() < end:
-        try:
-            for w in Desktop(backend="uia").windows():
-                if "Firmware Upgrade" not in (w.window_text() or ""):
-                    continue
-                for b in w.descendants(control_type="Button"):
-                    if re.match(r"^(Start|Upgrade|Update|OK)\b", b.window_text() or "", re.I):
-                        b.click_input()
-                        log("update tool: pressed", b.window_text())
-                        return True
-        except Exception as ex:          # noqa: BLE001 - UI not ready yet
-            log("update tool: no button yet:", repr(ex))
-        time.sleep(1)
+        h = dfu_window()
+        if h:
+            ctypes, u = _user32()
+            b = u.GetDlgItem(h, DFU_START)
+            if b and u.IsWindowEnabled(b):
+                u.PostMessageW(b, 0x00F5, 0, 0)          # BM_CLICK
+                log("update tool: Start pressed")
+                return True
+        time.sleep(0.5)
     return False
 
 
+def close_dfu():
+    h = dfu_window()
+    if h:
+        ctypes, u = _user32()
+        u.PostMessageW(h, 0x0010, 0, 0)                  # WM_CLOSE
+
+
 def dfu_status_text():
-    """The text the update tool shows (its status line), for the page."""
-    try:
-        from pywinauto import Desktop
-        for w in Desktop(backend="uia").windows():
-            if "Firmware Upgrade" in (w.window_text() or ""):
-                texts = [t.window_text() for t in w.descendants(control_type="Text")]
-                return [t for t in texts if t][-6:]
-    except Exception:          # noqa: BLE001
-        pass
-    return None
+    info = dfu_info()
+    return info and info["status"]

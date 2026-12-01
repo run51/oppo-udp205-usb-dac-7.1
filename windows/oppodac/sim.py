@@ -58,6 +58,7 @@ class Sim:
                       "source": "report" if w["patch"] else None,
                       "server": "http://192.168.1.20:8099" if w["patch"] else None, "this_pc": cls.server_url(), "dvmkv": True},
             "release": dict(LATEST),
+            "firewall": w.get("firewall", False) if st.get("serve_patch") else None,
             "job": Job.view(),
         }
 
@@ -159,6 +160,12 @@ class Sim:
         time.sleep(1.0)
         cls.w["format_mode"] = "auto" if mode == "auto" else "manual"
         return {"mode": cls.w["format_mode"]}
+
+    @classmethod
+    def allow_firewall(cls):
+        time.sleep(0.8)
+        cls.w["firewall"] = True
+        return {"firewall": True}
 
     @classmethod
     def control_panel(cls):

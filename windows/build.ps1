@@ -8,6 +8,6 @@ $version = (Select-String -Path oppodac\common.py -Pattern '^VERSION = "(.+)"').
 & $py -c "from PIL import Image; Image.open('oppodac/ui/icon.png').save('icon.ico', sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])"
 & $py -m PyInstaller --noconfirm --clean --onefile --noconsole --name "OPPO-DAC-7.1-$version" --icon icon.ico `
     --add-data "oppodac\ui;oppodac\ui" --collect-data sounddevice `
-    --hidden-import pywinauto --hidden-import comtypes.stream run.py
+    run.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 Get-Item "dist\OPPO-DAC-7.1-$version.exe" | ForEach-Object { "{0}  {1:N1} MB" -f $_.FullName, ($_.Length / 1MB) }
