@@ -104,6 +104,10 @@ class Page(BaseHTTPRequestHandler):
                 return self.send(200, Impl.install_driver())
             if path == "/api/format":
                 return self.send(200, Impl.set_format_mode(b.get("mode")))
+            if path == "/api/stream":
+                return self.send(200, Impl.set_stream_format(b.get("id")))
+            if path == "/api/panel":
+                return self.send(200, Impl.set_panel(b.get("ours"), b.get("replace_oppo")))
             if path == "/api/firewall":
                 return self.send(200, Impl.allow_firewall())
             if path == "/api/format/panel":
@@ -118,7 +122,7 @@ class Page(BaseHTTPRequestHandler):
                 return self.send(200, Impl.flash(str(b.get("target") or "")))
             if path == "/api/reset":
                 return self.send(200, Impl.reset(bool(b.get("patch")), bool(b.get("firmware")), bool(b.get("format")),
-                                                 bool(b.get("driver"))))
+                                                 bool(b.get("driver")), bool(b.get("panel", True))))
             if path == "/api/job/clear":
                 Job.clear()
                 return self.send(200, Job.view())

@@ -58,6 +58,11 @@ class Sim:
                       "source": "report" if w["patch"] else None,
                       "server": "http://192.168.1.20:8099" if w["patch"] else None, "this_pc": cls.server_url(), "dvmkv": True},
             "release": dict(LATEST),
+            "stream": {"formats": [{"id": 65537, "bits": 32, "channels": 8, "name": "OPPO UDP-205 USB DAC 7.1"},
+                                   {"id": 65538, "bits": 32, "channels": 2, "name": "OPPO UDP-205 USB DAC 7.1"},
+                                   {"id": 65542, "bits": 24, "channels": 6, "name": "OPPO UDP-205 USB DAC 7.1"}],
+                       "current": w.get("stream", 65537), "rate": 96000} if w["driver"] and w["device"] else None,
+            "panel": {"oppo_autostart": w.get("oppo_panel", True) if w["driver"] else None, "ours": w.get("ours", False)},
             "firewall": w.get("firewall", False) if st.get("serve_patch") else None,
             "job": Job.view(),
         }
@@ -162,6 +167,23 @@ class Sim:
         return {"mode": cls.w["format_mode"]}
 
     @classmethod
+    def set_stream_format(cls, format_id):
+        if int(format_id) not in (65537, 65538, 65542):
+            raise RuntimeError("unknown_format")
+        time.sleep(0.5)
+        cls.w["stream"] = int(format_id)
+        return {"stream": cls.state()["stream"]}
+
+    @classmethod
+    def set_panel(cls, ours=None, replace_oppo=None):
+        if ours is not None:
+            cls.w["ours"] = bool(ours)
+        if replace_oppo is not None:
+            time.sleep(0.6)
+            cls.w["oppo_panel"] = not replace_oppo
+        return {"panel": cls.state()["panel"]}
+
+    @classmethod
     def allow_firewall(cls):
         time.sleep(0.8)
         cls.w["firewall"] = True
@@ -260,7 +282,7 @@ class Sim:
         return Job.start("firmware", lambda job: cls._flash(job, target) or {"after": target}, target=target)
 
     @classmethod
-    def reset(cls, patch=True, firmware=True, fmt=True, driver=False):
+    def reset(cls, patch=True, firmware=True, fmt=True, driver=False, panel=True):
         def work(job):
             w = cls.w
             if patch:
@@ -280,6 +302,9 @@ class Sim:
                     cls._flash(job, "1.18")
                 else:
                     job.add("firmware: already 1.18")
+            if panel:
+                w["oppo_panel"], w["ours"] = True, False
+                job.add("OPPO's panel: starts with Windows again")
             if driver:
                 time.sleep(0.8)
                 w["driver"] = None

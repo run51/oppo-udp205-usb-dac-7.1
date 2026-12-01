@@ -92,6 +92,12 @@ def main():
         call("action", {"name": "volume", "value": 55})
         assert call("oppo")["volume"] == 55
         assert call("format", {"mode": "auto"})["mode"] == "auto"
+        st = call("state")["stream"]
+        assert len(st["formats"]) == 3 and st["current"] == 65537, st
+        assert call("stream", {"id": 65538})["stream"]["current"] == 65538
+        assert call("stream", {"id": 1}, ok=False)["error"] == "unknown_format"
+        assert call("panel", {"replace_oppo": True})["panel"]["oppo_autostart"] is False
+        assert call("panel", {"ours": True})["panel"]["ours"] is True
         assert call("state")["firewall"] is False
         assert call("firewall", {})["firewall"] is True and call("state")["firewall"] is True
         assert call("settings", {"serve_patch": False})["settings"]["serve_patch"] is False
@@ -102,6 +108,7 @@ def main():
         wait_job("reset", timeout=90)
         s = call("state")
         assert s["patch"]["version"] is None and s["device"]["firmware"] == "1.18" and s["driver"] is None and s["format_mode"] is None, s
+        assert s["panel"]["ours"] is False, s["panel"]
         # the page and its files; another site may not drive the app
         for f in ("/", "/app.js", "/fonts/inter-latin.woff2", "/icon.png"):
             with urllib.request.urlopen("http://127.0.0.1:%d%s" % (PORT, f), timeout=10) as r:

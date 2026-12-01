@@ -46,7 +46,10 @@
       s5_title: 'Test des 8 canaux', s5_d: 'Touche une enceinte : deux bips après 4 secondes (l\'OPPO coupe le son au début de chaque flux USB).',
       test_all: 'Tout tester', s5_hint: 'Si seules l\'avant gauche et l\'avant droite sonnent, le patch du lecteur ne tourne pas.', heard: 'Entendu', not_heard: 'Rien entendu',
       spk_fl: 'avant gauche', spk_fr: 'avant droite', spk_c: 'centre', spk_lfe: 'caisson', spk_sl: 'surround', spk_sr: 'surround', spk_bl: 'arrière', spk_br: 'arrière', you: 'toi',
-      sound_sub: 'Le format que le pilote donne à Windows, et le test des enceintes.', fmt_title: 'Format du pilote',
+      sound_sub: 'Le format que le pilote donne à Windows, et le test des enceintes.', fmt_name: '%s canaux, %s bits', fmt_set: 'Format : %s.', fmt_rate: 'Fréquence en cours : %s.', fmt_busy: 'Changer de format coupe le son un instant ; impossible pendant une lecture ASIO.',
+      pn_title: 'Au démarrage de Windows', pn_ours: 'OPPO DAC 7.1 près de l\'horloge', pn_ours_d: 'L\'icône de l\'application dans la barre des tâches : format, fréquence, ouvrir. Sans fenêtre au démarrage.',
+      pn_oppo: 'Panneau OPPO', pn_oppo_on: 'Il démarre encore avec Windows (son icône près de l\'horloge). Cette application fait tout ce qu\'il fait.', pn_oppo_off: 'Remplacé par cette application : il ne démarre plus avec Windows.',
+      pn_replace: 'Le remplacer', pn_restore: 'Le remettre', r_panel: 'Remettre le panneau OPPO au démarrage', r_panel_d: 'Et retirer cette application du démarrage de Windows.', fmt_title: 'Format du pilote',
       fmt_m: 'Manuel', fmt_m_d: 'Le format choisi dans le panneau OPPO (onglet Format) reste : 8 canaux est recommandé.', fmt_a: 'Automatique', fmt_a_d: 'Le pilote choisit pour chaque morceau. JRiver se bloque quand il passe de 8 à 2 canaux.',
       recommended: 'recommandé', discouraged: 'déconseillé', fmt_panel: 'Ouvrir le panneau OPPO', fmt_formats: 'Les formats du panneau OPPO',
       fmt_8: '8 canaux : PCM stéréo, 5.1 et 7.1 jusqu\'à 192 kHz · DSD natif stéréo et 5.1 jusqu\'au DSD128', fmt_2: '2 canaux : PCM stéréo jusqu\'à 768 kHz · DSD natif stéréo jusqu\'au DSD512', fmt_6: '6 canaux, 24 bit : PCM 5.1 jusqu\'à 384 kHz · DSD natif 5.1 jusqu\'au DSD128',
@@ -118,7 +121,10 @@
       s5_title: 'Test of the 8 channels', s5_d: 'Touch a speaker: two beeps after 4 seconds (the OPPO mutes the start of every USB stream).',
       test_all: 'Test all', s5_hint: 'If only front left and right sound, the player patch is not running.', heard: 'Heard', not_heard: 'Heard nothing',
       spk_fl: 'front left', spk_fr: 'front right', spk_c: 'centre', spk_lfe: 'subwoofer', spk_sl: 'surround', spk_sr: 'surround', spk_bl: 'back', spk_br: 'back', you: 'you',
-      sound_sub: 'The format the driver gives Windows, and the speaker test.', fmt_title: 'Driver format',
+      sound_sub: 'The format the driver gives Windows, and the speaker test.', fmt_name: '%s channels, %s-bit', fmt_set: 'Format: %s.', fmt_rate: 'Sample rate now: %s.', fmt_busy: 'Changing the format cuts the sound a moment; not possible during ASIO playback.',
+      pn_title: 'At Windows\' start', pn_ours: 'OPPO DAC 7.1 by the clock', pn_ours_d: 'The app\'s icon in the taskbar: format, sample rate, open. No window at start.',
+      pn_oppo: 'OPPO\'s panel', pn_oppo_on: 'It still starts with Windows (its icon by the clock). This app does all it does.', pn_oppo_off: 'Replaced by this app: it no longer starts with Windows.',
+      pn_replace: 'Replace it', pn_restore: 'Put it back', r_panel: 'Put OPPO\'s panel back at Windows\' start', r_panel_d: 'And take this app off Windows\' start.', fmt_title: 'Driver format',
       fmt_m: 'Manual', fmt_m_d: 'The format chosen in OPPO\'s control panel (Format tab) stays: 8 channels is recommended.', fmt_a: 'Automatic', fmt_a_d: 'The driver picks for each track. JRiver hangs when it goes from 8 to 2 channels.',
       recommended: 'recommended', discouraged: 'not recommended', fmt_panel: 'Open OPPO\'s control panel', fmt_formats: 'The formats of OPPO\'s panel',
       fmt_8: '8 channels: PCM stereo, 5.1 and 7.1 up to 192 kHz · native DSD stereo and 5.1 up to DSD128', fmt_2: '2 channels: PCM stereo up to 768 kHz · native DSD stereo up to DSD512', fmt_6: '6 channels, 24-bit: PCM 5.1 up to 384 kHz · native DSD 5.1 up to DSD128',
@@ -216,7 +222,7 @@
 
   // ---------------------------------------------------------------------------------------------- state
   var S = null, PAGE = 'home', STEP = null, SIG = null, SIG_ERR = null, HIST = [], FOUND = null, FINDING = false, DRIVES = null;
-  var LOG_OPEN = true, CONFIRM = null, TESTED = {}, PLAYING = null, STICK = null, RESET = { patch: true, firmware: true, format: true, driver: false };
+  var LOG_OPEN = true, CONFIRM = null, TESTED = {}, PLAYING = null, STICK = null, RESET = { patch: true, firmware: true, format: true, panel: true, driver: false };
   var PAGES = ['home', 'setup', 'sound', 'signal', 'oppo', 'updates', 'reset'];
   try { var h = location.hash.slice(1); if (PAGES.indexOf(h) >= 0) PAGE = h; } catch (e) { /* none */ }
 
@@ -538,23 +544,31 @@
   // ---------------------------------------------------------------------------------------------- sound
   function pageSound(main) {
     head(main, t('nav_sound'), t('sound_sub'));
-    var mode = S.format_mode || 'manual', has = !!S.driver;
-    var opt = function (m, title, desc, tag) {
-      return el('div', { class: 'opt' + (mode === m ? ' on' : ''), onclick: function () {
-        if (!has || mode === m) return;
-        toast(t('fmt_admin'), true);
-        api('format', { mode: m }).then(refresh).catch(fail);
-      } }, [el('div', { class: 'radio' }), el('div', {}, [el('b', { text: title }), ' ', tag, el('p', { text: desc })])]);
-    };
-    var left = el('div', { class: 'card' }, [el('h2', { text: t('fmt_title') }),
-      has ? null : el('p', { class: 'note warn', text: t('drv_none_d') }),
-      opt('manual', t('fmt_m'), t('fmt_m_d'), el('span', { class: 'pill ok', text: t('recommended') })),
-      opt('auto', t('fmt_a'), t('fmt_a_d'), el('span', { class: 'pill warn', text: t('discouraged') })),
-      el('h2', { style: 'margin:18px 0 8px', text: t('fmt_formats') }),
-      el('div', { class: 'log', text: [t('fmt_8'), t('fmt_2'), t('fmt_6')].join('\n') }),
-      el('div', { class: 'row', style: 'margin-top:12px' }, [el('button', { class: 'btn', disabled: !has, text: t('fmt_panel'), onclick: function () { api('format/panel', {}).catch(fail); } })]),
-      el('p', { class: 'note', text: t('fmt_admin') })]);
-    main.appendChild(el('div', { class: 'grid g2' }, [left, testCard()]));
+    var st = S.stream, mode = S.format_mode || 'manual';
+    var kids = [el('h2', { text: t('fmt_title') })];
+    if (!S.driver) kids.push(el('p', { class: 'note warn', text: t('drv_none_d') }));
+    else if (!st || st.error || !st.formats) kids.push(el('p', { class: 'note warn', text: st && st.error ? errText(st.error) : t('s4_need_dev') }));
+    else {
+      var desc = { 8: t('fmt_8'), 2: t('fmt_2'), 6: t('fmt_6') };
+      st.formats.forEach(function (f) {
+        kids.push(el('div', { class: 'opt' + (st.current === f.id ? ' on' : ''), onclick: function () {
+          if (st.current === f.id) return;
+          api('stream', { id: f.id }).then(function () { toast(t('fmt_set', t('fmt_name', f.channels, f.bits)), true); return refresh(); }).catch(fail);
+        } }, [el('div', { class: 'radio' }), el('div', {}, [el('b', { text: t('fmt_name', f.channels, f.bits) }), ' ', f.channels === 8 ? el('span', { class: 'pill ok', text: t('recommended') }) : null,
+          el('p', { text: (desc[f.channels] || '').replace(/^[^:]*:\s*/, '') })])]));
+      });
+      kids.push(el('p', { class: 'note', text: t('fmt_rate', st.rate ? rateText(st.rate) : '—') + ' ' + t('fmt_busy') }));
+      kids.push(el('div', { class: 'row', style: 'margin-top:12px' }, [el('div', { style: 'flex:1;min-width:0' }, [el('b', { text: t('fmt_a') }), ' ', el('span', { class: 'pill warn', text: t('discouraged') }), el('div', { class: 'd', text: t('fmt_a_d') })]),
+        el('button', { class: 'toggle' + (mode === 'auto' ? ' on' : ''), onclick: function () { toast(t('fmt_admin'), true); api('format', { mode: mode === 'auto' ? 'manual' : 'auto' }).then(refresh).catch(fail); } })]));
+    }
+    var p = S.panel || {};
+    var startCard = el('div', { class: 'card', style: 'margin-top:14px' }, [el('h2', { text: t('pn_title') }),
+      el('div', { class: 'row' }, [el('div', { style: 'flex:1;min-width:0' }, [el('b', { text: t('pn_ours') }), el('div', { class: 'd', text: t('pn_ours_d') })]),
+        el('button', { class: 'toggle' + (p.ours ? ' on' : ''), onclick: function () { api('panel', { ours: !p.ours }).then(refresh).catch(fail); } })]),
+      p.oppo_autostart == null ? null : el('div', { class: 'row', style: 'margin-top:12px' }, [el('div', { style: 'flex:1;min-width:0' }, [el('b', { text: t('pn_oppo') }), el('div', { class: 'd', text: p.oppo_autostart ? t('pn_oppo_on') : t('pn_oppo_off') })]),
+        el('button', { class: 'btn small', text: p.oppo_autostart ? t('pn_replace') : t('pn_restore'), onclick: function () {
+          toast(t('fmt_admin'), true); api('panel', { replace_oppo: !!p.oppo_autostart }).then(refresh).catch(fail); } })])]);
+    main.appendChild(el('div', { class: 'grid g2' }, [el('div', {}, [el('div', { class: 'card' }, kids), startCard]), testCard()]));
   }
 
   // ---------------------------------------------------------------------------------------------- signal
@@ -630,7 +644,7 @@
       return el('div', { class: 'chk' + (RESET[key] ? ' on' : ''), onclick: function () { RESET[key] = !RESET[key]; render(); } }, [el('div', { class: 'box2' }), el('div', {}, [el('b', { text: title }), el('p', { text: desc })])]);
     };
     var any = RESET.patch || RESET.firmware || RESET.format || RESET.driver;
-    var left = el('div', { class: 'card' }, [chk('patch', t('r_patch'), t('r_patch_d')), chk('firmware', t('r_fw'), t('r_fw_d')), chk('format', t('r_fmt'), t('r_fmt_d')), chk('driver', t('r_drv'), t('r_drv_d')),
+    var left = el('div', { class: 'card' }, [chk('patch', t('r_patch'), t('r_patch_d')), chk('firmware', t('r_fw'), t('r_fw_d')), chk('format', t('r_fmt'), t('r_fmt_d')), chk('panel', t('r_panel'), t('r_panel_d')), chk('driver', t('r_drv'), t('r_drv_d')),
       CONFIRM === 'reset' ? el('div', { class: 'card', style: 'margin-top:14px;border-color:var(--danger)' }, [el('b', { text: t('r_confirm') }),
         el('div', { class: 'row', style: 'margin-top:10px' }, [el('span', { class: 'sp' }), el('button', { class: 'btn', text: t('cancel'), onclick: function () { CONFIRM = null; render(); } }),
           el('button', { class: 'btn danger', text: t('r_yes'), onclick: function () { CONFIRM = null; api('reset', RESET).then(refresh).catch(fail); } })])])

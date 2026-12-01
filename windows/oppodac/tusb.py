@@ -1,6 +1,7 @@
-"""The firmware written by the app itself, through the API library that OPPO's driver installs (Thesycon's TUSBAudio
-API, OPPOUSBAudioapi_x64.dll): no window, the progress byte by byte. The driver holds the whole USB device, so its
-library is the way to the DAC's update interface (OPPO's own update tool uses the same calls).
+"""OPPO's driver, driven through the API library it installs (Thesycon's TUSBAudio API, OPPOUSBAudioapi_x64.dll):
+the firmware written by the app itself (no window, the progress byte by byte), and what OPPO's control panel does
+(the stream format Windows is given, the sample rate). The driver holds the whole USB device, so its library is the
+way to the DAC (OPPO's own update tool and control panel use the same calls).
 
 Calls (API 4.8, checked on the library shipped with driver 3.34.0, and their order on OPPO's 2010 reference):
   TUSBAUDIO_EnumerateDevices(), TUSBAUDIO_GetDeviceCount() -> count
@@ -8,9 +9,15 @@ Calls (API 4.8, checked on the library shipped with driver 3.34.0, and their ord
   TUSBAUDIO_StartDfuDownload(deviceIndex, targetIndex=0, flags=0)
   TUSBAUDIO_GetDfuStatus(&state, &currentBytes, &totalBytes, &completionStatus)
   TUSBAUDIO_EndDfuProc(), TUSBAUDIO_UnloadFirmwareImage()
+  TUSBAUDIO_OpenDeviceByIndex(index, &handle), TUSBAUDIO_CloseDevice(handle)
+  TUSBAUDIO_GetSupportedStreamFormats(handle, input=0, maxCount, formats[], &count): 332-byte entries
+      {formatId, bitsPerSample, numberOfChannels, WCHAR name[160]} (the size read in the library's code)
+  TUSBAUDIO_GetCurrentStreamFormat(handle, input=0, &format), TUSBAUDIO_SetCurrentStreamFormat(handle, 0, formatId)
+  TUSBAUDIO_GetCurrentSampleRate(handle, &rate)
 All return a status: 0 for success, 0xEE0000xx otherwise."""
 import ctypes
 import glob
+import struct
 import os
 import time
 
@@ -42,6 +49,9 @@ class Api:
             f = getattr(self.dll, name)
             f.restype, f.argtypes = U, args
         self.dll.TUSBAUDIO_EnumerateDevices.restype = U
+        for name in ("TUSBAUDIO_OpenDeviceByIndex", "TUSBAUDIO_CloseDevice", "TUSBAUDIO_GetSupportedStreamFormats",
+                     "TUSBAUDIO_GetCurrentStreamFormat", "TUSBAUDIO_SetCurrentStreamFormat", "TUSBAUDIO_GetCurrentSampleRate"):
+            getattr(self.dll, name).restype = U
         self.version = self.dll.TUSBAUDIO_GetApiVersion()
         if self.version >> 16 != 4:
             raise RuntimeError("dfu_api_version:%x" % self.version)
@@ -54,6 +64,16 @@ class Api:
         # (its wrapper passes two more registers on: zero them)
         self.check("enumerate", self.dll.TUSBAUDIO_EnumerateDevices(None, None, 0))
         return self.dll.TUSBAUDIO_GetDeviceCount()
+
+    def open(self):
+        if self.devices() < 1:
+            raise RuntimeError("no_device")
+        h = ctypes.c_uint()
+        self.check("open", self.dll.TUSBAUDIO_OpenDeviceByIndex(0, ctypes.byref(h)))
+        return h.value
+
+    def close(self, h):
+        self.dll.TUSBAUDIO_CloseDevice(h)
 
     def status(self):
         st, cur, tot, done = ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint(), ctypes.c_uint()
@@ -107,3 +127,44 @@ def write(image, add, progress, timeout=300):
     finally:
         api.dll.TUSBAUDIO_UnloadFirmwareImage()
         log("dfu: image unloaded")
+
+
+FORMAT_SIZE = 0x14C
+
+
+def _format(raw):
+    fid, bits, ch = struct.unpack_from("<3I", raw)
+    name = raw[12:FORMAT_SIZE].decode("utf-16le", "ignore").split("\x00")[0]
+    return {"id": fid, "bits": bits, "channels": ch, "name": name}
+
+
+def stream_formats():
+    """The output formats the driver offers Windows (8 channels, 2 channels, 6 channels…), the current one, the
+    sample rate in use. None when OPPO's driver or the DAC is not there."""
+    api = Api()
+    h = api.open()
+    try:
+        buf, n = ctypes.create_string_buffer(FORMAT_SIZE * 16), ctypes.c_uint()
+        api.check("formats", api.dll.TUSBAUDIO_GetSupportedStreamFormats(h, 0, 16, buf, ctypes.byref(n)))
+        formats = [_format(buf.raw[i * FORMAT_SIZE:(i + 1) * FORMAT_SIZE]) for i in range(n.value)]
+        cur = ctypes.create_string_buffer(FORMAT_SIZE)
+        api.check("current", api.dll.TUSBAUDIO_GetCurrentStreamFormat(h, 0, cur))
+        rate = ctypes.c_uint()
+        api.dll.TUSBAUDIO_GetCurrentSampleRate(h, ctypes.byref(rate))
+        return {"formats": formats, "current": _format(cur.raw)["id"], "rate": rate.value or None}
+    finally:
+        api.close(h)
+
+
+def set_stream_format(format_id):
+    """Gives Windows another format (as OPPO's control panel Format tab does). Refused while something plays."""
+    ids = [f["id"] for f in stream_formats()["formats"]]      # (before opening: a new enumeration ends handles)
+    if int(format_id) not in ids:
+        raise RuntimeError("unknown_format")
+    api = Api()
+    h = api.open()
+    try:
+        api.check("set_format", api.dll.TUSBAUDIO_SetCurrentStreamFormat(h, 0, int(format_id)))
+        log("stream format set: %d" % int(format_id))
+    finally:
+        api.close(h)

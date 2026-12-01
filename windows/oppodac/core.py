@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from . import dfu, oppo, tones, windev
+from . import oppo, tones, tusb, windev
 from .common import APP_NAME, VERSION, Release, Settings, data_dir, http_get, log, version_key
 from .jobs import Job
 
@@ -74,6 +74,13 @@ class Real:
             out["driver"] = cached("driver", 10, windev.driver_package)
             out["format_mode"] = cached("format", 10, windev.format_mode) if out["driver"] else None
             out["secure_boot"] = cached("secure_boot", 3600, windev.secure_boot)
+            out["stream"] = None
+            if out["device"].get("present") and out["device"].get("oppo_driver"):
+                try:
+                    out["stream"] = cached("stream", 5, tusb.stream_formats)
+                except RuntimeError as ex:
+                    out["stream"] = {"error": str(ex)}
+            out["panel"] = {"oppo_autostart": windev.oppo_panel_autostart(), "ours": windev.our_autostart()}
         except RuntimeError as ex:
             out["device"], out["driver"], out["windows_error"] = {"present": False}, None, str(ex)
         # the patch (its last report to this PC, else read over SSH when allowed)
@@ -208,6 +215,23 @@ class Real:
         return {"mode": windev.format_mode()}
 
     @classmethod
+    def set_stream_format(cls, format_id):
+        tusb.set_stream_format(format_id)
+        forget("stream")
+        return {"stream": tusb.stream_formats()}
+
+    @classmethod
+    def set_panel(cls, ours=None, replace_oppo=None):
+        """This app by the clock with Windows; OPPO's panel replaced (or given back)."""
+        if ours is not None:
+            windev.set_our_autostart(bool(ours))
+        if replace_oppo is not None:
+            ok = windev.replace_oppo_panel() if replace_oppo else windev.restore_oppo_panel()
+            if not ok:
+                raise RuntimeError("not_allowed")
+        return {"panel": {"oppo_autostart": windev.oppo_panel_autostart(), "ours": windev.our_autostart()}}
+
+    @classmethod
     def control_panel(cls):
         if not windev.oppo_control_panel():
             raise RuntimeError("no_control_panel")
@@ -279,12 +303,12 @@ class Real:
 
     @classmethod
     def write_firmware(cls, job, target):
-        """The release's firmware written by the app (dfu.py, no window), then the DAC awaited with it."""
+        """The release's firmware written by the app (tusb.py, no window), then the DAC awaited with it."""
         path = windev.firmware_file(target)
         with open(path, "rb") as f:
             image = f.read()
         job.add("firmware %s: %s (%d bytes)" % (target, os.path.basename(path), len(image)))
-        dfu.write(image, job.add, lambda x: job.progress(x, "writing"))
+        tusb.write(image, job.add, lambda x: job.progress(x, "writing"))
         job.add("written: the DAC restarts")
         end = time.time() + 90
         while time.time() < end:
@@ -300,7 +324,7 @@ class Real:
     # ---------------------------------------------------------------------------------------------- reset
 
     @classmethod
-    def reset(cls, patch=True, firmware=True, fmt=True, driver=False):
+    def reset(cls, patch=True, firmware=True, fmt=True, driver=False, panel=True):
         st = Settings.get()
 
         def work(job):
@@ -321,6 +345,10 @@ class Real:
                     job.add("firmware: 1.18")
                 else:
                     job.add("firmware: %s" % ("already 1.18" if d.get("present") else "DAC not connected, left as it is"))
+            if panel and not driver and windev.oppo_panel_autostart() is False:
+                job.add("OPPO's panel: starts with Windows again" if windev.restore_oppo_panel() else "OPPO's panel: not given back (refused)")
+            if panel:
+                windev.set_our_autostart(False)
             if driver:
                 job.add("OPPO's driver: removed" if windev.uninstall_driver() else "OPPO's driver: not removed (refused)")
                 forget("driver", "device", "format")

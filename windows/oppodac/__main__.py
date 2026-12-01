@@ -2,6 +2,7 @@
 the default browser). One copy at a time: a second start only shows the window again.
   --simulate   no OPPO needed: made-up answers (also OPPODAC_SIMULATE=1)
   --no-window  the server only (tests)
+  --tray       at Windows' start: by the clock (notification area), no window
   --port N     another port than 47205"""
 import os
 import shutil
@@ -48,8 +49,9 @@ def open_window(url):
 def main():
     port = int(arg("--port", DEFAULT_PORT + (1 if SIMULATE else 0)))
     url = "http://127.0.0.1:%d/" % port + ("?sim=1" if SIMULATE else "")
+    at_start = "--tray" in sys.argv          # with Windows: by the clock, no window
     if running(port):
-        if "--no-window" not in sys.argv:
+        if "--no-window" not in sys.argv and not at_start:
             open_window(url)
         return
     from .server import serve
@@ -62,9 +64,18 @@ def main():
         httpd.serve_forever()
         return
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    open_window(url)
-    # The app ends when its page has been quiet for a while (its window closed). Edge's own process cannot tell:
-    # with Edge already running in the background (its startup boost), the one started here hands over and ends.
+    icon = None
+    if sys.platform == "win32":
+        from . import tray
+        from .server import Impl
+        icon = tray.run(Impl, lambda: open_window(url), lambda: os._exit(0))
+    if not at_start:
+        open_window(url)
+    if icon:
+        threading.Event().wait()              # by the clock until "Quit" (closing the window keeps it there)
+    # Without the icon, the app ends when its page has been quiet for a while (its window closed). Edge's own
+    # process cannot tell: with Edge already running in the background (its startup boost), the one started here
+    # hands over and ends.
     from .server import SEEN
     import time
     started = time.time()

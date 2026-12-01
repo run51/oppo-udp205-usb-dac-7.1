@@ -225,6 +225,66 @@ Get-ChildItem "$env:SystemRoot\INF\oem*.inf" | Where-Object { (Get-Content $_.Fu
 """ % DRIVER_DIR)
 
 
+# ------------------------------------------------------------------------------------------------ OPPO's panel, ours at start
+
+OPPO_PANEL_LINK = r"%ProgramData%\Microsoft\Windows\Start Menu\Programs\StartUp\OPPO USB Audio Control Panel Autostart.lnk"
+OUR_LINK = r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\OPPO DAC 7.1.lnk"
+
+
+def oppo_panel_autostart():
+    """Does OPPO's control panel start with Windows (its icon by the clock)? None when its driver is not there."""
+    if not WINDOWS:
+        return None
+    return os.path.exists(os.path.expandvars(OPPO_PANEL_LINK))
+
+
+def replace_oppo_panel():
+    """OPPO's panel no longer starts with Windows (its shortcut kept in our data folder, for the reset) and is
+    closed now: this app takes its place by the clock. Administrator (the shortcut is for all users)."""
+    src = os.path.expandvars(OPPO_PANEL_LINK)
+    keep = os.path.join(data_dir(), "oppo-panel-autostart.lnk")
+    return run_elevated(r"""
+Stop-Process -Name OPPOUSBAudioCplApp -Force -ErrorAction SilentlyContinue
+if (Test-Path -LiteralPath '%s') { Copy-Item -LiteralPath '%s' -Destination '%s' -Force; Remove-Item -LiteralPath '%s' -Force }
+""" % (src, src, keep, src))
+
+
+def restore_oppo_panel():
+    """OPPO's panel starts with Windows again (the reset), from the shortcut kept, else made anew."""
+    src = os.path.expandvars(OPPO_PANEL_LINK)
+    keep = os.path.join(data_dir(), "oppo-panel-autostart.lnk")
+    exe = next(iter(glob.glob(r"C:\Program Files*\OPPO\*\OPPOUSBAudioCplApp.exe")), None)
+    if os.path.exists(keep):
+        script = "Copy-Item -LiteralPath '%s' -Destination '%s' -Force" % (keep, src)
+    elif exe:
+        script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut('%s'); $s.TargetPath = '%s'; "
+                  "$s.Arguments = '-hide'; $s.Save()" % (src, exe))
+    else:
+        return True                                   # no OPPO driver: nothing to give back
+    return run_elevated(script)
+
+
+def our_autostart():
+    return WINDOWS and os.path.exists(os.path.expandvars(OUR_LINK))
+
+
+def set_our_autostart(on):
+    """This app with Windows (this user's Startup folder: no rights needed), by the clock, no window."""
+    import sys
+    link = os.path.expandvars(OUR_LINK)
+    if not on:
+        try:
+            os.remove(link)
+        except OSError:
+            pass
+        return
+    if not getattr(sys, "frozen", False):
+        raise RuntimeError("not_installed")
+    powershell("$s = (New-Object -ComObject WScript.Shell).CreateShortcut('%s'); $s.TargetPath = '%s'; $s.Arguments = '--tray'; "
+               "$s.WorkingDirectory = '%s'; $s.Description = 'OPPO DAC 7.1'; $s.Save()"
+               % (link.replace("'", "''"), sys.executable.replace("'", "''"), os.path.dirname(sys.executable).replace("'", "''")))
+
+
 # ------------------------------------------------------------------------------------------------ the firmware files
 
 def firmware_file(target):
