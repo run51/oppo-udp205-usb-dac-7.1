@@ -68,17 +68,27 @@ jobs:
 
       - name: Release notes
         run: |
-          awk "/^## v?${V}\$/{found=1; next} found && /^## /{exit} found{print}" CHANGELOG.md > notes.md
-          [ -s notes.md ] || echo "See CHANGELOG.md" > notes.md
           F="$(basename "$BIN")"
+          APP="$(sed -n 's/^VERSION = "\(.*\)"/\1/p' windows/oppodac/common.py)"
           {
-            printf '\n**Install:** download `OPPO-UDP205-USB-DAC-7.1-v%s.zip` below and unzip it. ' "$V"
-            printf '0) Windows: install OPPO'"'"'s USB driver, `0-USB-driver (Windows)\\oppo_usb_dac_DriverSetup_v3.34.0.exe`. '
-            printf '1) Windows PC on the player'"'"'s USB DAC port, player on its USB DAC input: run `1-Firmware-update (Windows)\\OPPOUSBAudioDfu.exe` and start the update. '
-            printf '2) Channels 3-8 (jailbroken player, OPPO firmware 65-0131): copy `2-Player-patch (USB stick)\\AutoScript` to a FAT32 USB stick and start the player with it. '
-            printf 'Back to OPPO'"'"'s firmware: `Revert-to-OPPO-0118\\OPPOUSBAudioDfu.exe`. See the README. `%s` is the firmware alone.\n\n' "$F"
-            printf 'SHA-256: `%s`\n' "$(sha256sum "$BIN" | cut -d' ' -f1)"
-          } >> notes.md
+            printf '**The easiest way, on Windows 10/11:** download `OPPO-DAC-7.1-Setup-%s.exe` below and run it. ' "$APP"
+            printf 'It installs OPPO'"'"'s USB driver with the OPPO DAC 7.1 app, whose assistant writes this firmware, installs '
+            printf 'the player patch and tests the 8 channels.\n\n'
+            printf 'Channels 3-8 need a jailbroken player on OPPO'"'"'s player firmware 65-0131: the jailbreak is the '
+            printf 'community'"'"'s, not part of this project (see the README).\n\n'
+            printf '| File | What it is |\n|---|---|\n'
+            printf '| `OPPO-DAC-7.1-Setup-%s.exe` | the Windows app with OPPO'"'"'s USB driver: **start here** |\n' "$APP"
+            printf '| `OPPO-DAC-7.1-%s.exe` | the same app alone, nothing installed (OPPO'"'"'s driver must be there already) |\n' "$APP"
+            printf '| `OPPO-UDP205-USB-DAC-7.1-v%s.zip` | everything by hand: OPPO'"'"'s USB driver, OPPO'"'"'s update tool set up for this firmware, the player patch, OPPO'"'"'s 0118 to go back |\n' "$V"
+            printf '| `%s` | the firmware alone (SHA-256 `%s`) |\n\n' "$F" "$(sha256sum "$BIN" | cut -d' ' -f1)"
+            printf '**By hand:** unzip `OPPO-UDP205-USB-DAC-7.1-v%s.zip`. ' "$V"
+            printf '0) install OPPO'"'"'s USB driver, `0-USB-driver (Windows)\\oppo_usb_dac_DriverSetup_v3.34.0.exe`. '
+            printf '1) PC on the player'"'"'s USB DAC port, player on its USB DAC input: run `1-Firmware-update (Windows)\\OPPOUSBAudioDfu.exe` and start the update. '
+            printf '2) channels 3-8: copy `2-Player-patch (USB stick)\\AutoScript` to a FAT32 USB stick and start the player with it. '
+            printf 'Back to OPPO'"'"'s firmware: `Revert-to-OPPO-0118\\OPPOUSBAudioDfu.exe`.\n\n'
+            printf '## What is new\n'
+            awk "/^## v?${V}\$/{found=1; next} found && /^## /{exit} found{print}" CHANGELOG.md
+          } > notes.md
           cat notes.md
 
       - name: Create the release

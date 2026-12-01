@@ -8,11 +8,12 @@ Windows app 0.1.1 (1 December 2026, same firmware):
 - what OPPO's control panel did that matters, on the sound page (USB streaming mode, ASIO buffer, what plays, clock and
   volume alerts); ASIO hosts' "control panel" button opens it;
 - the icon by the clock and on the app's window is OPPO's "O", drawn for each size Windows shows;
-- setup starts with what it needs; for a player not jailbroken yet, one USB stick that backs up the player's memory,
-  jailbreaks it (the community's Auto_jb, for its region) and installs the player patch; the reset page prepares the
-  stick back to OPPO's own player firmware (Auto_ujb). Their files come from
-  [oppo-udp20x-files](https://github.com/run51/oppo-udp20x-files), checked by SHA-256;
-- its window: Edge, else Chrome or Brave, else a tab of the default browser; usable at phone width; fixes: an update over the running app, the DAC found again after OPPO's package goes.
+- setup starts with what the player needs, and guides one not jailbroken yet through the community's jailbreak (one
+  USB stick, the player's memory backed up first, the player patch with it); the reset page has the way back to
+  OPPO's own player firmware. Their files are the community's, unchanged, fetched from
+  [oppo-udp20x-files](https://github.com/run51/oppo-udp20x-files) and checked by SHA-256;
+- its window: Edge, else Chrome or Brave, else a tab of the default browser; usable at phone width;
+- fixes: an update over the running app, the DAC found again after OPPO's package goes.
 
 Player patch 1.1 (30 November 2026, same firmware):
 - also starts vidinfo on port 8436 (what the USB receiver and the DAC are given, for apps that show the signal chain),
