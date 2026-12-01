@@ -70,9 +70,9 @@
       e_no_oppo: 'Aucun OPPO choisi : l\'assistant le cherche.', e_no_ip_control: 'L\'OPPO ne répond pas au contrôle IP (port 23).', e_telnet: 'Telnet occupe le port 23 de l\'OPPO.',
       e_not_an_oppo: 'Ce n\'est pas un OPPO (pas de réponse à #QPW).', e_no_ssh: 'Pas de SSH sur l\'OPPO (jb_overlay avec USE_SSH).', e_oppo_auth: 'Mot de passe root refusé par l\'OPPO.',
       e_no_vidinfo: 'vidinfo ne répond pas (port 8436) : il vient avec le patch du lecteur.', e_no_device: 'Le DAC n\'est pas branché sur ce PC (ou l\'OPPO n\'est pas sur l\'entrée USB DAC).',
-      e_no_oppo_driver: 'Le pilote OPPO n\'est pas installé.', e_flash_timeout: 'Le DAC n\'est pas revenu avec le nouveau firmware. Regarde la fenêtre d\'OPPO.', e_not_allowed: 'Autorisation refusée.',
+      e_no_oppo_driver: 'Le pilote OPPO n\'est pas installé.', e_flash_timeout: 'Le DAC n\'est pas revenu avec le nouveau firmware. Regarde la fenêtre d\'OPPO.', e_not_allowed: 'Windows n\'a pas eu l\'autorisation d\'administrateur.',
       e_no_control_panel: 'Le panneau OPPO est introuvable (pilote absent ?).', e_no_oppo_output: 'Aucune sortie audio OPPO dans Windows.', e_not_8_channels: 'Le DAC n\'offre pas 8 canaux : firmware 7.1 et format 8 canaux nécessaires.',
-      e_bad_server: 'Adresse de serveur invalide.', e_busy: 'Une autre tâche est en cours.', e_no_release: 'GitHub ne répond pas : vérifie la connexion.', e_not_windows: 'Fonction réservée à Windows.', e_no_app_update: 'Pas de nouvelle version de l\'application.',
+      e_unexpected: 'Erreur inattendue', e_driver_timeout: 'Le pilote n\'est pas apparu dans Windows au bout de 5 minutes.', e_driver_installer_missing: 'L\'installateur du pilote manque dans la release.', e_bad_server: 'Adresse de serveur invalide.', e_busy: 'Une autre tâche est en cours.', e_no_release: 'GitHub ne répond pas : vérifie la connexion.', e_not_windows: 'Fonction réservée à Windows.', e_no_app_update: 'Pas de nouvelle version de l\'application.',
       e_not_installed: 'La mise à jour ne marche que dans l\'application installée (.exe).', e_oppo_off: 'L\'OPPO est en veille.', e_network: 'L\'application ne répond plus.',
       oppo_name: 'OPPO UDP-205'
     },
@@ -142,9 +142,9 @@
       e_no_oppo: 'No OPPO chosen: Setup looks for it.', e_no_ip_control: 'The OPPO does not answer IP control (port 23).', e_telnet: 'Telnet holds the OPPO\'s port 23.',
       e_not_an_oppo: 'Not an OPPO (no answer to #QPW).', e_no_ssh: 'No SSH on the OPPO (jb_overlay with USE_SSH).', e_oppo_auth: 'The OPPO refused the root password.',
       e_no_vidinfo: 'vidinfo does not answer (port 8436): it comes with the player patch.', e_no_device: 'The DAC is not plugged into this PC (or the OPPO is not on its USB DAC input).',
-      e_no_oppo_driver: 'OPPO\'s driver is not installed.', e_flash_timeout: 'The DAC did not come back with the new firmware. See OPPO\'s window.', e_not_allowed: 'Permission refused.',
+      e_no_oppo_driver: 'OPPO\'s driver is not installed.', e_flash_timeout: 'The DAC did not come back with the new firmware. See OPPO\'s window.', e_not_allowed: 'Windows was not given administrator rights.',
       e_no_control_panel: 'OPPO\'s control panel not found (driver missing?).', e_no_oppo_output: 'No OPPO audio output in Windows.', e_not_8_channels: 'The DAC offers no 8 channels: firmware 7.1 and the 8-channel format needed.',
-      e_bad_server: 'Invalid server address.', e_busy: 'Another task is running.', e_no_release: 'GitHub does not answer: check the connection.', e_not_windows: 'Windows only.', e_no_app_update: 'No new version of the app.',
+      e_unexpected: 'Unexpected error', e_driver_timeout: 'The driver did not show up in Windows within 5 minutes.', e_driver_installer_missing: 'The driver installer is missing from the release.', e_bad_server: 'Invalid server address.', e_busy: 'Another task is running.', e_no_release: 'GitHub does not answer: check the connection.', e_not_windows: 'Windows only.', e_no_app_update: 'No new version of the app.',
       e_not_installed: 'Updating works in the installed app (.exe) only.', e_oppo_off: 'The OPPO is in standby.', e_network: 'The app no longer answers.',
       oppo_name: 'OPPO UDP-205'
     }
@@ -178,15 +178,15 @@
   }
   function api(path, body) {
     return fetch('/api/' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || 'http_' + r.status); e.code = j.error; throw e; } return j; }); });
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || 'http_' + r.status); e.code = j.error; e.detail = j.detail; throw e; } return j; }); });
   }
   var toastTimer = null;
   function toast(text, ok) {
     var n = document.getElementById('toast');
     n.textContent = text; n.className = 'toast' + (ok ? ' ok' : ''); n.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(function () { n.hidden = true; }, 5000);
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { n.hidden = true; }, ok ? 5000 : 12000);
   }
-  function fail(e) { toast(errText(e && (e.code || e.message))); }
+  function fail(e) { toast(errText(e && (e.code || e.message)) + (e && e.detail ? ' (' + e.detail + ')' : '')); }
   function pill(kind, text) { return el('span', { class: 'pill ' + (kind || '') }, [el('i'), text]); }
   function newer(a, b) {
     var k = function (v) { var m = /^v?(\d+)\.(\d+)(?:\.(\d+))?/.exec(String(v || '')); return m ? [+m[1], +m[2], +(m[3] || 0)] : null; };
@@ -464,7 +464,7 @@
     if (d.present && d.problem === 52) kids.push(el('p', { class: 'note bad', text: t('s3_code52') }));
     else if (d.present && !d.oppo_driver) kids.push(el('p', { class: 'note warn', text: t('s3_generic') }));
     kids.push(el('div', { class: 'row' }, [el('button', { class: 'btn' + (dr ? '' : ' primary'), disabled: jobRunning(), text: t('s3_b'), onclick: function () {
-      api('driver/install', {}).then(function () { toast(t('s3_started'), true); refresh(); }).catch(fail);
+      api('driver/install', {}).then(refresh).catch(fail);
     } })]));
     var jp = jobPanel(['driver']);
     if (jp) kids.push(jp);

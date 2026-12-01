@@ -148,31 +148,45 @@ def oppo_control_panel():
     return False
 
 
-def install_driver():
-    """OPPO Japan's 3.34.0 installer from the release zip (signed by Thesycon: passes Secure Boot). Windows asks."""
+def driver_installer():
+    """OPPO Japan's 3.34.0 installer from the release zip (signed by Thesycon: passes Secure Boot)."""
     folder = Release.part("0-USB-driver")
     exe = next((os.path.join(folder, f) for f in os.listdir(folder) if f.lower().endswith(".exe")), None)
     if not exe:
         raise RuntimeError("driver_installer_missing")
-    subprocess.Popen([exe])
+    return exe
+
+
+def start_driver_install():
+    """Runs it as administrator (Windows asks first), silently (/S): it installs the driver and its control panel."""
+    exe = driver_installer()
+    try:
+        os.startfile(exe, "runas", "/S")
+    except OSError as ex:
+        if getattr(ex, "winerror", None) == 1223:          # "No" to Windows' question
+            raise RuntimeError("not_allowed")
+        raise
     return os.path.basename(exe)
 
 
+DRIVER_DIR = r"$env:ProgramFiles\OPPO\OPPO_USB_Audio_Driver"
+
+
 def uninstall_driver():
-    """Removes OPPO's driver packages from the driver store (administrator)."""
-    infs = []
-    for inf in glob.glob(os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "INF", "oem*.inf")):
-        try:
-            with open(inf, "rb") as f:
-                raw = f.read(200000)
-            text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("latin-1")
-        except (OSError, UnicodeDecodeError):
-            continue
-        if "VID_22D9&PID_0461" in text.upper():
-            infs.append(os.path.basename(inf))
-    if not infs:
-        return True
-    return run_elevated("; ".join("pnputil /delete-driver %s /uninstall /force | Out-Null" % i for i in infs))
+    """OPPO's own uninstaller, silently and in place (its folder, its entry in Installed apps, the driver), then
+    whatever it left in Windows' driver store. Administrator (Windows asks). True when it ran to the end."""
+    return run_elevated(r"""
+Stop-Process -Name OPPOUSBAudioCplApp -Force -ErrorAction SilentlyContinue
+$d = "%s"
+if (Test-Path "$d\uninstall.exe") {
+  Start-Process "$d\uninstall.exe" -ArgumentList '/S', "_?=$d" -Wait
+  Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue
+  $parent = Split-Path $d
+  if (-not (Get-ChildItem $parent -ErrorAction SilentlyContinue)) { Remove-Item $parent -ErrorAction SilentlyContinue }
+}
+Get-ChildItem "$env:SystemRoot\INF\oem*.inf" | Where-Object { (Get-Content $_.FullName -Raw) -match 'VID_22D9&PID_0461' } |
+  ForEach-Object { pnputil /delete-driver $_.Name /uninstall /force | Out-Null }
+""" % DRIVER_DIR)
 
 
 # ------------------------------------------------------------------------------------------------ OPPO's update tool

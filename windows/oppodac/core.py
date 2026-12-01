@@ -149,7 +149,22 @@ class Real:
 
     @classmethod
     def install_driver(cls):
-        return {"started": windev.install_driver()}
+        """OPPO's installer as administrator, silently; done once Windows has the driver."""
+        def work(job):
+            job.add("OPPO's driver installer (3.34.0, signed by Thesycon): Windows asks for administrator rights")
+            name = windev.start_driver_install()
+            job.add("started: " + name)
+            end = time.time() + 300
+            while time.time() < end:
+                time.sleep(2)
+                pkg = windev.driver_package()
+                if pkg:
+                    forget("driver", "device", "format")
+                    job.add("driver %s installed (%s)" % (pkg.get("version"), pkg.get("inf")))
+                    job.progress(1.0)
+                    return {}
+            raise RuntimeError("driver_timeout")
+        return Job.start("driver", work)
 
     @classmethod
     def set_format_mode(cls, mode):
@@ -298,6 +313,7 @@ class Real:
                     job.add("firmware: %s" % ("already 1.18" if d.get("present") else "DAC not connected, left as it is"))
             if driver:
                 job.add("OPPO's driver: removed" if windev.uninstall_driver() else "OPPO's driver: not removed (refused)")
+                forget("driver", "device", "format")
             return {}
         return Job.start("reset", work)
 
