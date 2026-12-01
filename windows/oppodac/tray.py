@@ -6,9 +6,13 @@ import threading
 from .common import Settings, log, resource
 
 TEXT = {
-    "fr": {"open": "Ouvrir OPPO DAC 7.1", "format": "Format du pilote", "channels": "%d canaux, %d bits",
+    "fr": {"upd_title": "OPPO DAC 7.1 : mise à jour", "upd_app": "l’application %s", "upd_fw": "le firmware du DAC %s",
+           "upd_patch": "le patch du lecteur %s", "upd_text": "Disponible : %s. Ouvrez OPPO DAC 7.1 › Mises à jour.",
+           "open": "Ouvrir OPPO DAC 7.1", "format": "Format du pilote", "channels": "%d canaux, %d bits",
            "rate": "Fréquence : %s", "none": "DAC non branché", "quit": "Quitter"},
-    "en": {"open": "Open OPPO DAC 7.1", "format": "Driver format", "channels": "%d channels, %d-bit",
+    "en": {"upd_title": "OPPO DAC 7.1: an update", "upd_app": "the app %s", "upd_fw": "the DAC firmware %s",
+           "upd_patch": "the player patch %s", "upd_text": "Available: %s. Open OPPO DAC 7.1 › Updates.",
+           "open": "Open OPPO DAC 7.1", "format": "Driver format", "channels": "%d channels, %d-bit",
            "rate": "Sample rate: %s", "none": "DAC not connected", "quit": "Quit"},
 }
 
@@ -75,6 +79,7 @@ def run(impl, open_window, quit_app):
     icon = _sharp(pystray)("oppo-dac-71", image, "OPPO DAC 7.1", menu)
     threading.Thread(target=icon.run, daemon=True).start()
     threading.Thread(target=promote, daemon=True).start()
+    threading.Thread(target=watch_updates, args=(impl, icon), daemon=True).start()
     log("icon by the clock: on")
     return icon
 
@@ -133,3 +138,47 @@ def promote():
         except OSError:
             return                                              # (no such key: Windows 10, the icon shows as it is)
         time.sleep(10)
+
+
+def updates(state):
+    """What the release has that this PC, the DAC and the player have not: [(kind, version)] (as the page counts them)."""
+    from .common import version_key
+    r, out = state.get("release") or {}, []
+    newer = lambda a, b: bool(a and b and version_key(a) and version_key(b) and version_key(a) > version_key(b))
+    if newer(r.get("app"), (state.get("app") or {}).get("version")):
+        out.append(("upd_app", r["app"]))
+    fw = (state.get("device") or {}).get("firmware")
+    if fw and r.get("firmware") and fw != r["firmware"] and str(fw).startswith("3."):
+        out.append(("upd_fw", r["firmware"]))
+    if newer(r.get("patch"), (state.get("patch") or {}).get("version")):
+        out.append(("upd_patch", r["patch"]))
+    return out
+
+
+def watch_updates(impl, icon, first=120, every=6 * 3600):
+    """A Windows notification by the clock when something new is out (once per version, while "check for updates"
+    is on): the app, the DAC firmware (the DAC on 3.x only: OPPO's 1.18 is a choice), the player patch."""
+    import json
+    import time
+    from .common import data_dir
+    seen_file = os.path.join(data_dir(), "notified.json")
+    time.sleep(first)
+    while True:
+        try:
+            if Settings.get().get("check_updates"):
+                found = updates(impl.state())
+                try:
+                    with open(seen_file, encoding="utf-8") as f:
+                        seen = json.load(f)
+                except (OSError, ValueError):
+                    seen = []
+                new = [u for u in found if "%s %s" % u not in seen]
+                if new:
+                    t = TEXT[_lang()]
+                    icon.notify(t["upd_text"] % ", ".join(t[k] % v for k, v in found), t["upd_title"])
+                    with open(seen_file, "w", encoding="utf-8") as f:
+                        json.dump(sorted(set(seen) | {"%s %s" % u for u in found}), f)
+                    log("updates told by the clock:", ", ".join("%s %s" % u for u in found))
+        except Exception as ex:          # noqa: BLE001 - offline: next time
+            log("update check by the clock:", repr(ex))
+        time.sleep(every)
