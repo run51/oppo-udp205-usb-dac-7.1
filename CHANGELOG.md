@@ -2,6 +2,9 @@
 
 ## v3.40
 
+Windows app 0.1.3 (1 December 2026, same firmware):
+- the jailbreak page switches an OPPO in standby on, to read its firmware (and so its region) by itself.
+
 Windows app 0.1.2 (1 December 2026, same firmware):
 - after an update, the window already open takes the new version instead of a second window opening;
 - a warning when the player patch was installed but did not start (another mod took its start-up slot), with the way

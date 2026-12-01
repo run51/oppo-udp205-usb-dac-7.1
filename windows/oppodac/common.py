@@ -10,7 +10,7 @@ import urllib.request
 import zipfile
 
 APP_NAME = "OPPO DAC 7.1"
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 REPO = "run51/oppo-udp205-usb-dac-7.1"
 UA = "OPPO-DAC-Windows/" + VERSION
 
