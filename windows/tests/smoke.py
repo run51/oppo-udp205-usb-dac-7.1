@@ -98,6 +98,18 @@ def main():
         assert len(st["formats"]) == 3 and st["current"] == 65537, st
         assert call("stream", {"id": 65538})["stream"]["current"] == 65538
         assert call("stream", {"id": 1}, ok=False)["error"] == "unknown_format"
+        # the all-in-one jailbreak stick: refused on an exFAT stick and an unknown region, made on a FAT32 one
+        assert call("jailbreak/stick", {"drive": "F:\\", "region": "USA"}, ok=False)["error"] == "stick_not_fat32"
+        assert call("jailbreak/stick", {"drive": "E:\\", "region": "XX"}, ok=False)["error"] == "unknown_region"
+        call("jailbreak/stick", {"drive": "E:\\", "region": "USA"})
+        wait_job("jailbreak")
+        for _ in range(30):
+            r = call("jailbreak/stick?drive=E%3A%5C")
+            if r["done"]:
+                break
+            time.sleep(0.5)
+        assert r["jailbroken"] and r["patched"] and r["backup"]["files"] == 24, r
+        call("job/clear", {})
         # the jailbreak answer, kept
         assert call("settings", {"jailbreak": True})["settings"]["jailbreak"] is True
         # the driver page (OPPO's control panel): read, then a channel's volume and mute

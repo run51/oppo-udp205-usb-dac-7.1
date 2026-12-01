@@ -80,6 +80,8 @@ class Page(BaseHTTPRequestHandler):
                 return self.send(200, Impl.patch_ssh())
             if url.path == "/api/patch/stick":
                 return self.send(200, Impl.stick_result((q.get("drive") or [""])[0]))
+            if url.path == "/api/jailbreak/stick":
+                return self.send(200, Impl.jailbreak_result((q.get("drive") or [""])[0]))
             if url.path == "/api/log":
                 return self.send(200, {"log": LOG[-200:]})
             if url.path.startswith("/api/"):
@@ -120,6 +122,8 @@ class Page(BaseHTTPRequestHandler):
                 return self.send(200, Impl.test_channel(str(b.get("channel") or "")))
             if path == "/api/patch/network":
                 return self.send(200, Impl.patch_network(bool(b.get("uninstall")), str(b.get("server") or "") or None))
+            if path == "/api/jailbreak/stick":
+                return self.send(200, Impl.jailbreak_stick(str(b.get("drive") or ""), str(b.get("region") or "")))
             if path == "/api/patch/stick":
                 return self.send(200, Impl.patch_stick(str(b.get("drive") or ""), bool(b.get("uninstall"))))
             if path == "/api/firmware":

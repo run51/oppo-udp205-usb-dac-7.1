@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from . import oppo, tones, tusb, windev
+from . import jailbreak, oppo, tones, tusb, windev
 from .common import APP_NAME, VERSION, Release, Settings, data_dir, http_get, log, version_key
 from .jobs import Job
 
@@ -287,6 +287,56 @@ class Real:
     @classmethod
     def stick_result(cls, drive):
         return {"result": oppo.Patch.stick_result(drive)}
+
+    # ---------------------------------------------------------------------------------------------- the jailbreak stick
+
+    @classmethod
+    def check_stick(cls, drive):
+        d = next((x for x in windev.removable_drives() if (x.get("drive") or "").upper() == drive.upper()), None)
+        if not d:
+            raise RuntimeError("no_such_drive")
+        if (d.get("fs") or "").upper() != "FAT32":
+            raise RuntimeError("stick_not_fat32")
+        return d
+
+    @classmethod
+    def jailbreak_stick(cls, drive, region):
+        """The all-in-one stick (jailbreak.py): the player's backup, the jailbreak, the player patch."""
+        if region not in jailbreak.PACKAGES:
+            raise RuntimeError("unknown_region")
+        d = cls.check_stick(drive)
+        room = (d.get("free") or 0) + cls.stick_reclaim(drive)
+        if room < jailbreak.NEEDED_MB * 1000000:
+            raise RuntimeError("stick_too_small")
+        url = cls.server_url()
+
+        def work(job):
+            files = oppo.Patch.files()
+            if url:
+                files["oppo-dac71/server.conf"] = oppo.Patch.server_conf(url)
+            job.add("player patch of the release: %d files%s" % (len(files), ", updates from " + url if url else ""))
+            jailbreak.write_stick(drive, region, files, job.add, lambda x: job.progress(x, "stick"))
+            job.add("the stick is ready: OPPO off, the stick at the back, switch on, leave it until the tray opens")
+            return {"drive": drive}
+        return Job.start("jailbreak", work, drive=drive, region=region)
+
+    @staticmethod
+    def stick_reclaim(drive):
+        """Bytes an earlier all-in-one stick holds there (written again)."""
+        n = 0
+        for base in (drive, os.path.join(drive, "NAND_backup")):
+            try:
+                for f in os.listdir(base):
+                    p = os.path.join(base, f)
+                    if os.path.isfile(p) and (base != drive or f.upper().startswith(("MAIN20X", "UDP20X"))):
+                        n += os.path.getsize(p)
+            except OSError:
+                pass
+        return n
+
+    @classmethod
+    def jailbreak_result(cls, drive):
+        return jailbreak.read_stick(drive)
 
     # ---------------------------------------------------------------------------------------------- the firmware
 

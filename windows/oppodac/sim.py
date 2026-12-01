@@ -20,6 +20,10 @@ IP = "192.168.1.40"
 LATEST = {"firmware": "3.40", "patch": "1.1", "app": "0.1.1"}
 
 
+def job_progress(name, i):
+    return (0.05 + 0.3 * (i + 1) / 10) if name.startswith("MAIN") else (0.35 + 0.3 * (i + 1) / 10)
+
+
 class Sim:
     simulated = True
     lock = threading.Lock()
@@ -145,7 +149,8 @@ class Sim:
     # Windows
     @classmethod
     def drives(cls):
-        return [{"drive": "E:\\", "label": "CLE USB", "fs": "FAT32", "size": 16008609792, "free": 15800000000}]
+        return [{"drive": "E:\\", "label": "CLE USB", "fs": "FAT32", "size": 16008609792, "free": 15800000000},
+                {"drive": "F:\\", "label": "SANDISK", "fs": "exFAT", "size": 64023257088, "free": 60000000000}]
 
     @classmethod
     def install_driver(cls):
@@ -280,6 +285,49 @@ class Sim:
             return {"result": "OPPO UDP-205 USB DAC 7.1 player patch 1.1: REMOVED. Remove the USB stick."}
         cls.w["patch"], cls.w["mchfix"] = LATEST["patch"], "on"
         return {"result": "OPPO UDP-205 USB DAC 7.1 player patch 1.1: INSTALLED (hooked in /mnt/ubi_boot/bdpprog). Remove the USB stick."}
+
+    # the all-in-one jailbreak stick
+    @classmethod
+    def jailbreak_stick(cls, drive, region):
+        from .jailbreak import PACKAGES
+        if region not in PACKAGES:
+            raise RuntimeError("unknown_region")
+        if drive.upper().startswith("F"):
+            raise RuntimeError("stick_not_fat32")
+
+        def work(job):
+            job.add("player patch of the release: 9 files, updates from http://192.168.1.20:8099/")
+            job.add("MEGA: the %s package" % region)
+            for name, n in (("MAIN20XCN_RU.bin", 138), (PACKAGES[region][2][0], 138)):
+                job.add("downloading %s (%d MB)" % (name, n))
+                for i in range(10):
+                    time.sleep(0.25)
+                    job.progress(job_progress(name, i), "stick")
+                job.add("%s: checked (SHA-256)" % name)
+            job.add("writing the stick %s" % drive)
+            for i in range(8):
+                time.sleep(0.25)
+                job.progress(0.65 + 0.33 * i / 8, "stick")
+            job.add("  AutoScript: all.sh, jb_stk_bdpprog.sh, the player patch")
+            job.add("the stick is ready: OPPO off, the stick at the back, switch on, leave it until the tray opens")
+            job.progress(1.0)
+            cls.stick[drive] = {"jailbreak": True, "at": time.time()}
+            return {"drive": drive}
+        return Job.start("jailbreak", work, drive=drive, region=region)
+
+    @classmethod
+    def jailbreak_result(cls, drive):
+        s = cls.stick.get(drive)
+        if not s or not s.get("jailbreak") or time.time() - s["at"] < 8:
+            return {"setup": None, "jailbreak": None, "patch": None, "done": False, "jailbroken": False, "patched": False, "backup": None}
+        cls.w["ssh"] = False
+        cls.w["patch"], cls.w["mchfix"] = LATEST["patch"], "on"
+        return {"setup": "start 1: OPPO's own firmware\nbackup of the player's memory\nbackup: done\njailbreak (Auto_jb)\n"
+                         "jailbreak: started, the player updates and restarts by itself (then the patch)\nstart 2: jailbroken\n"
+                         "patch: INSTALLED\nALL DONE",
+                "jailbreak": "Jailbreak installation\nJB successfuly done", "done": True, "jailbroken": True, "patched": True,
+                "patch": "OPPO UDP-205 USB DAC 7.1 player patch 1.1: INSTALLED (hooked in /mnt/ubi_boot/bdpprog). Remove the USB stick.",
+                "backup": {"files": 24, "size": 514600000, "kept": "C:\\Users\\you\\AppData\\Local\\OPPO DAC 7.1\\player-backup\\3f2a9c71d0_2026-12-01_2140"}}
 
     # the firmware
     @classmethod
