@@ -7,7 +7,8 @@ plus this release's player patch, chained by all.sh:
       (the dd list of the thread's "NAND dump" AutoScript), then Auto_jb: OPPO's firmware update started from the
       stick with the jailbroken main program swapped in; the player updates and restarts by itself;
   2nd start (jailbroken): the player patch (AutoScript/install.sh, as on a patch stick); then the tray opens.
-This app provides neither the jailbreak nor OPPO's firmware: it fetches the files from where the thread links them.
+This app provides neither the jailbreak nor OPPO's firmware: it fetches the files, unchanged, from the project's files
+repository (run51/oppo-udp20x-files, release files-v1), else from where the thread links them (MEGA).
 Back on the PC, read_stick() reads the logs and keeps the backup in the app's data."""
 import base64
 import hashlib
@@ -21,6 +22,10 @@ import urllib.request
 from .common import data_dir, log
 
 POST = "https://www.avforums.com/threads/free-oppo-and-clones-jailbreak.2332399/"
+# where the files are kept (the same, unchanged, checked by the same SHA-256): first the release of the project's
+# files repository, then the thread's MEGA links
+FILES = "https://github.com/run51/oppo-udp20x-files/releases/download/files-v1/"
+ASSET = {"AutoScript/jb_stk_bdpprog.sh": {"EUBO": "jb_stk_bdpprog-EUBO.sh", "USBO": "jb_stk_bdpprog-USBO.sh"}}
 MAIN = ("MAIN20XCN_RU.bin", 138015408, "8c7c1c709771c139df60b82b991c2f1b0f15223e7d70589e10ab104b9d6a6e8f")
 SCRIPT = ("AutoScript/jb_stk_bdpprog.sh", 3229, "9e41b0982b356178142a34450de29c62f4531e3ec8d5f2c9f4217049e864a207")
 # region: (the player's firmware, the MEGA folder, OPPO's own firmware of that region, the package's script)
@@ -143,6 +148,31 @@ def _sha(path):
     return h.hexdigest()
 
 
+def _from_files(asset, local, size, digest, add, progress):
+    """The file from the project's files release; False (MEGA next) when it is not there or not the one expected."""
+    add("downloading %s (%d MB)" % (asset, size // 1000000))
+    try:
+        req = urllib.request.Request(FILES + asset, headers={"User-Agent": "OPPO-DAC-7.1"})
+        sha, done = hashlib.sha256(), 0
+        with urllib.request.urlopen(req, timeout=60) as r, open(local + ".part", "wb") as f:
+            for chunk in iter(lambda: r.read(1 << 20), b""):
+                sha.update(chunk)
+                f.write(chunk)
+                done += len(chunk)
+                progress(done / float(size))
+        if done == size and sha.hexdigest() == digest:
+            os.replace(local + ".part", local)
+            return True
+        add("  %s: not the file expected, left out" % asset)
+    except OSError as ex:
+        add("  not from the files release (%s)" % (getattr(ex, "code", None) or ex))
+    try:
+        os.remove(local + ".part")
+    except OSError:
+        pass
+    return False
+
+
 def fetch(region, add, progress):
     """The package's files in the app's data (downloaded once), each one checked: {path: local file}."""
     if region not in PACKAGES:
@@ -157,8 +187,11 @@ def fetch(region, add, progress):
     out = {}
     for path, size, digest in want:
         local = os.path.join(cache, *path.split("/"))
+        asset = ASSET.get(path, {}).get(region) or os.path.basename(path)
         if os.path.isfile(local) and os.path.getsize(local) == size and _sha(local) == digest:
             add("%s: already here, checked" % path)
+        elif _from_files(asset, local, size, digest, add, lambda x, b=before, s=size: progress((b + x * s) / total)):
+            add("%s: checked (SHA-256)" % path)
         else:
             if listing is None:
                 add("MEGA: the %s package (%s)" % (region, link.split("#")[0]))
