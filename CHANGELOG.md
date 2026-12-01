@@ -12,7 +12,7 @@ Windows app 0.1.1 (1 December 2026, same firmware):
   jailbreaks it (the community's Auto_jb, for its region) and installs the player patch; the reset page prepares the
   stick back to OPPO's own player firmware (Auto_ujb). Their files come from
   [oppo-udp20x-files](https://github.com/run51/oppo-udp20x-files), checked by SHA-256;
-- usable at phone width; fixes: an update over the running app, the DAC found again after OPPO's package goes.
+- its window: Edge, else Chrome or Brave, else a tab of the default browser; usable at phone width; fixes: an update over the running app, the DAC found again after OPPO's package goes.
 
 Player patch 1.1 (30 November 2026, same firmware):
 - also starts vidinfo on port 8436 (what the USB receiver and the DAC are given, for apps that show the signal chain),

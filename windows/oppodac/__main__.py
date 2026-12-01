@@ -36,13 +36,16 @@ def running(port):
 
 
 def open_window(url):
-    """Edge in app mode with a profile of its own: a window of its own, which ends the app when closed."""
-    candidates = [shutil.which("msedge")] + [os.path.join(os.environ.get(v, ""), r"Microsoft\Edge\Application\msedge.exe")
-                                             for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
-    edge = next((c for c in candidates if c and os.path.isfile(c)), None)
-    if edge:
-        profile = os.path.join(data_dir(), "window-sim" if SIMULATE else "window")   # each its own Edge
-        return subprocess.Popen([edge, "--app=" + url, "--user-data-dir=" + profile, "--no-first-run",
+    """A window of its own (app mode, a profile of its own: closing it ends the app): Edge, which Windows has, else
+    Chrome or Brave (the same engine); without any of them, a tab of the default browser."""
+    roots = [os.environ.get(v, "") for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")]
+    candidates = [shutil.which("msedge")] + [os.path.join(r, p) for p in (
+        r"Microsoft\Edge\Application\msedge.exe", r"Google\Chrome\Application\chrome.exe",
+        r"BraveSoftware\Brave-Browser\Application\brave.exe") for r in roots if r]
+    browser = next((c for c in candidates if c and os.path.isfile(c)), None)
+    if browser:
+        profile = os.path.join(data_dir(), "window-sim" if SIMULATE else "window")   # each its own browser
+        return subprocess.Popen([browser, "--app=" + url, "--user-data-dir=" + profile, "--no-first-run",
                                  "--no-default-browser-check", "--window-size=1240,860"])
     webbrowser.open(url)
     return None
