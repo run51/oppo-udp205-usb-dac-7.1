@@ -2,6 +2,12 @@
 
 ## v3.40
 
+Windows app 0.1.2 (1 December 2026, same firmware):
+- after an update, the window already open takes the new version instead of a second window opening;
+- a warning when the player patch was installed but did not start (another mod took its start-up slot), with the way
+  to install it again;
+- sizes in GB in English.
+
 Windows app 0.1.1 (1 December 2026, same firmware):
 - a real installer (`OPPO-DAC-7.1-Setup-0.1.1.exe`): OPPO's driver 3.34.0 alone (no OPPO control panel), the app in
   Program Files, start with Windows by the clock; it removes OPPO's own package first, and its uninstaller the driver;
