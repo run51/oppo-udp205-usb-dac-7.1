@@ -233,20 +233,20 @@ class Sim:
             raise RuntimeError("no_oppo_driver")
         job.set(before=w["firmware"], target=target)
         job.add("DAC now: %s" % w["firmware"])
-        job.add("OPPO's update tool ready: %s" % target)
-        time.sleep(1)
-        job.add("update started")
         size = 65536 if target == "3.40" else 105216
-        for line in ("Device opened.", "Ready for firmware update from version %s to %s." % (w["firmware"], target),
-                     "Entering upgrade mode...", "Upgrading firmware..."):
-            time.sleep(0.6)
-            job.add("OPPO's tool: " + line)
+        job.add("firmware %s: %s (%d bytes)" % (target, "oppo205_xmos_mch_0340.bin" if target == "3.40" else "fw_udp205_dac_build0118.bin", size))
+        for line in ("driver library: API 4.8", "devices on OPPO's driver: 1", "firmware loaded: %d bytes" % size,
+                     "update started", "DAC: initializing", "DAC: entering upgrade mode", "DAC: writing"):
+            time.sleep(0.4)
+            job.add(line)
         for k in range(1, 21):
-            time.sleep(0.35)
-            job.progress(0.05 + 0.85 * k / 20, "writing")
-        for line in ("%d of %d bytes transferred." % (size, size), "Starting firmware...", "Firmware upgrade finished successfully."):
-            time.sleep(0.6)
-            job.add("OPPO's tool: " + line)
+            time.sleep(0.3)
+            job.progress(0.1 + 0.8 * k / 20, "writing")
+            if k % 2 == 0:
+                job.add("  %d of %d bytes" % (size * k // 20, size))
+        job.add("DAC: starting the new firmware")
+        job.add("DAC: finished")
+        job.add("written: the DAC restarts")
         job.progress(0.92, "restart")
         time.sleep(1.5)
         w["firmware"] = target

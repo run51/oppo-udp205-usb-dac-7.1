@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from . import oppo, tones, windev
+from . import dfu, oppo, tones, windev
 from .common import APP_NAME, VERSION, Release, Settings, data_dir, http_get, log, version_key
 from .jobs import Job
 
@@ -274,64 +274,27 @@ class Real:
             before = d.get("firmware")
             job.set(before=before, target=target)
             job.add("DAC now: %s" % before)
-            exe = windev.prepare_dfu(target)
-            job.add("OPPO's update tool ready: %s" % os.path.basename(os.path.dirname(exe)))
-            cls.start_tool(job, exe)
-            return cls.follow_flash(job, target, before)
+            return cls.write_firmware(job, target)
         return Job.start("firmware", work, target=target)
 
     @classmethod
-    def start_tool(cls, job, exe):
-        """OPPO's update tool, hidden, its Start pressed by the app; shown only if the app cannot press it."""
-        windev.close_dfu()
-        windev.launch_dfu(exe)
-        windev.hide_dfu()
-        job.progress(0.02, "tool")
-        if windev.click_dfu_start():
-            job.add("update started")
-        else:
-            windev.show_dfu()
-            job.set(phase="waiting", waiting="click_start")
-            job.add("the update tool does not see the DAC: its window is shown, click Start once it does")
-
-    @classmethod
-    def follow_flash(cls, job, target, before):
-        """Until the DAC answers with `target`: the tool's progress bar and messages in the job's log."""
-        end, seen, popups, finished = time.time() + 600, [], [], False
+    def write_firmware(cls, job, target):
+        """The release's firmware written by the app (dfu.py, no window), then the DAC awaited with it."""
+        path = windev.firmware_file(target)
+        with open(path, "rb") as f:
+            image = f.read()
+        job.add("firmware %s: %s (%d bytes)" % (target, os.path.basename(path), len(image)))
+        dfu.write(image, job.add, lambda x: job.progress(x, "writing"))
+        job.add("written: the DAC restarts")
+        end = time.time() + 90
         while time.time() < end:
-            time.sleep(1)
-            info = windev.dfu_info()
-            if info:
-                for line in info["status"]:
-                    if line not in seen:
-                        seen.append(line)
-                        job.add("OPPO's tool: " + line)
-                        low = line.lower()
-                        if "finished successfully" in low:
-                            finished = True
-                        elif "fail" in low or "error" in low:
-                            windev.show_dfu()
-                            raise RuntimeError("flash_failed: " + line)
-                if info["progress"]:
-                    job.progress(0.05 + 0.85 * info["progress"], "writing")
-                    job.set(phase="running", waiting=None)
-            for p in windev.dfu_popups():
-                if p not in popups:
-                    popups.append(p)
-                    windev.show_dfu()
-                    job.add("OPPO's tool asks: " + " | ".join(p))
-                    job.set(waiting="tool_question", question=p)
+            time.sleep(1.5)
             now = windev.device()
-            if not now.get("present"):
-                job.progress(0.92, "restart")
-                continue
-            # done: the DAC answers with the new firmware (it may come back too fast to be seen gone)
-            if now.get("firmware") == target and (finished or before != target):
+            if now.get("present") and now.get("firmware") == target:
                 forget("device")
                 job.progress(1.0, "done")
                 job.add("DAC now: %s" % target)
-                windev.close_dfu()
-                return {"after": target, "waiting": None}
+                return {"after": target}
         raise RuntimeError("flash_timeout")
 
     # ---------------------------------------------------------------------------------------------- reset
@@ -354,9 +317,7 @@ class Real:
                 d = windev.device()
                 if d.get("present") and d.get("firmware") != "1.18":
                     job.add("firmware: back to OPPO's 1.18")
-                    exe = windev.prepare_dfu("1.18")
-                    cls.start_tool(job, exe)
-                    cls.follow_flash(job, "1.18", d.get("firmware"))
+                    cls.write_firmware(job, "1.18")
                     job.add("firmware: 1.18")
                 else:
                     job.add("firmware: %s" % ("already 1.18" if d.get("present") else "DAC not connected, left as it is"))

@@ -40,7 +40,7 @@
       s3_code52: 'Windows refuse le pilote (code 52, signature). Désinstalle l\'ancien pilote OPPO (Gestionnaire de périphériques), redémarre, puis installe celui-ci.',
       s3_generic: 'Le DAC utilise le pilote USB Audio de Windows : installe le pilote OPPO pour l\'ASIO, le DSD natif et la mise à jour du firmware.',
       s4_title: 'Firmware du DAC USB', s4_d: 'Le firmware USB DAC 7.1 donne 8 canaux au DAC. On peut revenir au firmware d\'OPPO quand on veut.',
-      now: 'aujourd\'hui', after: 'après', s4_b: 'Écrire le firmware %s', s4_confirm: 'Écrire le firmware %s dans le DAC ?', s4_confirm_d: 'L\'outil de mise à jour d\'OPPO s\'ouvre et écrit le firmware (environ une minute). Ne débranche rien pendant l\'écriture.',
+      now: 'aujourd\'hui', after: 'après', s4_b: 'Écrire le firmware %s', s4_confirm: 'Écrire le firmware %s dans le DAC ?', s4_confirm_d: 'L\'application écrit le firmware elle-même, sans autre fenêtre (environ une minute). Ne débranche rien pendant l\'écriture.',
       s4_input: 'L\'OPPO est sur l\'entrée %s : le DAC USB n\'apparaît que sur l\'entrée USB DAC.', s4_to_usb: 'Passer sur USB DAC', s4_yes: 'Oui, écrire', cancel: 'Annuler', s4_safe: 'Si l\'écriture est interrompue, la puce repart sur l\'image d\'usine d\'OPPO, qui n\'est jamais effacée : on peut toujours recommencer.',
       s4_have: 'Le DAC a le firmware %s.', s4_need_dev: 'Branche le port USB DAC de l\'OPPO sur ce PC, OPPO allumé sur l\'entrée USB DAC.', s4_need_drv: 'Il faut d\'abord le pilote OPPO (étape 3).',
       s5_title: 'Test des 8 canaux', s5_d: 'Touche une enceinte : deux bips après 4 secondes (l\'OPPO coupe le son au début de chaque flux USB).',
@@ -70,7 +70,7 @@
       e_no_oppo: 'Aucun OPPO choisi : l\'assistant le cherche.', e_no_ip_control: 'L\'OPPO ne répond pas au contrôle IP (port 23).', e_telnet: 'Telnet occupe le port 23 de l\'OPPO.',
       e_not_an_oppo: 'Ce n\'est pas un OPPO (pas de réponse à #QPW).', e_no_ssh: 'Pas de SSH sur l\'OPPO (jb_overlay avec USE_SSH).', e_oppo_auth: 'Mot de passe root refusé par l\'OPPO.',
       e_no_vidinfo: 'vidinfo ne répond pas (port 8436) : il vient avec le patch du lecteur.', e_no_device: 'Le DAC n\'est pas branché sur ce PC (ou l\'OPPO n\'est pas sur l\'entrée USB DAC).',
-      e_no_oppo_driver: 'Le pilote OPPO n\'est pas installé.', e_flash_timeout: 'Le DAC n\'est pas revenu avec le nouveau firmware. Regarde la fenêtre d\'OPPO.', e_flash_failed: 'L\'outil d\'OPPO signale un échec (sa fenêtre est affichée).', e_not_allowed: 'Windows n\'a pas eu l\'autorisation d\'administrateur.',
+      e_no_oppo_driver: 'Le pilote OPPO n\'est pas installé.', e_flash_timeout: 'Le DAC n\'est pas revenu avec le nouveau firmware dans le temps prévu.', e_flash_failed: 'Le DAC a refusé l\'écriture : rien n\'est perdu, il garde ou retrouve un firmware qui démarre (au pire l\'image d\'usine d\'OPPO).', e_dfu_status: 'Le pilote OPPO a refusé une étape de la mise à jour.', e_several_devices: 'Plusieurs DAC OPPO sont branchés : n\'en garde qu\'un.', e_firmware_missing: 'Le firmware manque dans la release.', e_dfu_api_version: 'La version du pilote OPPO n\'est pas celle attendue (3.34).', e_not_allowed: 'Windows n\'a pas eu l\'autorisation d\'administrateur.',
       e_no_control_panel: 'Le panneau OPPO est introuvable (pilote absent ?).', e_no_oppo_output: 'Aucune sortie audio OPPO dans Windows.', e_not_8_channels: 'Le DAC n\'offre pas 8 canaux : firmware 7.1 et format 8 canaux nécessaires.',
       e_no_device_seen: 'Le DAC n\'a encore jamais été branché sur ce PC : branche-le une fois (OPPO sur l\'entrée USB DAC).', e_unexpected: 'Erreur inattendue', e_driver_timeout: 'Le pilote n\'est pas apparu dans Windows au bout de 5 minutes.', e_driver_installer_missing: 'L\'installateur du pilote manque dans la release.', e_bad_server: 'Adresse de serveur invalide.', e_busy: 'Une autre tâche est en cours.', e_no_release: 'GitHub ne répond pas : vérifie la connexion.', e_not_windows: 'Fonction réservée à Windows.', e_no_app_update: 'Pas de nouvelle version de l\'application.',
       e_not_installed: 'La mise à jour ne marche que dans l\'application installée (.exe).', e_oppo_off: 'L\'OPPO est en veille.', e_network: 'L\'application ne répond plus.',
@@ -112,7 +112,7 @@
       s3_code52: 'Windows refuses the driver (code 52, signature). Uninstall the old OPPO driver (Device Manager), restart, then install this one.',
       s3_generic: 'The DAC uses Windows\' USB Audio driver: install OPPO\'s for ASIO, native DSD and the firmware update.',
       s4_title: 'USB DAC firmware', s4_d: 'The USB DAC 7.1 firmware gives the DAC 8 channels. Going back to OPPO\'s is possible at any time.',
-      now: 'now', after: 'after', s4_b: 'Write firmware %s', s4_confirm: 'Write firmware %s to the DAC?', s4_confirm_d: 'OPPO\'s update tool opens and writes the firmware (about a minute). Unplug nothing while it writes.',
+      now: 'now', after: 'after', s4_b: 'Write firmware %s', s4_confirm: 'Write firmware %s to the DAC?', s4_confirm_d: 'The app writes the firmware itself, no other window (about a minute). Unplug nothing while it writes.',
       s4_input: 'The OPPO is on its %s input: the USB DAC shows up on the USB DAC input only.', s4_to_usb: 'Switch to USB DAC', s4_yes: 'Yes, write it', cancel: 'Cancel', s4_safe: 'If writing stops halfway, the chip starts OPPO\'s factory image, never erased: you can always try again.',
       s4_have: 'The DAC has firmware %s.', s4_need_dev: 'Plug the OPPO\'s USB DAC port into this PC, the OPPO on its USB DAC input.', s4_need_drv: 'OPPO\'s driver first (step 3).',
       s5_title: 'Test of the 8 channels', s5_d: 'Touch a speaker: two beeps after 4 seconds (the OPPO mutes the start of every USB stream).',
@@ -142,7 +142,7 @@
       e_no_oppo: 'No OPPO chosen: Setup looks for it.', e_no_ip_control: 'The OPPO does not answer IP control (port 23).', e_telnet: 'Telnet holds the OPPO\'s port 23.',
       e_not_an_oppo: 'Not an OPPO (no answer to #QPW).', e_no_ssh: 'No SSH on the OPPO (jb_overlay with USE_SSH).', e_oppo_auth: 'The OPPO refused the root password.',
       e_no_vidinfo: 'vidinfo does not answer (port 8436): it comes with the player patch.', e_no_device: 'The DAC is not plugged into this PC (or the OPPO is not on its USB DAC input).',
-      e_no_oppo_driver: 'OPPO\'s driver is not installed.', e_flash_timeout: 'The DAC did not come back with the new firmware. See OPPO\'s window.', e_flash_failed: 'OPPO\'s tool reports a failure (its window is shown).', e_not_allowed: 'Windows was not given administrator rights.',
+      e_no_oppo_driver: 'OPPO\'s driver is not installed.', e_flash_timeout: 'The DAC did not come back with the new firmware in time.', e_flash_failed: 'The DAC refused the write: nothing is lost, it keeps or gets back a firmware that starts (OPPO\'s factory image at worst).', e_dfu_status: 'OPPO\'s driver refused a step of the update.', e_several_devices: 'Several OPPO DACs are plugged in: keep one.', e_firmware_missing: 'The firmware is missing from the release.', e_dfu_api_version: 'OPPO\'s driver is not the expected version (3.34).', e_not_allowed: 'Windows was not given administrator rights.',
       e_no_control_panel: 'OPPO\'s control panel not found (driver missing?).', e_no_oppo_output: 'No OPPO audio output in Windows.', e_not_8_channels: 'The DAC offers no 8 channels: firmware 7.1 and the 8-channel format needed.',
       e_no_device_seen: 'The DAC was never plugged into this PC: plug it in once (the OPPO on its USB DAC input).', e_unexpected: 'Unexpected error', e_driver_timeout: 'The driver did not show up in Windows within 5 minutes.', e_driver_installer_missing: 'The driver installer is missing from the release.', e_bad_server: 'Invalid server address.', e_busy: 'Another task is running.', e_no_release: 'GitHub does not answer: check the connection.', e_not_windows: 'Windows only.', e_no_app_update: 'No new version of the app.',
       e_not_installed: 'Updating works in the installed app (.exe) only.', e_oppo_off: 'The OPPO is in standby.', e_network: 'The app no longer answers.',
@@ -158,7 +158,8 @@
   function errText(code) {
     code = String(code || '');
     var base = code.split(':')[0];
-    return I18N[LANG]['e_' + base] || I18N.en['e_' + base] || code;
+    var text = I18N[LANG]['e_' + base] || I18N.en['e_' + base];
+    return text ? text + (code.length > base.length ? ' (' + code.slice(base.length + 1).trim() + ')' : '') : code;
   }
 
   // ---------------------------------------------------------------------------------------------- helpers
