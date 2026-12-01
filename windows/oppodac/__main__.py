@@ -3,6 +3,7 @@ the default browser). One copy at a time: a second start only shows the window a
   --simulate   no OPPO needed: made-up answers (also OPPODAC_SIMULATE=1)
   --no-window  the server only (tests)
   --tray       at Windows' start: by the clock (notification area), no window
+  --replace-oppo-panel / --restore-oppo-panel   the installer's steps (administrator)
   --port N     another port than 47205"""
 import os
 import shutil
@@ -47,6 +48,17 @@ def open_window(url):
 
 
 def main():
+    # the installer's steps (run as administrator): OPPO's panel off Windows' start, or given back at the uninstall
+    if "--replace-oppo-panel" in sys.argv or "--restore-oppo-panel" in sys.argv:
+        from . import windev
+        try:
+            if "--replace-oppo-panel" in sys.argv:
+                windev.replace_oppo_panel_here()
+            else:
+                windev.restore_oppo_panel_here()
+        except OSError as ex:
+            log("OPPO's panel:", repr(ex))
+        return
     port = int(arg("--port", DEFAULT_PORT + (1 if SIMULATE else 0)))
     url = "http://127.0.0.1:%d/" % port + ("?sim=1" if SIMULATE else "")
     at_start = "--tray" in sys.argv          # with Windows: by the clock, no window

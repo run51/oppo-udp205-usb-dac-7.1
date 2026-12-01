@@ -193,16 +193,15 @@ def driver_installer():
     return exe
 
 
-def start_driver_install():
-    """Runs it as administrator (Windows asks first), silently (/S): it installs the driver and its control panel."""
+def install_driver_elevated(replace_panel=True):
+    """OPPO's installer as administrator (Windows asks once), silently; then OPPO's panel, which it starts and puts
+    at Windows' start, is closed and taken off: no second icon by the clock. True when it ran to the end."""
     exe = driver_installer()
-    try:
-        os.startfile(exe, "runas", "/S")
-    except OSError as ex:
-        if getattr(ex, "winerror", None) == 1223:          # "No" to Windows' question
-            raise RuntimeError("not_allowed")
-        raise
-    return os.path.basename(exe)
+    script = ("$p = Start-Process -FilePath '%s' -ArgumentList '/S' -PassThru; $p.WaitForExit()\n"
+              "Start-Sleep 3\n" % exe.replace("'", "''"))
+    if replace_panel:
+        script += replace_panel_script()
+    return run_elevated(script, timeout=600)
 
 
 DRIVER_DIR = r"$env:ProgramFiles\OPPO\OPPO_USB_Audio_Driver"
@@ -238,15 +237,35 @@ def oppo_panel_autostart():
     return os.path.exists(os.path.expandvars(OPPO_PANEL_LINK))
 
 
-def replace_oppo_panel():
-    """OPPO's panel no longer starts with Windows (its shortcut kept in our data folder, for the reset) and is
-    closed now: this app takes its place by the clock. Administrator (the shortcut is for all users)."""
+def replace_panel_script():
+    """PowerShell (administrator): OPPO's panel closed and off Windows' start, its shortcut kept for the reset."""
     src = os.path.expandvars(OPPO_PANEL_LINK)
     keep = os.path.join(data_dir(), "oppo-panel-autostart.lnk")
-    return run_elevated(r"""
-Stop-Process -Name OPPOUSBAudioCplApp -Force -ErrorAction SilentlyContinue
-if (Test-Path -LiteralPath '%s') { Copy-Item -LiteralPath '%s' -Destination '%s' -Force; Remove-Item -LiteralPath '%s' -Force }
-""" % (src, src, keep, src))
+    return (r"Stop-Process -Name OPPOUSBAudioCplApp -Force -ErrorAction SilentlyContinue" "\n"
+            r"if (Test-Path -LiteralPath '%s') { Copy-Item -LiteralPath '%s' -Destination '%s' -Force; "
+            r"Remove-Item -LiteralPath '%s' -Force }" % (src, src, keep, src))
+
+
+def replace_oppo_panel():
+    """OPPO's panel no longer starts with Windows and is closed now: this app takes its place by the clock.
+    Administrator (the shortcut is for all users)."""
+    return run_elevated(replace_panel_script())
+
+
+def replace_oppo_panel_here():
+    """The same, from a process that already runs as administrator (the installer's step)."""
+    src = os.path.expandvars(OPPO_PANEL_LINK)
+    subprocess.run(["taskkill", "/f", "/im", "OPPOUSBAudioCplApp.exe"], capture_output=True, creationflags=NO_WINDOW)
+    if os.path.exists(src):
+        shutil.copyfile(src, os.path.join(data_dir(), "oppo-panel-autostart.lnk"))
+        os.remove(src)
+
+
+def restore_oppo_panel_here():
+    src = os.path.expandvars(OPPO_PANEL_LINK)
+    keep = os.path.join(data_dir(), "oppo-panel-autostart.lnk")
+    if os.path.exists(keep) and not os.path.exists(src):
+        shutil.copyfile(keep, src)
 
 
 def restore_oppo_panel():

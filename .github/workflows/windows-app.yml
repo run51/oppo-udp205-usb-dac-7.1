@@ -1,6 +1,7 @@
 # OPPO DAC 7.1 for Windows (windows/): tried end to end in simulation (from its source, then as the built .exe), built
-# on a Windows runner, kept as an artifact. When its version (windows/oppodac/common.py) is new, the .exe is attached to
-# the latest firmware release, where the app looks for its own updates (the older .exe is taken off).
+# on a Windows runner with its installer (Inno Setup), the installer tried (install, the installed app, uninstall), both
+# kept as artifacts. When its version (windows/oppodac/common.py) is new, the installer and the .exe are attached to the
+# latest firmware release, where the app looks for its own updates (the older ones are taken off).
 name: Windows app
 
 "on":
@@ -39,7 +40,16 @@ jobs:
       - name: Simulation, from the source
         run: python windows/tests/smoke.py
 
-      - name: Build the .exe
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $f = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest -UseBasicParsing https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe -OutFile $f
+          if ((Get-AuthenticodeSignature $f).Status -ne "Valid") { throw "Inno Setup's installer is not validly signed" }
+          $p = Start-Process $f -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/ALLUSERS" -PassThru; $p.WaitForExit()
+          if ($p.ExitCode -ne 0) { throw "Inno Setup not installed" }
+
+      - name: Build the .exe and its installer
         shell: pwsh
         run: |
           $env:PYTHON = (Get-Command python).Source
@@ -47,15 +57,26 @@ jobs:
 
       - name: Simulation, the .exe
         run: |
-          EXE=$(ls windows/dist/OPPO-DAC-7.1-*.exe)
+          EXE=$(ls windows/dist/OPPO-DAC-7.1-[0-9]*.exe)      # (not the installer, OPPO-DAC-7.1-Setup-…)
           echo "EXE=$EXE" >> "$GITHUB_ENV"
           echo "NAME=$(basename "$EXE")" >> "$GITHUB_ENV"
           python windows/tests/smoke.py "$EXE"
 
+      - name: The installer (install, the installed app, uninstall)
+        shell: pwsh
+        working-directory: windows
+        run: |
+          $env:PYTHON = (Get-Command python).Source
+          $setup = (Get-ChildItem dist\OPPO-DAC-7.1-Setup-*.exe).FullName
+          "SETUP=$setup" >> $env:GITHUB_ENV
+          ./tests/install_test.ps1 $setup
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.NAME }}
-          path: ${{ env.EXE }}
+          path: |
+            ${{ env.EXE }}
+            windows/dist/OPPO-DAC-7.1-Setup-*.exe
 
       - name: Attach to the latest release (a new version only)
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -66,7 +87,8 @@ jobs:
           TAG=$(git describe --tags --abbrev=0 --match 'v*')
           HAVE=$(gh release view "$TAG" --json assets --jq '.assets[].name')
           echo "$TAG has: $HAVE"
-          if echo "$HAVE" | grep -qx "$NAME"; then echo "$NAME already there"; exit 0; fi
-          gh release upload "$TAG" "$EXE"
+          SETUP_NAME=$(basename "$(ls windows/dist/OPPO-DAC-7.1-Setup-*.exe)")
+          if echo "$HAVE" | grep -qx "$NAME" && echo "$HAVE" | grep -qx "$SETUP_NAME"; then echo "$NAME and $SETUP_NAME already there"; exit 0; fi
           for old in $(echo "$HAVE" | grep -E '^OPPO-DAC-7\.1-.+\.exe$'); do gh release delete-asset "$TAG" "$old" -y; done
+          gh release upload "$TAG" "$EXE" windows/dist/$SETUP_NAME
           gh release view "$TAG" --json assets --jq '.assets[].name'

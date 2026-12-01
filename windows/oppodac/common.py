@@ -70,7 +70,7 @@ def write_json(path, value):
 class Settings:
     """settings.json in the data folder: the OPPO's address, its SSH password if not the default, choices."""
     DEFAULTS = {"oppo_ip": "", "oppo_password": "", "serve_patch": True, "patch_port": 8099,
-                "check_updates": True, "lang": ""}
+                "check_updates": True, "lang": "", "replace_oppo_panel": True}
     lock = threading.Lock()
 
     @classmethod
@@ -142,15 +142,19 @@ class Release:
                 return cached
             assets = rel.get("assets") or []
             z = next((a for a in assets if str(a.get("name", "")).endswith(".zip")), None)
-            exe = next((a for a in assets if re.match(r"^OPPO-DAC-7\.1-.+\.exe$", str(a.get("name", "")))), None)
+            exe = next((a for a in assets if re.match(r"^OPPO-DAC-7\.1-\d[^-]*(-[a-z]+)?\.exe$", str(a.get("name", "")))), None)
+            setup = next((a for a in assets if re.match(r"^OPPO-DAC-7\.1-Setup-.+\.exe$", str(a.get("name", "")))), None)
             app_version = None
-            if exe:
-                m = re.match(r"^OPPO-DAC-7\.1-(.+)\.exe$", exe["name"])
-                app_version = m.group(1) if m else None
+            for a in (setup, exe):
+                m = a and re.match(r"^OPPO-DAC-7\.1-(?:Setup-)?(.+)\.exe$", a["name"])
+                if m:
+                    app_version = m.group(1)
+                    break
             tag = rel.get("tag_name") or ""
             cls.info = {"tag": tag, "version": tag.lstrip("v"), "zip_url": z and z["browser_download_url"],
                         "stamp": z and "%s %s" % (z.get("updated_at"), z.get("size")),
                         "exe_url": exe and exe["browser_download_url"], "exe_name": exe and exe["name"],
+                        "setup_url": setup and setup["browser_download_url"], "setup_name": setup and setup["name"],
                         "app_version": app_version, "notes": rel.get("body") or "", "checked": int(time.time())}
             write_json(os.path.join(cls.folder(), "release.json"), cls.info)
             return cls.info

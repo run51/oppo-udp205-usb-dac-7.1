@@ -188,21 +188,22 @@ class Real:
 
     @classmethod
     def install_driver(cls):
-        """OPPO's installer as administrator, silently; done once Windows has the driver."""
+        """OPPO's installer as administrator, silently, OPPO's panel replaced by this app; done once Windows has it."""
         def work(job):
+            replace = Settings.get().get("replace_oppo_panel", True)
             job.add("OPPO's driver installer (3.34.0, signed by Thesycon): Windows asks for administrator rights")
-            name = windev.start_driver_install()
-            job.add("started: " + name)
-            end = time.time() + 300
-            while time.time() < end:
-                time.sleep(2)
-                pkg = windev.driver_package()
-                if pkg:
-                    forget("driver", "device", "format")
-                    job.add("driver %s installed (%s)" % (pkg.get("version"), pkg.get("inf")))
-                    job.progress(1.0)
-                    return {}
-            raise RuntimeError("driver_timeout")
+            job.progress(0.1)
+            if not windev.install_driver_elevated(replace):
+                raise RuntimeError("not_allowed")
+            pkg = windev.driver_package()
+            if not pkg:
+                raise RuntimeError("driver_timeout")
+            forget("driver", "device", "format")
+            job.add("driver %s installed (%s)" % (pkg.get("version"), pkg.get("inf")))
+            if replace:
+                job.add("OPPO's panel: closed and off Windows' start (this app is by the clock)")
+            job.progress(1.0)
+            return {}
         return Job.start("driver", work)
 
     @classmethod
@@ -229,6 +230,7 @@ class Real:
             ok = windev.replace_oppo_panel() if replace_oppo else windev.restore_oppo_panel()
             if not ok:
                 raise RuntimeError("not_allowed")
+            Settings.update(replace_oppo_panel=bool(replace_oppo))
         return {"panel": {"oppo_autostart": windev.oppo_panel_autostart(), "ours": windev.our_autostart()}}
 
     @classmethod
@@ -360,10 +362,28 @@ class Real:
     @classmethod
     def update_app(cls):
         rel = Release.check(force=True) or {}
-        if not rel.get("exe_url"):
-            raise RuntimeError("no_app_update")
         if not getattr(sys, "frozen", False):
             raise RuntimeError("not_installed")
+        installed = os.path.normcase(os.path.dirname(sys.executable)) == os.path.normcase(
+            os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", APP_NAME))
+        if installed and rel.get("setup_url"):
+            def by_setup(job):
+                """Installed: the new setup, silently, which starts the app again (/RELAUNCH)."""
+                job.add("downloading %s" % rel["setup_name"])
+                data = http_get(rel["setup_url"], timeout=300)
+                path = os.path.join(data_dir(), "update", rel["setup_name"])
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as f:
+                    f.write(data)
+                env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEI"))}
+                env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+                subprocess.Popen([path, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH"], env=env)
+                job.add("installing: the app restarts")
+                threading_exit()
+                return {}
+            return Job.start("app_update", by_setup)
+        if not rel.get("exe_url"):
+            raise RuntimeError("no_app_update")
 
         def work(job):
             job.add("downloading %s" % rel["exe_name"])

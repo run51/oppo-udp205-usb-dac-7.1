@@ -46,6 +46,8 @@ def main():
     assert free(PORT), "port %d busy" % PORT
     exe = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else None
     cmd = [exe] if exe else [sys.executable, "-m", "oppodac"]
+    import shutil
+    shutil.rmtree(os.path.join(HERE, ".smoke-data"), ignore_errors=True)        # each run from nothing
     env = dict(os.environ, OPPODAC_SIMULATE="1", OPPODAC_SIM="fresh", LOCALAPPDATA=os.path.join(HERE, ".smoke-data"))
     p = subprocess.Popen(cmd + ["--simulate", "--no-window", "--port", str(PORT)], cwd=os.path.dirname(HERE), env=env)
     try:
@@ -121,6 +123,8 @@ def main():
             assert ex.code == 403
         print("smoke test: OK")
     finally:
+        if os.name == "nt":          # a one-file .exe runs as two processes: both, or its file stays locked
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
         p.terminate()
         try:
             p.wait(10)

@@ -11,3 +11,10 @@ $version = (Select-String -Path oppodac\common.py -Pattern '^VERSION = "(.+)"').
     run.py
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 Get-Item "dist\OPPO-DAC-7.1-$version.exe" | ForEach-Object { "{0}  {1:N1} MB" -f $_.FullName, ($_.Length / 1MB) }
+# the installer (Inno Setup 6 or 7), when its compiler is there
+$iscc = @(foreach ($v in 7, 6) { "$env:ProgramFiles\Inno Setup $v\ISCC.exe"; "${env:ProgramFiles(x86)}\Inno Setup $v\ISCC.exe"; "$env:LOCALAPPDATA\Programs\Inno Setup $v\ISCC.exe" }) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($iscc) {
+    & $iscc /Q "/DAppVersion=$version" "/DAppExe=..\dist\OPPO-DAC-7.1-$version.exe" installer\oppodac.iss
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+    Get-Item "dist\OPPO-DAC-7.1-Setup-$version.exe" | ForEach-Object { "{0}  {1:N1} MB" -f $_.FullName, ($_.Length / 1MB) }
+} else { "no Inno Setup: the installer is not built" }
