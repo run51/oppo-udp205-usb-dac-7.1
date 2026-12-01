@@ -95,6 +95,8 @@ h2 { font: 600 15px/1.2 var(--display); margin: 0 0 12px; letter-spacing: -.005e
 .opt p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; }
 .item { display: grid; grid-template-columns: 34px 1fr auto; gap: 14px; align-items: center; padding: 14px 4px; border-bottom: 1px solid var(--line); }
 .item:last-child { border-bottom: 0; }
+.item.kv { grid-template-columns: minmax(0, 1fr) auto; }
+.item.kv select { max-width: 200px; }
 .ic { width: 34px; height: 34px; border-radius: 9px; background: var(--tint-2); display: grid; place-items: center; color: var(--muted); font: 600 11px var(--spec); }
 .ic svg { width: 18px; height: 18px; }
 .ic.ok { color: var(--ok); }

@@ -5,6 +5,14 @@
   // ---------------------------------------------------------------------------------------------- texts
   var I18N = {
     fr: {
+      nav_driver: 'Pilote USB', driver_sub: 'Ce que montrait le panneau d’OPPO, en plus complet : le pilote, la lecture, le volume de chaque canal, les tampons.',
+      dv_info: 'Pilote et DAC', dv_drv: 'Pilote', dv_api: 'API %s', dv_fw: 'Micrologiciel du DAC', dv_dev: 'Appareil USB', dv_play: 'Lecture', dv_rate: 'Fréquence', dv_rates: 'Fréquences acceptées : %s.',
+      dv_clock: 'Horloge', dv_locked: 'verrouillée', dv_unlocked: 'non verrouillée', dv_apps: 'Applications sur le DAC', dv_idle: 'aucune lecture', dv_streaming: 'lecture en cours', dv_wdm: '%s par Windows (WASAPI, DirectSound)', dv_asio: '%s en ASIO',
+      dv_vol: 'Volume du DAC', dv_vol_d: 'Le niveau numérique du DAC, avant les sorties analogiques (0 dB = intact, le plus fort possible). Windows règle le même volume général.', dv_master: 'Général', dv_mute: 'Couper', dv_unmute: 'Rétablir', dv_all0: 'Tout à 0 dB',
+      dv_ch: 'Avant gauche|Avant droite|Centre|Caisson|Surround gauche|Surround droite|Arrière gauche|Arrière droite',
+      dv_buf: 'Tampons', dv_usb: 'Mode USB', dv_usb_d: 'Plus le tampon est grand, plus la lecture est sûre (pas de craquements) et plus la latence augmente. Pour de la musique, « Sûr » ou plus ne coûte rien.',
+      dv_asio_buf: 'Tampon ASIO', dv_auto: 'Automatique', dv_samples: '%s échantillons', dv_min: 'Minimum à %s : %s échantillons.', dv_small: 'Ce tampon ASIO est plus petit que le minimum pour ce mode USB et cette fréquence : risque de craquements.',
+      dv_busy: 'Impossible pendant une lecture : arrêtez-la d’abord.', dv_buf_set: 'Réglé.', um_1: 'Latence minimale', um_2: 'Latence basse', um_4: 'Standard', um_8: 'Détendu', um_12: 'Fiable', um_16: 'Sûr', um_32: 'Très sûr', dv_ms: '%s ms', dv_none: 'Le DAC n’est pas branché, ou le pilote n’est pas installé.',
       nav_home: 'Tableau de bord', nav_setup: 'Assistant', nav_sound: 'Son et canaux', nav_signal: 'Signal',
       nav_oppo: 'Télécommande', nav_updates: 'Mises à jour', nav_reset: 'Remise à zéro', quit: 'Quitter',
       sim_mode: 'Mode simulation : aucun OPPO branché, les réponses sont inventées.', sim_fresh: 'Départ : rien d\'installé', sim_ready: 'Départ : tout est prêt',
@@ -35,8 +43,8 @@
       s2_stick_wait: 'En attente du résultat sur la clé %s…', s2_no_drive: 'Aucune clé USB. Branche-en une sur ce PC.', s2_not_fat: 'La clé %s est en %s : il faut du FAT32.',
       s2_have: 'Patch %s installé.', s2_from: 'mises à jour depuis %s', s2_server_q: 'D\'où le patch prendra-t-il ses mises à jour ?',
       s2_server_d: 'Aujourd\'hui il les demande à %s (OPPO USB Music, sans doute). Ce PC est %s : il ne les sert que quand l\'application tourne.', s2_keep: 'Garder %s', s2_this_pc: 'Ce PC', s2_read: 'Lire sur l\'OPPO', s2_auth: 'Mot de passe root de l\'OPPO (si ce n\'est pas celui de jb_overlay)', save: 'Enregistrer',
-      s3_title: 'Pilote OPPO', s3_d: 'Le pilote 3.34 d\'OPPO (signé Thesycon) : il passe avec Secure Boot, et donne l\'ASIO et le DSD natif.',
-      s3_b: 'Installer le pilote', s3_started: 'L\'installateur d\'OPPO est lancé : suis ses fenêtres, puis reviens ici.', s3_have: 'Pilote %s installé.',
+      s3_title: 'Pilote OPPO', s3_d: 'Le pilote 3.34 d\'OPPO, signé par Microsoft, vient avec OPPO DAC 7.1 : son installateur le pose, sans le panneau ni les outils d\'OPPO (cette application fait leur travail). Il donne l\'ASIO et le DSD natif.',
+      s3_b: 'Réinstaller le pilote', s3_started: 'L\'installateur d\'OPPO est lancé : suis ses fenêtres, puis reviens ici.', s3_have: 'Pilote %s installé.',
       s3_code52: 'Windows refuse le pilote (code 52, signature). Désinstalle l\'ancien pilote OPPO (Gestionnaire de périphériques), redémarre, puis installe celui-ci.',
       s3_generic: 'Le DAC utilise le pilote USB Audio de Windows : installe le pilote OPPO pour l\'ASIO, le DSD natif et la mise à jour du firmware.',
       s4_title: 'Firmware du DAC USB', s4_d: 'Le firmware USB DAC 7.1 donne 8 canaux au DAC. On peut revenir au firmware d\'OPPO quand on veut.',
@@ -48,7 +56,7 @@
       spk_fl: 'avant gauche', spk_fr: 'avant droite', spk_c: 'centre', spk_lfe: 'caisson', spk_sl: 'surround', spk_sr: 'surround', spk_bl: 'arrière', spk_br: 'arrière', you: 'toi',
       sound_sub: 'Le format que le pilote donne à Windows, et le test des enceintes.', fmt_name: '%s canaux, %s bits', fmt_set: 'Format : %s.', fmt_rate: 'Fréquence en cours : %s.', fmt_busy: 'Changer de format coupe le son un instant ; impossible pendant une lecture ASIO.',
       pn_title: 'Au démarrage de Windows', pn_ours: 'OPPO DAC 7.1 près de l\'horloge', pn_ours_d: 'L\'icône de l\'application dans la barre des tâches : format, fréquence, ouvrir. Sans fenêtre au démarrage.',
-      pn_oppo: 'Panneau OPPO', pn_oppo_on: 'Il démarre encore avec Windows (son icône près de l\'horloge). Cette application fait tout ce qu\'il fait.', pn_oppo_off: 'Remplacé par cette application : il ne démarre plus avec Windows.',
+      pn_oppo_pkg: 'Le paquet d\'OPPO (pilote avec son panneau) est installé : l\'installateur d\'OPPO DAC 7.1 le remplace par le seul pilote.', e_driver_with_installer: 'Le pilote vient avec l\'installateur d\'OPPO DAC 7.1 (OPPO-DAC-7.1-Setup) : installe l\'application avec lui.', pn_oppo: 'Panneau OPPO', pn_oppo_on: 'Il démarre encore avec Windows (son icône près de l\'horloge). Cette application fait tout ce qu\'il fait.', pn_oppo_off: 'Remplacé par cette application : il ne démarre plus avec Windows.',
       pn_replace: 'Le remplacer', pn_restore: 'Le remettre', r_panel: 'Remettre le panneau OPPO au démarrage', r_panel_d: 'Et retirer cette application du démarrage de Windows.', fmt_title: 'Format du pilote',
       fmt_m: 'Manuel', fmt_m_d: 'Le format choisi dans le panneau OPPO (onglet Format) reste : 8 canaux est recommandé.', fmt_a: 'Automatique', fmt_a_d: 'Le pilote choisit pour chaque morceau. JRiver se bloque quand il passe de 8 à 2 canaux.',
       recommended: 'recommandé', discouraged: 'déconseillé', fmt_panel: 'Ouvrir le panneau OPPO', fmt_formats: 'Les formats du panneau OPPO',
@@ -80,6 +88,14 @@
       oppo_name: 'OPPO UDP-205'
     },
     en: {
+      nav_driver: 'USB driver', driver_sub: 'What OPPO’s control panel showed, and more: the driver, playback, each channel’s volume, the buffers.',
+      dv_info: 'Driver and DAC', dv_drv: 'Driver', dv_api: 'API %s', dv_fw: 'DAC firmware', dv_dev: 'USB device', dv_play: 'Playback', dv_rate: 'Sample rate', dv_rates: 'Rates taken: %s.',
+      dv_clock: 'Clock', dv_locked: 'locked', dv_unlocked: 'not locked', dv_apps: 'Applications on the DAC', dv_idle: 'nothing playing', dv_streaming: 'playing', dv_wdm: '%s through Windows (WASAPI, DirectSound)', dv_asio: '%s through ASIO',
+      dv_vol: 'DAC volume', dv_vol_d: 'The DAC’s digital level, before the analogue outputs (0 dB = untouched, the loudest). Windows sets the same overall volume.', dv_master: 'Overall', dv_mute: 'Mute', dv_unmute: 'Unmute', dv_all0: 'All at 0 dB',
+      dv_ch: 'Front left|Front right|Centre|Subwoofer|Surround left|Surround right|Back left|Back right',
+      dv_buf: 'Buffers', dv_usb: 'USB mode', dv_usb_d: 'The larger the buffer, the safer the playback (no clicks) and the longer the latency. For music, “Safe” or above costs nothing.',
+      dv_asio_buf: 'ASIO buffer', dv_auto: 'Automatic', dv_samples: '%s samples', dv_min: 'Smallest at %s: %s samples.', dv_small: 'This ASIO buffer is below the smallest for this USB mode and rate: clicks are likely.',
+      dv_busy: 'Not possible while something plays: stop it first.', dv_buf_set: 'Set.', um_1: 'Minimum latency', um_2: 'Low latency', um_4: 'Standard', um_8: 'Relaxed', um_12: 'Reliable', um_16: 'Safe', um_32: 'Extra safe', dv_ms: '%s ms', dv_none: 'The DAC is not plugged in, or the driver is not installed.',
       nav_home: 'Dashboard', nav_setup: 'Setup', nav_sound: 'Sound & channels', nav_signal: 'Signal',
       nav_oppo: 'Remote', nav_updates: 'Updates', nav_reset: 'Reset', quit: 'Quit',
       sim_mode: 'Simulation: no OPPO connected, the answers are made up.', sim_fresh: 'Start: nothing installed', sim_ready: 'Start: all set',
@@ -110,8 +126,8 @@
       s2_stick_wait: 'Waiting for the result on stick %s…', s2_no_drive: 'No USB stick. Plug one into this PC.', s2_not_fat: 'Stick %s is %s: it must be FAT32.',
       s2_have: 'Patch %s installed.', s2_from: 'updates from %s', s2_server_q: 'Where should the patch get its updates?',
       s2_server_d: 'Today it asks %s (OPPO USB Music, most likely). This PC is %s: it serves them only while the app runs.', s2_keep: 'Keep %s', s2_this_pc: 'This PC', s2_read: 'Read it on the OPPO', s2_auth: 'The OPPO\'s root password (if not jb_overlay\'s)', save: 'Save',
-      s3_title: 'OPPO driver', s3_d: 'OPPO\'s 3.34 driver (signed by Thesycon): it passes Secure Boot and gives ASIO and native DSD.',
-      s3_b: 'Install the driver', s3_started: 'OPPO\'s installer is open: follow its windows, then come back here.', s3_have: 'Driver %s installed.',
+      s3_title: 'OPPO driver', s3_d: 'OPPO\'s 3.34 driver, signed by Microsoft, comes with OPPO DAC 7.1: its installer puts it in, without OPPO\'s panel and tools (this app does their work). It gives ASIO and native DSD.',
+      s3_b: 'Install the driver again', s3_started: 'OPPO\'s installer is open: follow its windows, then come back here.', s3_have: 'Driver %s installed.',
       s3_code52: 'Windows refuses the driver (code 52, signature). Uninstall the old OPPO driver (Device Manager), restart, then install this one.',
       s3_generic: 'The DAC uses Windows\' USB Audio driver: install OPPO\'s for ASIO, native DSD and the firmware update.',
       s4_title: 'USB DAC firmware', s4_d: 'The USB DAC 7.1 firmware gives the DAC 8 channels. Going back to OPPO\'s is possible at any time.',
@@ -123,7 +139,7 @@
       spk_fl: 'front left', spk_fr: 'front right', spk_c: 'centre', spk_lfe: 'subwoofer', spk_sl: 'surround', spk_sr: 'surround', spk_bl: 'back', spk_br: 'back', you: 'you',
       sound_sub: 'The format the driver gives Windows, and the speaker test.', fmt_name: '%s channels, %s-bit', fmt_set: 'Format: %s.', fmt_rate: 'Sample rate now: %s.', fmt_busy: 'Changing the format cuts the sound a moment; not possible during ASIO playback.',
       pn_title: 'At Windows\' start', pn_ours: 'OPPO DAC 7.1 by the clock', pn_ours_d: 'The app\'s icon in the taskbar: format, sample rate, open. No window at start.',
-      pn_oppo: 'OPPO\'s panel', pn_oppo_on: 'It still starts with Windows (its icon by the clock). This app does all it does.', pn_oppo_off: 'Replaced by this app: it no longer starts with Windows.',
+      pn_oppo_pkg: 'OPPO\'s package (the driver with its panel) is installed: the OPPO DAC 7.1 installer replaces it with the driver alone.', e_driver_with_installer: 'The driver comes with the OPPO DAC 7.1 installer (OPPO-DAC-7.1-Setup): install the app with it.', pn_oppo: 'OPPO\'s panel', pn_oppo_on: 'It still starts with Windows (its icon by the clock). This app does all it does.', pn_oppo_off: 'Replaced by this app: it no longer starts with Windows.',
       pn_replace: 'Replace it', pn_restore: 'Put it back', r_panel: 'Put OPPO\'s panel back at Windows\' start', r_panel_d: 'And take this app off Windows\' start.', fmt_title: 'Driver format',
       fmt_m: 'Manual', fmt_m_d: 'The format chosen in OPPO\'s control panel (Format tab) stays: 8 channels is recommended.', fmt_a: 'Automatic', fmt_a_d: 'The driver picks for each track. JRiver hangs when it goes from 8 to 2 channels.',
       recommended: 'recommended', discouraged: 'not recommended', fmt_panel: 'Open OPPO\'s control panel', fmt_formats: 'The formats of OPPO\'s panel',
@@ -221,9 +237,9 @@
   function icon(name) { return el('span', { html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">' + ICON[name] + '</svg>' }).firstChild; }
 
   // ---------------------------------------------------------------------------------------------- state
-  var S = null, PAGE = 'home', STEP = null, SIG = null, SIG_ERR = null, HIST = [], FOUND = null, FINDING = false, DRIVES = null;
+  var DRV = null, DRV_ERR = null, S = null, PAGE = 'home', STEP = null, SIG = null, SIG_ERR = null, HIST = [], FOUND = null, FINDING = false, DRIVES = null;
   var LOG_OPEN = true, CONFIRM = null, TESTED = {}, PLAYING = null, STICK = null, RESET = { patch: true, firmware: true, format: true, panel: true, driver: false };
-  var PAGES = ['home', 'setup', 'sound', 'signal', 'oppo', 'updates', 'reset'];
+  var PAGES = ['home', 'setup', 'sound', 'driver', 'signal', 'oppo', 'updates', 'reset'];
   try { var h = location.hash.slice(1); if (PAGES.indexOf(h) >= 0) PAGE = h; } catch (e) { /* none */ }
 
   function fwLatest() { return (S && S.release && S.release.firmware) || '3.40'; }
@@ -262,7 +278,7 @@
   function busyInput() { var a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'SELECT') && document.getElementById('main').contains(a); }
 
   // ---------------------------------------------------------------------------------------------- shell
-  function go(page) { PAGE = page; CONFIRM = null; try { history.replaceState(null, '', '#' + page); } catch (e) { /* none */ } render(); pollSignal(); }
+  function go(page) { PAGE = page; CONFIRM = null; try { history.replaceState(null, '', '#' + page); } catch (e) { /* none */ } render(); pollSignal(); pollDriver(); }
 
   function renderNav() {
     var nav = document.getElementById('nav');
@@ -295,7 +311,7 @@
     var y = window.scrollY;
     main.textContent = '';
     if (!S) { main.appendChild(el('p', { class: 'sub' }, [el('span', { class: 'spin' }), ' …'])); return; }
-    ({ home: pageHome, setup: pageSetup, sound: pageSound, signal: pageSignal, oppo: pageOppo, updates: pageUpdates, reset: pageReset })[PAGE](main);
+    ({ home: pageHome, setup: pageSetup, sound: pageSound, driver: pageDriver, signal: pageSignal, oppo: pageOppo, updates: pageUpdates, reset: pageReset })[PAGE](main);
     window.scrollTo(0, y);
   }
   function head(main, title, sub) { main.appendChild(el('h1', { text: title })); main.appendChild(el('p', { class: 'sub', text: sub })); }
@@ -565,11 +581,72 @@
     var startCard = el('div', { class: 'card', style: 'margin-top:14px' }, [el('h2', { text: t('pn_title') }),
       el('div', { class: 'row' }, [el('div', { style: 'flex:1;min-width:0' }, [el('b', { text: t('pn_ours') }), el('div', { class: 'd', text: t('pn_ours_d') })]),
         el('button', { class: 'toggle' + (p.ours ? ' on' : ''), onclick: function () { api('panel', { ours: !p.ours }).then(refresh).catch(fail); } })]),
-      p.oppo_autostart == null ? null : el('div', { class: 'row', style: 'margin-top:12px' }, [el('div', { style: 'flex:1;min-width:0' }, [el('b', { text: t('pn_oppo') }), el('div', { class: 'd', text: p.oppo_autostart ? t('pn_oppo_on') : t('pn_oppo_off') })]),
-        el('button', { class: 'btn small', text: p.oppo_autostart ? t('pn_replace') : t('pn_restore'), onclick: function () {
-          toast(t('fmt_admin'), true); api('panel', { replace_oppo: !!p.oppo_autostart }).then(refresh).catch(fail); } })])]);
+      p.oppo_package ? el('p', { class: 'note warn', text: t('pn_oppo_pkg') }) : null]);
     main.appendChild(el('div', { class: 'grid g2' }, [el('div', {}, [el('div', { class: 'card' }, kids), startCard]), testCard()]));
   }
+
+  // ---------------------------------------------------------------------------------------------- the driver (OPPO's control panel)
+  function pollDriver() {
+    if (PAGE !== 'driver') return;
+    api('driver').then(function (x) { DRV = x; DRV_ERR = null; if (!busyInput()) render(); })
+      .catch(function (e) { DRV = null; DRV_ERR = e.code || e.message; if (!busyInput()) render(); });
+  }
+  function setChannel(n, body) {
+    body.n = n;
+    return api('channel', body).then(function (r) { if (DRV) DRV.channels = r.channels; render(); }).catch(fail);
+  }
+  function pageDriver(main) {
+    head(main, t('nav_driver'), t('driver_sub'));
+    if (!DRV) { main.appendChild(el('p', { class: 'note warn', text: DRV_ERR ? (DRV_ERR === 'no_device_seen' ? t('dv_none') : errText(DRV_ERR)) : '…' })); return; }
+    var x = DRV, d = x.device || {}, c = x.clock || {}, cl = x.clients;
+    var line = function (k, v, m) { return el('div', { class: 'item kv' }, [el('div', {}, [el('div', { class: 'n', text: k }), m ? el('div', { class: 'm', text: m }) : null]), el('b', { text: v })]); };
+    var info = el('div', { class: 'card' }, [el('h2', { text: t('dv_info') }),
+      line(t('dv_drv'), x.driver || '—', t('dv_api', x.api || '?')),
+      line(t('dv_fw'), d.firmware || '—', d.product || ''),
+      line(t('dv_dev'), (d.vid || '') + ':' + (d.pid || ''), d.maker || '')]);
+    var apps = [];
+    if (cl) {
+      apps.push(cl.streaming ? pill('ok', t('dv_streaming')) : pill('', t('dv_idle')));
+      apps.push(el('div', { class: 'd', text: t('dv_wdm', cl.wdm) }), el('div', { class: 'd', text: t('dv_asio', cl.asio) }));
+    }
+    var play = el('div', { class: 'card' }, [el('h2', { text: t('dv_play') }),
+      line(t('dv_rate'), rateText(x.rate), (x.rates || []).length ? t('dv_rates', x.rates.map(rateText).join(', ')) : ''),
+      line(t('dv_clock'), c.name || '—', c.name ? (c.valid ? t('dv_locked') : t('dv_unlocked')) : ''),
+      el('div', { class: 'item kv' }, [el('div', {}, [el('div', { class: 'n', text: t('dv_apps') })].concat(apps.slice(1))), apps[0] || null])]);
+    // volume
+    var rows = (x.channels || []).map(function (ch) {
+      var name = ch.n === 0 ? t('dv_master') : (t('dv_ch').split('|')[ch.n - 1] || ch.name);
+      var r = el('input', { type: 'range', min: String(ch.min), max: String(ch.max), step: String(ch.step || 1), value: String(ch.db != null ? ch.db : 0), style: 'flex:1;min-width:0' });
+      var val = el('span', { class: 'd', style: 'width:64px;text-align:right', text: (ch.db != null ? ch.db : 0) + ' dB' });
+      r.oninput = function () { val.textContent = r.value + ' dB'; };
+      r.onchange = function () { r.blur(); setChannel(ch.n, { db: +r.value }); };
+      return el('div', { class: 'row', style: 'margin:6px 0;gap:10px' + (ch.n === 0 ? ';padding-bottom:8px;border-bottom:1px solid var(--line)' : '') }, [
+        el('b', { style: 'width:130px', text: name }), r, val,
+        el('button', { class: 'btn' + (ch.muted ? ' danger' : ''), style: 'min-width:90px', text: ch.muted ? t('dv_unmute') : t('dv_mute'), onclick: function () { setChannel(ch.n, { muted: !ch.muted }); } })]);
+    });
+    var vol = el('div', { class: 'card' }, [el('h2', { text: t('dv_vol') }), el('p', { class: 'd', style: 'margin:0 0 8px', text: t('dv_vol_d') })].concat(rows,
+      [el('div', { class: 'row', style: 'margin-top:10px' }, [el('span', { class: 'sp' }), el('button', { class: 'btn', text: t('dv_all0'), onclick: function () {
+        var p = Promise.resolve();
+        (x.channels || []).forEach(function (ch) { p = p.then(function () { return api('channel', { n: ch.n, db: 0, muted: false }); }); });
+        p.then(pollDriver).catch(fail);
+      } })])]));
+    // buffers
+    var asio = x.asio_buffer;
+    var buf = el('div', { class: 'card' }, [el('h2', { text: t('dv_buf') }),
+      bufferRow(t('dv_usb'), t('dv_usb_d'), x.usb_modes || [], x.usb_mode, function (m) { return t('um_' + m); }, 'usb_mode'),
+      bufferRow(t('dv_asio_buf'), x.asio_min ? t('dv_min', rateText(x.rate), x.asio_min) : '', x.asio_sizes || [], asio, function (n) { return n ? t('dv_samples', n) : t('dv_auto'); }, 'asio_buffer'),
+      asio && x.asio_min && asio < x.asio_min ? el('p', { class: 'note warn', text: t('dv_small') }) : null]);
+    main.appendChild(el('div', { class: 'grid g2' }, [el('div', {}, [info, el('div', { style: 'height:14px' }), play, el('div', { style: 'height:14px' }), buf]), vol]));
+  }
+  function bufferRow(name, desc, values, cur, label, key) {
+    var sel = el('select', { onchange: function () {
+      var body = {}; body[key] = +sel.value; sel.blur();
+      api('buffers', body).then(function (r) { DRV = r; toast(t('dv_buf_set'), true); render(); }).catch(fail);
+    } }, values.map(function (v) { var o = el('option', { value: String(v), text: label(v) }); if (v === cur) o.selected = true; return o; }));
+    if (values.indexOf(cur) < 0) sel.appendChild(el('option', { value: '', text: String(cur), selected: true, disabled: true }));
+    return el('div', { class: 'item kv' }, [el('div', {}, [el('div', { class: 'n', text: name }), desc ? el('div', { class: 'm', text: desc }) : null]), sel]);
+  }
+
 
   // ---------------------------------------------------------------------------------------------- signal
   function pageSignal(main) {
@@ -664,4 +741,6 @@
   setInterval(function () { if (jobRunning()) api('job').then(function (j) { S.job = j; if (!busyInput()) render(); }).catch(function () { /* next */ }); }, 800);
   setInterval(pollSignal, 2500);
   setInterval(pollStick, 3000);
+  setInterval(pollDriver, 2000);
+  pollDriver();
 })();

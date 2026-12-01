@@ -28,6 +28,11 @@ STATES = {0: "idle", 1: "initializing", 2: "entering upgrade mode", 3: "writing"
 
 
 def library_path():
+    """The driver's API library: the one installed with this app (next to it, in driver), else OPPO's own package's."""
+    import sys
+    own = os.path.join(os.path.dirname(sys.executable), "driver", "OPPOUSBAudioapi_x64.dll")
+    if os.path.isfile(own):
+        return own
     for p in glob.glob(os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "OPPO", "*", "OPPOUSBAudioapi_x64.dll")):
         return p
     return None
@@ -168,3 +173,150 @@ def set_stream_format(format_id):
         log("stream format set: %d" % int(format_id))
     finally:
         api.close(h)
+
+
+# ---- what OPPO's control panel shows and sets (read on the UDP-205 with driver 3.34.0: one clock, "OPPO Internal
+# Clock"; 8 output channels "Analogue 1..8" with volume and mute, -127..0 dB by 1 dB; channel 0 is the master) ----
+
+ENTRY_SIZE = 0x154          # TUsbAudioClockSource and TUsbAudioChannelProperty
+
+
+def _call(api, name, *args):
+    f = getattr(api.dll, name)
+    f.restype = ctypes.c_uint
+    return f(*args)
+
+
+def _text(raw, off, size):
+    return raw[off:off + size].decode("utf-16le", "ignore").split("\x00")[0]
+
+
+def _clock(raw):
+    cid, unit, pin, valid, rate = struct.unpack_from("<5I", raw)
+    return {"id": cid, "valid": bool(valid), "rate": rate, "name": _text(raw, 20, 320)}
+
+
+def panel():
+    """Everything OPPO's control panel shows, read only: driver and device, sample rate (and those the DAC takes),
+    clock, USB streaming mode and ASIO buffer, the applications using the DAC, volume and mute per channel."""
+    api = Api()
+    U = ctypes.c_uint
+    out = {"api": "%d.%d" % (api.version >> 16, api.version & 0xFFFF)}
+    h = api.open()
+    try:
+        di = ctypes.create_string_buffer(24)
+        if not _call(api, "TUSBAUDIO_GetDriverInfo", di):
+            v = struct.unpack_from("<6I", di.raw)
+            out["driver"], out["driver_flags"] = "%d.%d.%d" % v[2:5], v[5]
+        dp = ctypes.create_string_buffer(1040)
+        if not _call(api, "TUSBAUDIO_GetDeviceProperties", U(h), dp):
+            vid, pid, rev = struct.unpack_from("<3I", dp.raw)
+            out["device"] = {"vid": "%04X" % vid, "pid": "%04X" % pid, "firmware": "%x.%02x" % (rev >> 8, rev & 0xFF),
+                             "maker": _text(dp.raw, 268, 256), "product": _text(dp.raw, 524, 256)}
+        rate = U()
+        if not _call(api, "TUSBAUDIO_GetCurrentSampleRate", U(h), ctypes.byref(rate)):
+            out["rate"] = rate.value
+        rates, n = (U * 32)(), U()
+        if not _call(api, "TUSBAUDIO_GetSupportedSampleRates", U(h), U(32), rates, ctypes.byref(n)):
+            out["rates"] = list(rates[:n.value])
+        buf = ctypes.create_string_buffer(ENTRY_SIZE * 32)
+        if not _call(api, "TUSBAUDIO_GetSupportedClockSources", U(h), U(32), buf, ctypes.byref(n)):
+            out["clocks"] = [_clock(buf.raw[i * ENTRY_SIZE:]) for i in range(n.value)]
+        cur = ctypes.create_string_buffer(ENTRY_SIZE)
+        if not _call(api, "TUSBAUDIO_GetCurrentClockSource", U(h), cur):
+            out["clock"] = _clock(cur.raw)
+        mode, size, smallest = U(), U(), U()
+        if not _call(api, "TUSBAUDIO_GetUsbStreamingMode", ctypes.byref(mode)):
+            out["usb_mode"] = mode.value
+        if not _call(api, "TUSBAUDIO_GetASIOBufferSize", ctypes.byref(size)):
+            out["asio_buffer"] = size.value          # 0: automatic
+        if out.get("rate") and not _call(api, "TUSBAUDIO_GetMinimumASIOBufferSize", U(out["rate"]), ctypes.byref(smallest)):
+            out["asio_min"] = smallest.value
+        a, b, c = U(), U(), U()
+        if not _call(api, "TUSBAUDIO_GetClientInfo", U(h), ctypes.byref(a), ctypes.byref(b), ctypes.byref(c)):
+            out["clients"] = {"streaming": bool(a.value), "wdm": b.value, "asio": c.value}
+        out["channels"] = channels(api, h)
+    finally:
+        api.close(h)
+    out.update(buffer_choices(out))
+    return out
+
+
+def channels(api, h):
+    """Output volume and mute: the master (0) then each channel, in dB (1/256 dB in the driver)."""
+    U = ctypes.c_uint
+    buf, n = ctypes.create_string_buffer(ENTRY_SIZE * 64), U()
+    if _call(api, "TUSBAUDIO_GetChannelProperties", U(h), U(0), U(64), buf, ctypes.byref(n)):
+        return []
+    found = [{"n": 0, "name": "master"}]
+    for i in range(n.value):
+        raw = buf.raw[i * ENTRY_SIZE:]
+        idx, _inp, flags = struct.unpack_from("<3I", raw)
+        lo, hi, step = struct.unpack_from("<hhH", raw, 14)
+        found.append({"n": idx + 1, "name": _text(raw, 20, 320), "volume": bool(flags & 1), "mute": bool(flags & 2),
+                      "min": lo / 256, "max": hi / 256, "step": step / 256})
+    if len(found) > 1:
+        found[0].update({k: found[1][k] for k in ("volume", "mute", "min", "max", "step")})
+    for ch in found:
+        v, m = ctypes.c_short(), ctypes.c_int()
+        if not _call(api, "TUSBAUDIO_GetVolume", U(h), U(0), U(ch["n"]), ctypes.byref(v)):
+            ch["db"] = v.value / 256
+        if not _call(api, "TUSBAUDIO_GetMute", U(h), U(0), U(ch["n"]), ctypes.byref(m)):
+            ch["muted"] = bool(m.value)
+    return found
+
+
+def set_channel(n, db=None, muted=None):
+    """Volume (never above the DAC's maximum, 0 dB) and mute of the master (0) or one output channel (1..8)."""
+    api = Api()
+    U = ctypes.c_uint
+    h = api.open()
+    try:
+        ch = next((c for c in channels(api, h) if c["n"] == int(n)), None)
+        if not ch:
+            raise RuntimeError("unknown_channel")
+        if db is not None:
+            db = max(ch["min"], min(ch["max"], round(float(db) / ch["step"]) * ch["step"]))
+            api.check("volume", _call(api, "TUSBAUDIO_SetVolume", U(h), U(0), U(int(n)), ctypes.c_ushort(int(db * 256) & 0xFFFF)))
+            log("volume %s: %.0f dB" % (ch["name"], db))
+        if muted is not None:
+            api.check("mute", _call(api, "TUSBAUDIO_SetMute", U(h), U(0), U(int(n)), ctypes.c_ushort(1 if muted else 0)))
+            log("mute %s: %s" % (ch["name"], bool(muted)))
+        return channels(api, h)
+    finally:
+        api.close(h)
+
+
+# USB streaming modes, as OPPO's control panel offers them (the value is what the driver takes; "Minimum latency" and
+# a 64-sample ASIO buffer only when the driver's flags have no 0x4)
+USB_MODES = (1, 2, 4, 8, 12, 16, 32)
+
+
+def buffer_choices(info):
+    """The USB modes and ASIO buffer sizes to offer (0 = automatic), from what panel() read."""
+    low = not (info.get("driver_flags", 0) & 4)
+    top = min(32768, max(info.get("rates") or [327680]) // 10)
+    sizes, n = [0], 64 if low else 128
+    while n <= top:
+        sizes.append(n)
+        n *= 2
+    return {"usb_modes": [m for m in USB_MODES if low or m != 1], "asio_sizes": sizes}
+
+
+def set_buffers(usb_mode=None, asio_buffer=None):
+    """The driver's USB streaming mode and ASIO buffer size (for every application, kept by the driver)."""
+    info = panel()
+    ch = buffer_choices(info)
+    if usb_mode is not None and int(usb_mode) not in ch["usb_modes"]:
+        raise RuntimeError("unknown_mode")
+    if asio_buffer is not None and int(asio_buffer) not in ch["asio_sizes"]:
+        raise RuntimeError("unknown_size")
+    api = Api()
+    api.devices()                              # (the calls below need an enumeration first)
+    if usb_mode is not None:
+        api.check("usb_mode", _call(api, "TUSBAUDIO_SetUsbStreamingMode", ctypes.c_uint(int(usb_mode))))
+        log("USB streaming mode: %d" % int(usb_mode))
+    if asio_buffer is not None:
+        api.check("asio_buffer", _call(api, "TUSBAUDIO_SetASIOBufferSize", ctypes.c_uint(int(asio_buffer))))
+        log("ASIO buffer: %d" % int(asio_buffer))
+    return panel()

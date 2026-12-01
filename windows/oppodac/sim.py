@@ -62,7 +62,7 @@ class Sim:
                                    {"id": 65538, "bits": 32, "channels": 2, "name": "OPPO UDP-205 USB DAC 7.1"},
                                    {"id": 65542, "bits": 24, "channels": 6, "name": "OPPO UDP-205 USB DAC 7.1"}],
                        "current": w.get("stream", 65537), "rate": 96000} if w["driver"] and w["device"] else None,
-            "panel": {"oppo_autostart": w.get("oppo_panel", True) if w["driver"] else None, "ours": w.get("ours", False)},
+            "panel": {"ours": w.get("ours", False), "oppo_package": False, "installed": True},
             "firewall": w.get("firewall", False) if st.get("serve_patch") else None,
             "job": Job.view(),
         }
@@ -150,12 +150,12 @@ class Sim:
     @classmethod
     def install_driver(cls):
         def work(job):
-            job.add("OPPO's installer started (3.34.0, signed by Thesycon)")
+            job.add("OPPO's driver 3.34.0 (signed by Microsoft): Windows asks for administrator rights")
             for i in range(1, 6):
                 time.sleep(0.8)
                 job.progress(i / 5)
             cls.w["driver"] = "3.34.0"
-            job.add("driver 3.34.0 installed")
+            job.add("driver 3.34.0 installed (oem14.inf), ASIO registered")
             return {}
         Job.start("driver", work)
         return {"started": "oppo_usb_dac_DriverSetup_v3.34.0.exe"}
@@ -175,12 +175,52 @@ class Sim:
         return {"stream": cls.state()["stream"]}
 
     @classmethod
+    def driver_panel(cls):
+        w = cls.w
+        if not (w["driver"] and w["device"]):
+            raise RuntimeError("no_device_seen")
+        chans = w.setdefault("chans", {n: [0.0, False] for n in range(9)})
+        ch = [dict({"n": n, "name": "master" if n == 0 else "Analogue %d" % n, "volume": True, "mute": True, "min": -127.0,
+                    "max": 0.0, "step": 1.0}, db=chans[n][0], muted=chans[n][1]) for n in range(9)]
+        return {"api": "4.8", "driver": "3.34.0", "rate": 96000, "rates": [44100, 48000, 88200, 96000, 176400, 192000],
+                "device": {"vid": "22D9", "pid": "0461", "firmware": w.get("firmware", "3.40"), "maker": "OPPO",
+                           "product": "OPPO UDP-205 USB DAC 7.1"},
+                "clocks": [{"id": 41, "valid": True, "rate": 96000, "name": "OPPO Internal Clock"}],
+                "clock": {"id": 41, "valid": True, "rate": 96000, "name": "OPPO Internal Clock"},
+                "usb_mode": w.get("usb_mode", 12), "asio_buffer": w.get("asio_buffer", 0),
+                "asio_min": 1268 * w.get("usb_mode", 12) // 12, "clients": {"streaming": False, "wdm": 0, "asio": 0},
+                "channels": ch, "driver_flags": 0, "usb_modes": [1, 2, 4, 8, 12, 16, 32],
+                "asio_sizes": [0, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]}
+
+    @classmethod
+    def set_buffers(cls, usb_mode=None, asio_buffer=None):
+        d = cls.driver_panel()
+        if usb_mode is not None and int(usb_mode) not in d["usb_modes"]:
+            raise RuntimeError("unknown_mode")
+        if asio_buffer is not None and int(asio_buffer) not in d["asio_sizes"]:
+            raise RuntimeError("unknown_size")
+        if usb_mode is not None:
+            cls.w["usb_mode"] = int(usb_mode)
+        if asio_buffer is not None:
+            cls.w["asio_buffer"] = int(asio_buffer)
+        return cls.driver_panel()
+
+    @classmethod
+    def set_channel(cls, n, db=None, muted=None):
+        cls.driver_panel()
+        c = cls.w["chans"].get(int(n))
+        if c is None:
+            raise RuntimeError("unknown_channel")
+        if db is not None:
+            c[0] = float(max(-127, min(0, round(float(db)))))
+        if muted is not None:
+            c[1] = bool(muted)
+        return {"channels": cls.driver_panel()["channels"]}
+
+    @classmethod
     def set_panel(cls, ours=None, replace_oppo=None):
         if ours is not None:
             cls.w["ours"] = bool(ours)
-        if replace_oppo is not None:
-            time.sleep(0.6)
-            cls.w["oppo_panel"] = not replace_oppo
         return {"panel": cls.state()["panel"]}
 
     @classmethod
@@ -188,10 +228,6 @@ class Sim:
         time.sleep(0.8)
         cls.w["firewall"] = True
         return {"firewall": True}
-
-    @classmethod
-    def control_panel(cls):
-        return {}
 
     @classmethod
     def test_channel(cls, channel):
@@ -303,8 +339,8 @@ class Sim:
                 else:
                     job.add("firmware: already 1.18")
             if panel:
-                w["oppo_panel"], w["ours"] = True, False
-                job.add("OPPO's panel: starts with Windows again")
+                w["ours"] = False
+                job.add("OPPO DAC 7.1: no longer starts with Windows")
             if driver:
                 time.sleep(0.8)
                 w["driver"] = None

@@ -80,7 +80,8 @@ class Real:
                     out["stream"] = cached("stream", 5, tusb.stream_formats)
                 except RuntimeError as ex:
                     out["stream"] = {"error": str(ex)}
-            out["panel"] = {"oppo_autostart": windev.oppo_panel_autostart(), "ours": windev.our_autostart()}
+            out["panel"] = {"ours": windev.our_autostart(), "oppo_package": windev.oppo_package(),
+                            "installed": bool(windev.own_driver_dir())}
         except RuntimeError as ex:
             out["device"], out["driver"], out["windows_error"] = {"present": False}, None, str(ex)
         # the patch (its last report to this PC, else read over SSH when allowed)
@@ -188,20 +189,17 @@ class Real:
 
     @classmethod
     def install_driver(cls):
-        """OPPO's installer as administrator, silently, OPPO's panel replaced by this app; done once Windows has it."""
+        """The driver installed with this app (its folder), as administrator; done once Windows has it."""
         def work(job):
-            replace = Settings.get().get("replace_oppo_panel", True)
-            job.add("OPPO's driver installer (3.34.0, signed by Thesycon): Windows asks for administrator rights")
+            job.add("OPPO's driver 3.34.0 (signed by Microsoft): Windows asks for administrator rights")
             job.progress(0.1)
-            if not windev.install_driver_elevated(replace):
+            if not windev.install_driver_elevated():
                 raise RuntimeError("not_allowed")
             pkg = windev.driver_package()
             if not pkg:
                 raise RuntimeError("driver_timeout")
-            forget("driver", "device", "format")
-            job.add("driver %s installed (%s)" % (pkg.get("version"), pkg.get("inf")))
-            if replace:
-                job.add("OPPO's panel: closed and off Windows' start (this app is by the clock)")
+            forget("driver", "device", "format", "stream")
+            job.add("driver %s installed (%s), ASIO registered" % (pkg.get("version"), pkg.get("inf")))
             job.progress(1.0)
             return {}
         return Job.start("driver", work)
@@ -222,22 +220,28 @@ class Real:
         return {"stream": tusb.stream_formats()}
 
     @classmethod
-    def set_panel(cls, ours=None, replace_oppo=None):
-        """This app by the clock with Windows; OPPO's panel replaced (or given back)."""
-        if ours is not None:
-            windev.set_our_autostart(bool(ours))
-        if replace_oppo is not None:
-            ok = windev.replace_oppo_panel() if replace_oppo else windev.restore_oppo_panel()
-            if not ok:
-                raise RuntimeError("not_allowed")
-            Settings.update(replace_oppo_panel=bool(replace_oppo))
-        return {"panel": {"oppo_autostart": windev.oppo_panel_autostart(), "ours": windev.our_autostart()}}
+    def driver_panel(cls):
+        """What OPPO's control panel shows (driver, device, sample rate, clock, buffers, applications, volume)."""
+        if not windev.device_seen():
+            raise RuntimeError("no_device_seen")
+        return cached("driver_panel", 1, tusb.panel)
 
     @classmethod
-    def control_panel(cls):
-        if not windev.oppo_control_panel():
-            raise RuntimeError("no_control_panel")
-        return {}
+    def set_buffers(cls, usb_mode=None, asio_buffer=None):
+        forget("driver_panel")
+        return tusb.set_buffers(usb_mode, asio_buffer)
+
+    @classmethod
+    def set_channel(cls, n, db=None, muted=None):
+        forget("driver_panel")
+        return {"channels": tusb.set_channel(n, db, muted)}
+
+    @classmethod
+    def set_panel(cls, ours=None, replace_oppo=None):
+        """This app by the clock with Windows."""
+        if ours is not None:
+            windev.set_our_autostart(bool(ours))
+        return {"panel": {"ours": windev.our_autostart(), "oppo_package": windev.oppo_package()}}
 
     @classmethod
     def test_channel(cls, channel):
@@ -347,13 +351,12 @@ class Real:
                     job.add("firmware: 1.18")
                 else:
                     job.add("firmware: %s" % ("already 1.18" if d.get("present") else "DAC not connected, left as it is"))
-            if panel and not driver and windev.oppo_panel_autostart() is False:
-                job.add("OPPO's panel: starts with Windows again" if windev.restore_oppo_panel() else "OPPO's panel: not given back (refused)")
             if panel:
                 windev.set_our_autostart(False)
+                job.add("OPPO DAC 7.1: no longer starts with Windows")
             if driver:
                 job.add("OPPO's driver: removed" if windev.uninstall_driver() else "OPPO's driver: not removed (refused)")
-                forget("driver", "device", "format")
+                forget("driver", "device", "format", "stream")
             return {}
         return Job.start("reset", work)
 
@@ -364,8 +367,7 @@ class Real:
         rel = Release.check(force=True) or {}
         if not getattr(sys, "frozen", False):
             raise RuntimeError("not_installed")
-        installed = os.path.normcase(os.path.dirname(sys.executable)) == os.path.normcase(
-            os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", APP_NAME))
+        installed = os.path.exists(os.path.join(os.path.dirname(sys.executable), "unins000.exe"))
         if installed and rel.get("setup_url"):
             def by_setup(job):
                 """Installed: the new setup, silently, which starts the app again (/RELAUNCH)."""

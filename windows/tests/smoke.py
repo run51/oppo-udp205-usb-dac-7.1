@@ -98,7 +98,20 @@ def main():
         assert len(st["formats"]) == 3 and st["current"] == 65537, st
         assert call("stream", {"id": 65538})["stream"]["current"] == 65538
         assert call("stream", {"id": 1}, ok=False)["error"] == "unknown_format"
-        assert call("panel", {"replace_oppo": True})["panel"]["oppo_autostart"] is False
+        # the driver page (OPPO's control panel): read, then a channel's volume and mute
+        d = call("driver")
+        assert d["driver"] == "3.34.0" and d["clock"]["valid"] and len(d["channels"]) == 9, d
+        ch = call("channel", {"n": 3, "db": -6.4, "muted": True})["channels"][3]
+        assert ch["db"] == -6 and ch["muted"] is True, ch
+        assert call("channel", {"n": 3, "db": 12})["channels"][3]["db"] == 0          # never above 0 dB
+        assert call("channel", {"n": 42, "db": 0}, ok=False)["error"] == "unknown_channel"
+        call("channel", {"n": 3, "muted": False})
+        d = call("buffers", {"usb_mode": 16, "asio_buffer": 512})
+        assert d["usb_mode"] == 16 and d["asio_buffer"] == 512, d
+        assert call("buffers", {"usb_mode": 5}, ok=False)["error"] == "unknown_mode"
+        assert call("buffers", {"asio_buffer": 100}, ok=False)["error"] == "unknown_size"
+        call("buffers", {"usb_mode": 12, "asio_buffer": 0})
+        assert call("state")["panel"]["oppo_package"] is False
         assert call("panel", {"ours": True})["panel"]["ours"] is True
         assert call("state")["firewall"] is False
         assert call("firewall", {})["firewall"] is True and call("state")["firewall"] is True

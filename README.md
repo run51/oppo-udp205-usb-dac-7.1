@@ -59,8 +59,9 @@ of DSD at DSD128, which is why the highest stereo rates use separate stereo form
 
 ## Install
 
-**With the Windows app** (beta): `OPPO-DAC-7.1-<version>.exe` from the release does the steps below in one assistant
-(driver, firmware, player patch, channel test), shows what the DAC receives, and can put everything back as it came.
+**With the Windows app** (beta): `OPPO-DAC-7.1-Setup-<version>.exe` from the release installs OPPO's driver with the
+app (in place of OPPO's control panel), then does the steps below in one assistant (firmware, player patch, channel
+test), shows what the DAC receives, and can put everything back as it came.
 See [`windows/README.md`](windows/README.md).
 
 **By hand**: download `OPPO-UDP205-USB-DAC-7.1-v3.40.zip` from the release and unzip it.

@@ -176,111 +176,84 @@ def removable_drives():
     return v or []
 
 
-def oppo_control_panel():
-    """OPPO's own control panel (its Format tab), when the driver is installed."""
-    for p in glob.glob(r"C:\Program Files*\OPPO*\*\OPPOUSBAudioCplApp.exe") + glob.glob(r"C:\Program Files*\OPPO*\OPPOUSBAudioCplApp.exe"):
-        subprocess.Popen([p])
-        return True
-    return False
+def own_driver_dir():
+    """The driver installed with this app (its installer puts it next to the .exe), or None."""
+    import sys
+    d = os.path.join(os.path.dirname(sys.executable), "driver")
+    return d if os.path.isfile(os.path.join(d, "OPPOUSBAudio.inf")) else None
 
 
-def driver_installer():
-    """OPPO Japan's 3.34.0 installer from the release zip (signed by Thesycon: passes Secure Boot)."""
-    folder = Release.part("0-USB-driver")
-    exe = next((os.path.join(folder, f) for f in os.listdir(folder) if f.lower().endswith(".exe")), None)
-    if not exe:
-        raise RuntimeError("driver_installer_missing")
-    return exe
+OPPO_PACKAGE_DIR = r"$env:ProgramFiles\OPPO\OPPO_USB_Audio_Driver"
 
 
-def install_driver_elevated(replace_panel=True):
-    """OPPO's installer as administrator (Windows asks once), silently; then OPPO's panel, which it starts and puts
-    at Windows' start, is closed and taken off: no second icon by the clock. True when it ran to the end."""
-    exe = driver_installer()
-    script = ("$p = Start-Process -FilePath '%s' -ArgumentList '/S' -PassThru; $p.WaitForExit()\n"
-              "Start-Sleep 3\n" % exe.replace("'", "''"))
-    if replace_panel:
-        script += replace_panel_script()
-    return run_elevated(script, timeout=600)
+def driver_install_script(d):
+    """PowerShell (administrator): OPPO's own package removed if there (its control panel, its tools, its start
+    entries: this app does their work), then the driver of this app's folder put in Windows' driver store and
+    installed, its API and ASIO libraries registered (64 and 32-bit hosts)."""
+    q = d.replace("'", "''")
+    return r"""
+$old = "%s"
+if (Test-Path "$old\uninstall.exe") {
+  Stop-Process -Name OPPOUSBAudioCplApp -Force -ErrorAction SilentlyContinue
+  Start-Process "$old\uninstall.exe" -ArgumentList '/S', "_?=$old" -Wait
+  Remove-Item -Recurse -Force $old -ErrorAction SilentlyContinue
+  $parent = Split-Path $old
+  if (-not (Get-ChildItem $parent -ErrorAction SilentlyContinue)) { Remove-Item $parent -ErrorAction SilentlyContinue }
+}
+$d = '%s'
+pnputil /add-driver "$d\OPPOUSBAudio.inf" /install | Out-Null
+pnputil /add-driver "$d\OPPOUSBAudioks.inf" /install | Out-Null
+& "$env:SystemRoot\System32\regsvr32.exe" /s "$d\OPPOUSBAudioapi_x64.dll"
+& "$env:SystemRoot\System32\regsvr32.exe" /s "$d\OPPOUSBAudioasio_x64.dll"
+& "$env:SystemRoot\SysWOW64\regsvr32.exe" /s "$d\OPPOUSBAudioapi.dll"
+& "$env:SystemRoot\SysWOW64\regsvr32.exe" /s "$d\OPPOUSBAudioasio.dll"
+""" % (OPPO_PACKAGE_DIR, q)
 
 
-DRIVER_DIR = r"$env:ProgramFiles\OPPO\OPPO_USB_Audio_Driver"
+def driver_remove_script(d=None):
+    """PowerShell (administrator): the driver out of Windows (its ASIO and API libraries unregistered, its packages
+    deleted from the driver store; the DAC then falls back to Windows' own USB Audio driver)."""
+    unreg = ""
+    if d:
+        q = d.replace("'", "''")
+        unreg = r"""
+$d = '%s'
+& "$env:SystemRoot\System32\regsvr32.exe" /u /s "$d\OPPOUSBAudioasio_x64.dll"
+& "$env:SystemRoot\System32\regsvr32.exe" /u /s "$d\OPPOUSBAudioapi_x64.dll"
+& "$env:SystemRoot\SysWOW64\regsvr32.exe" /u /s "$d\OPPOUSBAudioasio.dll"
+& "$env:SystemRoot\SysWOW64\regsvr32.exe" /u /s "$d\OPPOUSBAudioapi.dll"
+""" % q
+    return unreg + r"""
+Get-ChildItem "$env:SystemRoot\INF\oem*.inf" | Where-Object { (Get-Content $_.FullName -Raw) -match 'VID_22D9&PID_0461' } |
+  ForEach-Object { pnputil /delete-driver $_.Name /uninstall /force | Out-Null }
+"""
+
+
+def install_driver_elevated():
+    """This app's driver, as administrator (Windows asks once). True when it ran to the end."""
+    d = own_driver_dir()
+    if not d:
+        raise RuntimeError("driver_with_installer")
+    return run_elevated(driver_install_script(d), timeout=600)
 
 
 def uninstall_driver():
-    """OPPO's own uninstaller, silently and in place (its folder, its entry in Installed apps, the driver), then
-    whatever it left in Windows' driver store. Administrator (Windows asks). True when it ran to the end."""
-    return run_elevated(r"""
-Stop-Process -Name OPPOUSBAudioCplApp -Force -ErrorAction SilentlyContinue
-$d = "%s"
-if (Test-Path "$d\uninstall.exe") {
-  Start-Process "$d\uninstall.exe" -ArgumentList '/S', "_?=$d" -Wait
-  Remove-Item -Recurse -Force $d -ErrorAction SilentlyContinue
-  $parent = Split-Path $d
-  if (-not (Get-ChildItem $parent -ErrorAction SilentlyContinue)) { Remove-Item $parent -ErrorAction SilentlyContinue }
-}
-Get-ChildItem "$env:SystemRoot\INF\oem*.inf" | Where-Object { (Get-Content $_.FullName -Raw) -match 'VID_22D9&PID_0461' } |
-  ForEach-Object { pnputil /delete-driver $_.Name /uninstall /force | Out-Null }
-""" % DRIVER_DIR)
-
-
-# ------------------------------------------------------------------------------------------------ OPPO's panel, ours at start
-
-OPPO_PANEL_LINK = r"%ProgramData%\Microsoft\Windows\Start Menu\Programs\StartUp\OPPO USB Audio Control Panel Autostart.lnk"
-OUR_LINK = r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\OPPO DAC 7.1.lnk"
-
-
-def oppo_panel_autostart():
-    """Does OPPO's control panel start with Windows (its icon by the clock)? None when its driver is not there."""
-    if not WINDOWS:
-        return None
-    return os.path.exists(os.path.expandvars(OPPO_PANEL_LINK))
-
-
-def replace_panel_script():
-    """PowerShell (administrator): OPPO's panel closed and off Windows' start, its shortcut kept for the reset."""
-    src = os.path.expandvars(OPPO_PANEL_LINK)
-    keep = os.path.join(data_dir(), "oppo-panel-autostart.lnk")
-    return (r"Stop-Process -Name OPPOUSBAudioCplApp -Force -ErrorAction SilentlyContinue" "\n"
-            r"if (Test-Path -LiteralPath '%s') { Copy-Item -LiteralPath '%s' -Destination '%s' -Force; "
-            r"Remove-Item -LiteralPath '%s' -Force }" % (src, src, keep, src))
-
-
-def replace_oppo_panel():
-    """OPPO's panel no longer starts with Windows and is closed now: this app takes its place by the clock.
-    Administrator (the shortcut is for all users)."""
-    return run_elevated(replace_panel_script())
-
-
-def replace_oppo_panel_here():
-    """The same, from a process that already runs as administrator (the installer's step)."""
-    src = os.path.expandvars(OPPO_PANEL_LINK)
-    subprocess.run(["taskkill", "/f", "/im", "OPPOUSBAudioCplApp.exe"], capture_output=True, creationflags=NO_WINDOW)
-    if os.path.exists(src):
-        shutil.copyfile(src, os.path.join(data_dir(), "oppo-panel-autostart.lnk"))
-        os.remove(src)
-
-
-def restore_oppo_panel_here():
-    src = os.path.expandvars(OPPO_PANEL_LINK)
-    keep = os.path.join(data_dir(), "oppo-panel-autostart.lnk")
-    if os.path.exists(keep) and not os.path.exists(src):
-        shutil.copyfile(keep, src)
-
-
-def restore_oppo_panel():
-    """OPPO's panel starts with Windows again (the reset), from the shortcut kept, else made anew."""
-    src = os.path.expandvars(OPPO_PANEL_LINK)
-    keep = os.path.join(data_dir(), "oppo-panel-autostart.lnk")
-    exe = next(iter(glob.glob(r"C:\Program Files*\OPPO\*\OPPOUSBAudioCplApp.exe")), None)
-    if os.path.exists(keep):
-        script = "Copy-Item -LiteralPath '%s' -Destination '%s' -Force" % (keep, src)
-    elif exe:
-        script = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut('%s'); $s.TargetPath = '%s'; "
-                  "$s.Arguments = '-hide'; $s.Save()" % (src, exe))
-    else:
-        return True                                   # no OPPO driver: nothing to give back
+    """OPPO's driver out of Windows (administrator). OPPO's own package too, when it was installed by it."""
+    script = driver_remove_script(own_driver_dir())
+    script = (r"""
+$old = "%s"
+if (Test-Path "$old\uninstall.exe") { Stop-Process -Name OPPOUSBAudioCplApp -Force -ErrorAction SilentlyContinue
+  Start-Process "$old\uninstall.exe" -ArgumentList '/S', "_?=$old" -Wait; Remove-Item -Recurse -Force $old -ErrorAction SilentlyContinue }
+""" % OPPO_PACKAGE_DIR) + script
     return run_elevated(script)
+
+
+def oppo_package():
+    """OPPO's own driver package (with its control panel) installed on this PC?"""
+    return WINDOWS and os.path.exists(os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "OPPO", "OPPO_USB_Audio_Driver", "uninstall.exe"))
+
+
+OUR_LINK = r"%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\OPPO DAC 7.1.lnk"
 
 
 def our_autostart():

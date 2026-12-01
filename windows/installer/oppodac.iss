@@ -1,9 +1,11 @@
-; OPPO DAC 7.1 for Windows - the installer (Inno Setup 6 or 7). Built by build.ps1 after the .exe:
+; OPPO DAC 7.1 for Windows - the installer (Inno Setup 6 or 7). Built by build.ps1 after the .exe and
+; installer\get_driver.py (OPPO's driver taken out of OPPO's own setup, installer\driver\):
 ;   ISCC /DAppVersion=0.1.0 /DAppExe=..\dist\OPPO-DAC-7.1-0.1.0.exe installer\oppodac.iss
-; For this user only (no administrator for the app itself): %LOCALAPPDATA%\Programs\OPPO DAC 7.1, Start menu, Windows'
-; start by the clock (a task), Settings > Apps for the uninstall. Taking OPPO's control panel off Windows' start (a task,
-; for all users) asks Windows once; the uninstall gives it back.
-; Updates from the app: it runs the new setup with /VERYSILENT /RELAUNCH.
+; As administrator (a driver goes into Windows): the app in Program Files with OPPO's driver 3.34.0 alone (signed by
+; Microsoft; no OPPO control panel, update tool or spy tool: the app does their work), the driver's ASIO library
+; registered and its "control panel" button pointed at the app. OPPO's own package, if installed, is removed first.
+; Start menu, start with Windows by the clock (a task), Settings > Apps; the uninstall takes the driver out too.
+; Updates from the app: it runs the new setup with /VERYSILENT /RELAUNCH (the driver is left as it is then).
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -22,10 +24,10 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher=run51
 AppPublisherURL=https://github.com/run51/oppo-udp205-usb-dac-7.1
 AppSupportURL=https://github.com/run51/oppo-udp205-usb-dac-7.1/issues
-DefaultDirName={localappdata}\Programs\{#AppName}
+DefaultDirName={autopf}\{#AppName}
 DisableDirPage=yes
 DisableProgramGroupPage=yes
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 OutputDir=..\dist
 OutputBaseFilename=OPPO-DAC-7.1-Setup-{#AppVersion}
 SetupIconFile=..\icon.ico
@@ -46,28 +48,33 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 fr.TaskStart=Démarrer avec Windows, près de l'horloge (sans fenêtre)
 en.TaskStart=Start with Windows, by the clock (no window)
-fr.TaskReplace=Remplacer le panneau du pilote OPPO (il ne démarrera plus avec Windows ; Windows demande une autorisation)
-en.TaskReplace=Replace OPPO's driver panel (it no longer starts with Windows; Windows asks for permission)
+fr.Driver=Installation du pilote USB DAC d'OPPO…
+en.Driver=Installing OPPO's USB DAC driver…
 fr.Launch=Ouvrir OPPO DAC 7.1
 en.Launch=Open OPPO DAC 7.1
 
 [Tasks]
 Name: "startup"; Description: "{cm:TaskStart}"
-Name: "replaceoppo"; Description: "{cm:TaskReplace}"
 
 [Files]
 Source: "{#AppExe}"; DestDir: "{app}"; DestName: "{#ExeName}"; Flags: ignoreversion
+Source: "driver\*"; DestDir: "{app}\driver"; Flags: ignoreversion
+
+[INI]
+; the "control panel" button of ASIO hosts (JRiver, foobar2000…): this app, on its sound page
+Filename: "{app}\driver\custom.ini"; Section: "ASIO"; Key: "AsioControlPanel"; String: """{app}\{#ExeName}"""
+Filename: "{app}\driver\custom.ini"; Section: "ASIO"; Key: "AsioControlPanelArgs"; String: """--asio"""
 
 [Icons]
-Name: "{userprograms}\{#AppName}"; Filename: "{app}\{#ExeName}"
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#ExeName}"
 Name: "{userstartup}\{#AppName}"; Filename: "{app}\{#ExeName}"; Parameters: "--tray"; Tasks: startup
 
 [Run]
-; OPPO's panel off Windows' start: the app's own step, as administrator (Windows asks)
-Filename: "{app}\{#ExeName}"; Parameters: "--replace-oppo-panel"; Verb: "runas"; Flags: shellexec waituntilterminated; Tasks: replaceoppo; StatusMsg: "{cm:TaskReplace}"; Check: not Relaunch
-Filename: "{app}\{#ExeName}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent
+; OPPO's own package out (if there), the driver into Windows, ASIO registered: the app's own step (administrator)
+Filename: "{app}\{#ExeName}"; Parameters: "--install-driver"; Flags: runhidden waituntilterminated; StatusMsg: "{cm:Driver}"; Check: not Relaunch
+Filename: "{app}\{#ExeName}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; an update from the app: started again once installed
-Filename: "{app}\{#ExeName}"; Flags: nowait; Check: Relaunch
+Filename: "{app}\{#ExeName}"; Flags: nowait runasoriginaluser; Check: Relaunch
 
 [UninstallDelete]
 ; the app's own "start with Windows" switch writes this same shortcut
@@ -75,6 +82,7 @@ Type: files; Name: "{userstartup}\{#AppName}.lnk"
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im ""{#ExeName}"""; Flags: runhidden; RunOnceId: "StopApp"
+Filename: "{app}\{#ExeName}"; Parameters: "--remove-driver"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveDriver"
 
 [Code]
 function Relaunch(): Boolean;
@@ -85,15 +93,4 @@ begin
   for i := 1 to ParamCount do
     if CompareText(ParamStr(i), '/RELAUNCH') = 0 then
       Result := True;
-end;
-
-// At the uninstall: OPPO's panel back at Windows' start if the app had taken it off (decided now, not when installed)
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  Code: Integer;
-begin
-  if (CurUninstallStep = usUninstall) and
-     FileExists(ExpandConstant('{localappdata}\OPPO DAC 7.1\oppo-panel-autostart.lnk')) and
-     not FileExists(ExpandConstant('{commonstartup}\OPPO USB Audio Control Panel Autostart.lnk')) then
-    ShellExec('runas', ExpandConstant('{app}\{#ExeName}'), '--restore-oppo-panel', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;

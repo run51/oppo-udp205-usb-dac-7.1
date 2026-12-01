@@ -74,6 +74,8 @@ class Page(BaseHTTPRequestHandler):
                 return self.send(200, Impl.signal())
             if url.path == "/api/drives":
                 return self.send(200, Impl.drives())
+            if url.path == "/api/driver":
+                return self.send(200, Impl.driver_panel())
             if url.path == "/api/patch/ssh":
                 return self.send(200, Impl.patch_ssh())
             if url.path == "/api/patch/stick":
@@ -106,12 +108,14 @@ class Page(BaseHTTPRequestHandler):
                 return self.send(200, Impl.set_format_mode(b.get("mode")))
             if path == "/api/stream":
                 return self.send(200, Impl.set_stream_format(b.get("id")))
+            if path == "/api/buffers":
+                return self.send(200, Impl.set_buffers(b.get("usb_mode"), b.get("asio_buffer")))
+            if path == "/api/channel":
+                return self.send(200, Impl.set_channel(b.get("n"), b.get("db"), b.get("muted")))
             if path == "/api/panel":
                 return self.send(200, Impl.set_panel(b.get("ours"), b.get("replace_oppo")))
             if path == "/api/firewall":
                 return self.send(200, Impl.allow_firewall())
-            if path == "/api/format/panel":
-                return self.send(200, Impl.control_panel())
             if path == "/api/test":
                 return self.send(200, Impl.test_channel(str(b.get("channel") or "")))
             if path == "/api/patch/network":
