@@ -127,8 +127,9 @@ class IpControl:
                         break
                 if data[:1] == b"\xff":
                     raise RuntimeError("telnet")
-                text = data.decode("latin-1").strip()
-                m = re.search(r"@\w+ (.*)", text)
+                # the UDP-205 answers "@OK 0 BD-PLAYER" (other firmwares "@QIS OK 0 BD-PLAYER"): "OK 0 BD-PLAYER"
+                text = data.decode("latin-1").strip().splitlines()[0].strip() if data.strip() else ""
+                m = re.match(r"@(?:[A-Z]{3} )?(.*)$", text)
                 return (m.group(1) if m else text).strip()
 
     @classmethod
@@ -165,7 +166,8 @@ class IpControl:
             return cls.send(ip, "#SVL %d" % max(0, min(100, int(value))))
         if name not in cls.ACTIONS:
             raise RuntimeError("unknown_action")
-        return cls.send(ip, cls.ACTIONS[name], timeout=8 if name.startswith("power") else 4)
+        slow = name.startswith("power") or name in ("usb_dac", "player", "hdmi_in")   # an input switch answers late
+        return cls.send(ip, cls.ACTIONS[name], timeout=8 if slow else 4)
 
 
 # ------------------------------------------------------------------------------------------------ vidinfo

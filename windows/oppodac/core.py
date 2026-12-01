@@ -141,9 +141,18 @@ class Real:
             raise RuntimeError("no_oppo")
         if not name.startswith("power") and "ON" not in oppo.IpControl.send(ip, "#QPW").upper():
             raise RuntimeError("oppo_off")
+        before = oppo.IpControl.status(ip).get("volume") if name in ("volume", "volume_up", "volume_down") else None
         reply = oppo.IpControl.action(ip, name, value)
         forget("oppo:" + ip)
-        return {"reply": reply}
+        out = {"reply": reply}
+        if before is not None:
+            # the OPPO set to a fixed volume (its audio setup) says OK and stays where it is
+            time.sleep(0.6)
+            after = oppo.IpControl.status(ip).get("volume")
+            wanted = int(value) if name == "volume" else None
+            if after == before and (wanted is None or wanted != before):
+                out["fixed"] = True
+        return out
 
     @classmethod
     def signal(cls):

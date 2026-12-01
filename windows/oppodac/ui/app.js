@@ -53,7 +53,7 @@
       fmt_admin: 'Windows demande l\'autorisation d\'administrateur, puis le DAC redémarre (deux secondes de coupure).',
       signal_sub: 'Ce que le DAC reçoit vraiment, lu en direct sur l\'OPPO (vidinfo, port 8436).', sig_rate: 'Entrée USB', sig_mode: 'Mode du DAC', sig_vol: 'Volume du DAC', sig_src: 'Source du DAC', sig_hist: 'Les derniers changements', sig_hist_none: 'Rien encore.',
       sig_note: 'Pratique pour vérifier qu\'un lecteur ne rééchantillonne pas : ce que le morceau contient doit être ce que le DAC reçoit.',
-      oppo_sub: 'L\'OPPO par le réseau (contrôle IP), sans chercher sa télécommande.', volume: 'Volume', mute: 'Muet', power: 'Marche', power_off_b: 'Veille', power_d: 'marche / veille',
+      vol_fixed: 'Le volume de l\'OPPO ne bouge pas : il est réglé en volume fixe (Réglages de l\'OPPO › Audio). C\'est l\'ampli qui règle le volume.', oppo_sub: 'L\'OPPO par le réseau (contrôle IP), sans chercher sa télécommande.', volume: 'Volume', mute: 'Muet', power: 'Marche', power_off_b: 'Veille', power_d: 'marche / veille',
       in_usb: 'USB DAC', in_player: 'Lecteur', in_hdmi: 'HDMI', in_d: 'entrée', pure: 'Pure Audio', pure_d: 'vidéo coupée', oppo_about: 'L\'OPPO',
       ip_ok: 'contrôle IP sur le port 23', ssh_d: 'sert à installer et mettre à jour le patch', telnet_note: 'Telnet actif sur l\'OPPO bloque le contrôle IP (même port).',
       updates_sub: 'Vérifiées sur GitHub. Rien ne s\'installe sans un clic.', u_app: 'Application OPPO DAC 7.1', u_fw: 'Firmware du DAC', u_patch: 'Patch du lecteur', u_driver: 'Pilote OPPO',
@@ -125,7 +125,7 @@
       fmt_admin: 'Windows asks for administrator rights, then the DAC restarts (two seconds of silence).',
       signal_sub: 'What the DAC really receives, read live on the OPPO (vidinfo, port 8436).', sig_rate: 'USB input', sig_mode: 'DAC mode', sig_vol: 'DAC volume', sig_src: 'DAC source', sig_hist: 'Latest changes', sig_hist_none: 'Nothing yet.',
       sig_note: 'Handy to check a player does not resample: what the track holds should be what the DAC receives.',
-      oppo_sub: 'The OPPO over the network (IP control), no remote needed.', volume: 'Volume', mute: 'Mute', power: 'On', power_off_b: 'Standby', power_d: 'on / standby',
+      vol_fixed: 'The OPPO\'s volume does not move: it is set to a fixed volume (the OPPO\'s Audio setup). The amplifier sets the volume.', oppo_sub: 'The OPPO over the network (IP control), no remote needed.', volume: 'Volume', mute: 'Mute', power: 'On', power_off_b: 'Standby', power_d: 'on / standby',
       in_usb: 'USB DAC', in_player: 'Player', in_hdmi: 'HDMI', in_d: 'input', pure: 'Pure Audio', pure_d: 'video off', oppo_about: 'The OPPO',
       ip_ok: 'IP control on port 23', ssh_d: 'installs and updates the patch', telnet_note: 'Telnet on the OPPO blocks IP control (same port).',
       updates_sub: 'Checked on GitHub. Nothing installs without a click.', u_app: 'OPPO DAC 7.1 app', u_fw: 'DAC firmware', u_patch: 'Player patch', u_driver: 'OPPO driver',
@@ -565,7 +565,7 @@
   }
 
   // ---------------------------------------------------------------------------------------------- remote
-  function act(name, value) { return api('action', { name: name, value: value }).then(refresh).catch(fail); }
+  function act(name, value) { return api('action', { name: name, value: value }).then(function (r) { if (r && r.fixed) toast(t('vol_fixed')); return refresh(); }).catch(fail); }
   function pageOppo(main) {
     head(main, t('nav_oppo'), t('oppo_sub'));
     var o = S.oppo || {};
