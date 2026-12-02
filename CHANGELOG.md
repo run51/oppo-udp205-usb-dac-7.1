@@ -1,17 +1,19 @@
 # Changelog
 
-## Not released yet
-
-Player patch 1.2:
-- its own category in the player's Setup menu (*OPPO Music* when installed by OPPO USB Music, *USB DAC 7.1*
-  otherwise; `menu.conf`, written by the installing app and kept by updates): channels 3-8 on or off, vidinfo and
-  which one runs, automatic updates and a check now (when the patch has a server), a restart of the patch, its
-  version, the DAC's firmware. In the player's memory only; after oppo-dv-mkv's Extras page when that is installed.
-  Off: `menu.off`. See [docs/player-menu.md](docs/player-menu.md);
-- the patch's own vidinfo is no longer started when oppo-dv-mkv's runs (the player's `ps` shows no arguments, so
-  the check never saw it; the second one only failed on the busy port), and the uninstaller now stops it.
-
 ## v3.40
+
+Player patch 1.2 and Windows app 0.1.5 (2 December 2026, same firmware):
+- the player patch has its own category in the player's Setup menu, drawn by the player itself: *OPPO Music* when
+  OPPO USB Music installed it, *USB DAC 7.1* when this app did. USB DAC multichannel on or off, automatic updates and a
+  check now (when the patch has an update server), a restart of the patch, its version, the DAC's firmware as the
+  player reads it, the update server. The page refreshes by itself. In the player's memory only (nothing in its
+  firmware changes); it goes after oppo-dv-mkv's Extras page when that is installed; `menu.off` turns it off, and it
+  turns itself off after two starts that went wrong. See [docs/player-menu.md](docs/player-menu.md);
+- the patch's own vidinfo is no longer started when another one already serves its port (the player's `ps` shows no
+  arguments, so the check never saw it), and the uninstaller stops it;
+- "check for updates" from the menu asks even when automatic updates are off;
+- the Windows app says so when it installs the patch (stick, network, all-in-one stick), so the menu is named
+  *USB DAC 7.1*.
 
 Windows app 0.1.4 (same firmware):
 - a notification by the clock when a new app, DAC firmware or player patch is out (once per version, while checking
