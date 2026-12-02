@@ -1347,7 +1347,7 @@ int om_op(u32 op)
     u32 root = GW(0x2c);
     H.msgs++;
     if (op == 2) { tick(); return 0; }
-    if (op == 3) { if (tv_open(1)) goto_row(); return 0; }   // the Home tile's OK: the TV page (else our row)
+    if (op == 3) { if (tv_open(1)) { SETVIS(GW(0x1c), 0); goto_row(); } return 0; }   // no page: Setup's menu shown again   // the Home tile's OK: the TV page (else our row)
     if (op != 1 || inserted || H.status != 1) return 0;
     if (!root) { fail(-11); return 0; }
     struct env e;
@@ -1463,7 +1463,7 @@ static void input_cb(u32 timer, u32 arg)         // the timer thread
     (void)arg;
     if (++in_ticks > 40) { TM_STOP(timer); in_on = 0; H.tv_input = -1; return; }   // 10 s: the input's screen did not come
     if (!app_on_top("playback") || AV_SOURCE != IN_USB) { in_seen = 0; return; }
-    if (++in_seen < 2) return;
+    if (++in_seen < 1) return;                   // on top: Setup over it at once (the USB screen shows ~0.3 s)
     TM_STOP(timer); in_on = 0;
     APP_SEND(H_MC, OM_MSG | 0x11, 0, 0, 0, 0);
 }
@@ -1608,11 +1608,16 @@ int om_mcop(u32 op)                              // the media centre's thread: O
     return 0;
 }
 // Setup's thread, after its resume: the tile asked for our row -> OM_MSG | 3 to Setup (after what the resume posted)
+void resume_before(void)                         // Setup's resume is about to show its menu: hidden if the page comes
+{
+    if (C.music && (want_row || H.tv_reopen) && H.tv != 3) SETVIS(GW(0x1c), 2);   // (seen on the TV: Setup's menu
+}                                                                                 // flashed before the page)
 void resume_after(void)
 {
     if (tv_on) tv_close(0);                     // Setup left with the page on (HOME...): it starts again without it
     if (H.tv_reopen && C.music) { H.tv_reopen = 0; want_row = 1; }   // the server's SETUP key: back to the page
     if (!want_row) return;
+    if (C.music && H.tv != 3) { SETVIS(GW(0x1c), 2); REPAINT(GW(0x18), 0, 0); }   // its menu stays hidden until the page
     want_row = 0;
     if (inserted && H.status == 2) APP_SEND(H_SETUP, OM_MSG | 3, 0, 0, 0, 0);
 }
@@ -1650,6 +1655,9 @@ __attribute__((naked)) int om_resume(u32 a, u32 b, u32 c, u32 d)
 {
     __asm__ volatile(
         "push {r4-r8, lr}           \n"
+        "push {r0-r3}               \n"   /* the resume's arguments, kept across resume_before */
+        "bl resume_before           \n"
+        "pop {r0-r3}                \n"
         "ldrd r5, r6, [sp, #24]     \n"
         "ldrd r7, r8, [sp, #32]     \n"
         "sub sp, #16                \n"
