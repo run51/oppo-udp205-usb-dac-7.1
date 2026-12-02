@@ -186,6 +186,22 @@ static void value_text(const struct ostate *o, int i, const struct words *w, u16
     }
 }
 
+// ---- refreshing the page by itself ----------------------------------------------------------------------------------
+// A timer ticks once a second while the page (or its preview) is on screen: with an action waiting for the helper's
+// answer, every tick reads menu.status again; otherwise every 5th tick (no divide: a countdown).
+#define QUIET_TICKS 5
+static int any_pending(const struct ostate *o)
+{
+    for (int i = 0; i < NOPT; i++) if (o->pend[i]) return 1;
+    return 0;
+}
+static int tick_due(u32 *quiet, int pending)
+{
+    if (pending || ++*quiet >= QUIET_TICKS) { *quiet = 0; return 1; }
+    return 0;
+}
+static int wsame(const u16 *a, const u16 *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
+
 // ---- requests to the helper and settings ---------------------------------------------------------------------------
 // run/req.NNNNNN holds one verb; written to a .tmp name, then renamed (the helper never sees half a file).
 static int write_req(const char *run, u32 seq, const char *verb)

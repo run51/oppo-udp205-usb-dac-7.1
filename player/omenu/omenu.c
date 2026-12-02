@@ -40,6 +40,11 @@ typedef int i32;
 #define BAR_POST  ((int (*)(const u32 *))0x00823cf9)            /* Setup: post a private message (Thumb) */
 #define BAR_MOVE  ((int (*)(u32, u32, u32))0x008240bd)          /* Setup: move the highlight bar (menu, row, bar) */
 #define XU216_VER ((int (*)(char *))0x007b896d)                 /* i4GetXu216FwVersion: "USB-xxxx" (Setup's firmware page) */
+#define TM_CREATE ((int (*)(u32 *))0x007802f4)                  /* x_timer_create(&timer), ARM */
+#define TM_START  ((int (*)(u32, u32, u32, void (*)(u32, u32), u32))0x00780330)   /* x_timer_start(timer, ms, 1 once | 2 again, cb(timer, arg), arg), ARM */
+#define TM_STOP   ((int (*)(u32))0x007805c4)                    /* x_timer_stop(timer), ARM */
+#define GETSTATE  ((int (*)(u32, u32 *))0x007402e0)             /* c_wgl_get_state(widget, &state): bit 1 = visible */
+#define AM        0x013412c4u                                   /* the application manager: +0x120 app on top, +0x128 + 17 i names */
 #define H_SETUP   (*(volatile u32 *)0x01345120)                 /* Setup's app handle */
 #define SG        0x0134512cu                                   /* Setup globals: +0x14 language, +0x2c category list */
 #define GW(o)     (*(volatile u32 *)(SG + (o)))
@@ -136,6 +141,7 @@ void *memcpy(void *d, const void *s, u32 n) { __aeabi_memcpy(d, s, n); return d;
 // ---- header (written and read by omenu.sh; public, so that other mods can see us) ---------------------------------
 #define ID_PAGE 0x300              /* menu ids nobody uses (Setup 1..0xf8, Extras 0x1f0..0x1f8, others from 0x5dd) */
 #define ID_OPT0 0x301
+#define OM_MSG  0x4f4d0000u        /* our messages to Setup: OM_MSG | 1 put the row in, | 2 a timer tick */
 int om_init(u32 a);
 struct ohdr {
     u32 magic;                     // +0   "OMNU"
@@ -157,12 +163,15 @@ struct ohdr {
     volatile u32 line;             // +76  our category line (mode 2), 0 = none
     char dir[48];                  // +80  the patch's folder
     char run[32];                  // +128 the helper's folder
+    volatile u32 ticks, repaints;  // +160 timer ticks posted to Setup, page values repainted by them
+    volatile u32 timer;            // +168 the player timer that refreshes the page (x_timer), 0 = none yet
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
-               __builtin_offsetof(struct ohdr, run) == 128 && sizeof(struct ohdr) == 160, "omenu.sh");
+               __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
+               sizeof(struct ohdr) == 172, "omenu.sh");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
     0x554e4d4f, 1, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
-    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71" };
+    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0 };
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -270,6 +279,60 @@ static void page_values(u32 h)
         DO_CMD(h, MC_ITEM_TEXT, k << 16 | 4, (u32)vbuf[MAP[k]]);
     }
 }
+// ---- the page refreshes by itself -----------------------------------------------------------------------------------
+// While the page (or its preview, our category row highlighted) is on screen, a player timer ticks once a second. Its
+// callback runs in the player's timer thread and does nothing there but two memory reads and one message: it posts
+// OM_MSG | 2 to Setup (never more than one waiting), and stops the timer when Setup is no longer the app on top. The
+// message comes back through our handler in Setup's own thread (tick()), which reads menu.status again (every tick
+// while an action waits for the helper, else every 5th) and puts the values that changed on the page. The timer is
+// started by our callbacks (our category row or page shown, a request) and stopped when another row is highlighted,
+// when the page is no longer visible, or when Setup is not on top.
+static volatile u32 tick_on, tick_queued;
+static u32 quiet;
+static u16 prev[NOPT][64];
+static int setup_on_top(void)   // memory only: the application manager's app on top is "SETUP"
+{
+    u32 id = *(volatile u32 *)(AM + 0x120);
+    if (id >= 0x27) return 0;
+    const volatile char *n = (const volatile char *)(AM + 0x128 + 17 * id);
+    return n[0] == 'S' && n[1] == 'E' && n[2] == 'T' && n[3] == 'U' && n[4] == 'P' && n[5] == 0;
+}
+static void tick_cb(u32 timer, u32 arg)   // the player's timer thread (it does not hold its lock here)
+{
+    (void)arg;
+    if (!setup_on_top()) { TM_STOP(timer); tick_on = 0; return; }
+    if (tick_queued) return;
+    tick_queued = 1;
+    if (APP_SEND(H_SETUP, OM_MSG | 2, 0, 0, 0, 0)) tick_queued = 0;
+    else H.ticks++;
+}
+static void tick_start(void)    // Setup's thread
+{
+    if (tick_on) return;
+    if (!H.timer) { u32 t = 0; if (TM_CREATE(&t) || !t) return; H.timer = t; }
+    quiet = 0;
+    if (TM_START(H.timer, 1000, 2, tick_cb, 0) == 0) tick_on = 1;
+}
+static void tick_stop(void) { if (tick_on) { tick_on = 0; TM_STOP(H.timer); } }
+static int shown(u32 h) { u32 st = 0; return h && GETSTATE(h, &st) == 0 && (st & 2); }
+static int update_values(void)  // menu.status read again; the values that changed go on the page; 1 if any did
+{
+    int n = 0;
+    for (int i = 0; i < NOPT; i++) for (int k = 0; k < 64; k++) prev[i][k] = vbuf[i][k];
+    refresh();
+    texts();
+    for (u32 k = 0; k < NP; k++)
+        if (!wsame(prev[MAP[k]], vbuf[MAP[k]])) { DO_CMD(page_h, MC_ITEM_TEXT, k << 16 | 4, (u32)vbuf[MAP[k]]); n = 1; }
+    return n;
+}
+static void tick(void)          // Setup's thread: OM_MSG | 2
+{
+    tick_queued = 0;
+    if (!inserted || !setup_on_top() || !shown(GW(0x20)) || !shown(page_h)) { tick_stop(); return; }
+    if (!tick_on) tick_start();
+    if (!tick_due(&quiet, any_pending(&S))) return;
+    if (update_values()) { REPAINT(page_h, 0, 0); H.repaints++; }
+}
 static void request(int i)      // hand a row's change or action to the helper
 {
     if (!VERB[i]) return;
@@ -277,6 +340,7 @@ static void request(int i)      // hand a row's change or action to the helper
     H.reqs++;
     if (r) H.req_err = r;
     else if (KIND[i] == K_ACTION) S.pend[i] = S.seq;
+    tick_start();                              // its answer is shown as soon as the helper writes it
 }
 
 // ---- category list (id_menu_setup): our row R, Exit after it ------------------------------------------------------
@@ -317,10 +381,12 @@ static int root_hlt(u32 *c, u32 a, u32 b, u32 d)
     DO_CMD(c[2], MC_GET_HLT, (u32)&row, 0);
     if (row < R) {
         hide_line();
+        tick_stop();                           // our page's preview is gone
         int r = prev_hlt(c, a, b, d);
         if (H.mode == 2) { root_texts(c[2]); REPAINT(c[2], 0, 0); }   // Extras wrote "Exit" into our row
         return r;
     }
+    if (row == R) tick_start();                // our page's preview is on screen
     u32 v[4] = { 1, 0, 0, 0 };
     v[1] = v[2] = v[3] = (*(volatile u8 *)(0x013450d4 + 0x1c) == 0 || *(volatile u8 *)0x0134512a == 0)
                          ? *(volatile u32 *)(0x0134642c + 0xc) : 0;
@@ -338,10 +404,12 @@ static int root_foc(u32 *c, u32 a, u32 b, u32 d)
     DO_CMD(c[2], MC_GET_HLT, (u32)&row, 0);
     hide_line();
     if (row < R) {
+        tick_stop();
         int r = prev_foc(c, a, b, d);
         if (H.mode == 2) { root_texts(c[2]); REPAINT(c[2], 0, 0); }
         return r;
     }
+    if (row == R) tick_start();
     u32 sub = 0;
     DO_CMD(c[2], MC_GET_SUB, (u32)&sub, 0);
     if (!sub) return 0;
@@ -411,6 +479,7 @@ static int pg_pre(u32 *c)
     if (!S.dac[0]) dac_version();               // asked again each time the page is entered (pg_foc)
     styles(c[2], 1);
     page_values(c[2]);
+    tick_start();
     return 0;
 }
 static int pg_sel(void) { return 0; }
@@ -420,6 +489,7 @@ static int pg_hlt(u32 *c)
     if (!F_FOCUS) {
         row = hlt_row(c[2], NP, 1);
         page_values(c[2]);                     // the helper may have answered since
+        tick_start();
         page_row(row);
         REPAINT(c[2], 0, 0);
         REPAINT(GW(0x70), 0, 0); REPAINT(GW(0x74), 0, 0);
@@ -443,6 +513,7 @@ static int pg_foc(u32 *c)
     if (!sub) {                                // the page is entered: the helper says again what runs
         write_req(H.run, ++S.seq, "status");
         dac_version();
+        tick_start();
         F_FOCUS = 1;
         return 0;
     }
@@ -669,6 +740,7 @@ int om_op(u32 op)
 {
     u32 root = GW(0x2c);
     H.msgs++;
+    if (op == 2) { tick(); return 0; }
     if (op != 1 || inserted || H.status != 1) return 0;
     if (!root) { fail(-11); return 0; }
     struct env e;
@@ -718,7 +790,6 @@ int om_op(u32 op)
 // Setup's message handler (AMB record + 0xd0) points here: our message -> om_op; every other message: a jump (not a
 // call) to the handler that was there before (Oppo's, or Extras's, which jumps on to Oppo's), so no return address
 // into this code stays on the Setup thread's stack
-#define OM_MSG 0x4f4d0000u
 __attribute__((naked)) int om_msg(u32 h, u32 type, void *msg, u32 len)
 {
     __asm__ volatile(

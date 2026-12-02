@@ -53,7 +53,7 @@ runs (at most until 240 s of uptime).
 ## What it changes in the player's memory
 
 All of it is in the running player program only, and every place is checked against the program first
-(`omenu.sh`: 44 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
+(`omenu.sh`: 50 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
 
 | Where | What |
 |---|---|
@@ -65,6 +65,7 @@ All of it is in the running player program only, and every place is checked agai
 | Setup's category list | one row inserted (rows are never taken out again) |
 | without Extras only | what Extras itself does: OPPO's UP/DOWN wrap limits (`0x3f2b2`, `0x3f8ea`) and box reset (`0x840516`) one row further, the list's 8-row window, the category box one row taller, the key hints 56 px lower |
 | with Extras only | the list's window set to rows 0..7 again after the insert, and one line widget (the line under the category for row 7, a copy of OPPO's row-6 line) |
+| the player's timers | one timer (`x_timer_create`, 32 bytes), started once a second only while the page or its preview is on screen (below) |
 
 None of oppo-dv-mkv's places is used: not its `usleep` hook, not its stubs in the jailbreak's `.text1`
 (`0x1c03a00`, `0x1c06000`.., `0x1c07800`, `0x1c07b00`, `0x1c07c00`), not its regions from `0x1b80000` up.
@@ -81,8 +82,21 @@ background after channels 3-8 and vidinfo, unless `menu.off` is there:
 
 Then `dac71.sh` starts the menu's **helper** (`sh dac71.sh watch`): the menu writes what has to happen at once as
 small request files (`/tmp/oppo-dac71/req.NNNNNN`, one word each: `status`, `mch`, `vidinfo`, `update`,
-`restart`); the helper runs them and writes `/tmp/oppo-dac71/menu.status`, which the page shows (it is read again
-when the page is entered and at each move on it). Its log: `/tmp/oppo-dac71/helper.log`.
+`restart`); the helper runs them and writes `/tmp/oppo-dac71/menu.status`, which the page shows. Its log:
+`/tmp/oppo-dac71/helper.log`.
+
+The page refreshes by itself. While it, or its preview (our category row highlighted), is on screen, one of the
+player's timers ticks once a second (`x_timer_start`, mode 2). Its callback runs in the player's timer thread and only
+does this:
+- it reads the application manager's "app on top";
+- if Setup is no longer on top, it stops the timer;
+- otherwise it posts one message to Setup (never two waiting).
+
+The message comes back through our handler in Setup's own thread. There, `menu.status` is read again (every second
+while "Check for updates" or "Restart the patch" waits for the helper's answer, else every 5 seconds), and only the
+values that changed are rewritten and repainted. The timer stops when another category is highlighted, when the page
+is no longer visible, or when Setup closes. The page is also read again when it is entered and at each move on it, as
+before.
 
 ## Switching it off
 
@@ -99,7 +113,8 @@ off when the player dies within 120 s of a start, whatever the cause.
 
 `/mnt/ubi_boot/oppo-dac71/last.log` (the start), `menu.log` (the menu's loading), `/tmp/oppo-dac71/helper.log`;
 `sh omenu.sh status` (`status 2` = on, `mode 1` without Extras / `mode 2` after it, `row`, request and setting
-counters); `player/omenu/session-check.sh` prints all of it and reads nothing else (it writes nothing).
+counters, `ticks` posted by the timer and the `repaints` they caused); `player/omenu/session-check.sh` prints all of
+it and reads nothing else (it writes nothing).
 
 ## Build and tests
 
@@ -109,18 +124,20 @@ Zig 0.14.1 (clang 19, LLD 19.1.7) from ziglang.org, `zig-x86_64-linux-0.14.1.tar
 `24aeeec8af16c381934a6cd7d95c807a8cb2cf7df9fa40d359aa884195c4716c`, minisign key
 `RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U`. The build is reproducible; it prints the md5 of
 `omload.bin` and `omenu.bin` (committed in `player/AutoScript/oppo-dac71/`), then builds and runs the host tests
-(`test_host.c`: settings files, requests, status parsing, every text in every language, the rows a page has, the
-mode decision with the values read on a UDP-205). `fp.py make|check <program>` writes or checks `omenu.sh`'s
+(`test_host.c`: settings files, requests, status parsing, every text in every language, the rows a page has, when
+the page reads `menu.status` again, the mode decision with the values read on a UDP-205). `fp.py make|check <program>` writes or checks `omenu.sh`'s
 fingerprints (run it with `python3 -I`: the program file is not ours).
 
 Checked so far, without changing anything on a player:
-- all 44 fingerprints against the RU 65-0131 jailbreak program and against the program running on a UDP-205
+- all 50 fingerprints against the RU 65-0131 jailbreak program and against the program running on a UDP-205
   (jb_overlay's copy, the same file), and every value the menu relies on before it acts (the `nanosleep` slot,
-  the free `.bss` tail and region, Setup's record, Extras's header, the list's window, the free menu ids);
+  the free `.bss` tail and region, Setup's record, Extras's header, the list's window, the free menu ids, the
+  application manager's app on top);
 - `omenu.sh on` against a simulated player (both modes, the refusals: place in use, `mmap` elsewhere, an unknown
   program), the Extras wait, the helper's requests, and install / update / uninstall on a fake `/mnt/ubi_boot`.
 
-Not tried yet: anything on a player (the first test is done with someone at the TV).
+On the player (December 2026): loaded at every start, row 8 after Extras, every row; the page's own refresh is
+not tried on the TV yet.
 
 ## Credits
 

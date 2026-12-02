@@ -24,7 +24,8 @@ XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
 # (the .bss end), the WGL / app calls used, the menu library, Setup's category list (creation, descriptor, callbacks
 # and their table, its lines), its message handler and app record, Oppo's UP/DOWN row handling and the box reset,
 # the Playback page and Auto Play list (reused), the bar moves, the nanosleep PLT entry and x_thread_delay,
-# c_wgl_create_widget, the XMOS firmware query and its ioctl wrapper
+# c_wgl_create_widget, the XMOS firmware query and its ioctl wrapper, the player's timers (create, start, stop,
+# the thread's callback call), c_wgl_get_state and the application manager's "app on top"
 FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea707bb462c
 0x7384cc:4:8f8864c066528789a4678b5e9b1c5cc9 0x7382f0:4:964b9281e740bbf5bb9145d1fc2dd711
 0x7383c8:4:9655881e40ea182bd58d3ab3532ed5fb 0x7384d0:4:0c13236aaac518a395f048427147d4cc
@@ -46,7 +47,10 @@ FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea
 0x81c0bc:52:665244fa514c2ed554cc6281f25777a8 0x29444:12:1b1222ff86af0902958f532c2632f717
 0x7772a8:168:00042a44b51406ba34759c0fe404cc78 0x7380d8:4:4e922168e9d81ea7e7a64d6ffa5902ba
 0x823aca:202:71fb47fb3c00164091ab5e28e2b78806 0x7b096c:88:c2929b5ed6ae68bfe316831907a54354
-0x7c806c:32:6a9da95fbebed6c2b0bd32ba33b87bb1 0x81b1b4:64:a8cf52ba794dbe0118468c53c02bbda9"
+0x7c806c:32:6a9da95fbebed6c2b0bd32ba33b87bb1 0x81b1b4:64:a8cf52ba794dbe0118468c53c02bbda9
+0x7782f4:60:2f1b7d3e547b258a6190c3c1e27ed778 0x778330:272:7839c4cb4580323ed3953495be6963fe
+0x7785c4:64:aec4d61837039e2369cffbf68b616b65 0x778148:60:fc1366b33a61709aa8eb46d4c5d4d379
+0x7382e0:4:3598f53eb3d8a561ff29eaa7ebb805de 0x7a1998:72:880172dd45320069dfbb2bb2466d1f50"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 case "$CMD" in
@@ -82,7 +86,8 @@ mapped(){ n=0; while [ $n -lt 5 ]; do mapped1 $1 $2; r=$?; [ $r -lt 2 ] && retur
 loaded(){ [ "$(rdh $XM 4)" = 4f4d4e55 ]; }
 st(){ loaded || { echo "not loaded"; return; }
   echo "status $(rd32 $((XM + 12))) err $(sgn $(rd32 $((XM + 16)))) mode $(rd32 $((XM + 20))) row $(rd32 $((XM + 24))) msgs $(rd32 $((XM + 28)))" \
-       "requests $(rd32 $((XM + 32)))/$(sgn $(rd32 $((XM + 36)))) settings $(rd32 $((XM + 40)))/$(sgn $(rd32 $((XM + 44)))) line $(rd32 $((XM + 76)))"; }
+       "requests $(rd32 $((XM + 32)))/$(sgn $(rd32 $((XM + 36)))) settings $(rd32 $((XM + 40)))/$(sgn $(rd32 $((XM + 44)))) line $(rd32 $((XM + 76)))" \
+       "ticks $(rd32 $((XM + 160))) repaints $(rd32 $((XM + 164)))"; }
 uptime_s(){ cut -d. -f1 /proc/uptime; }
 opt(){ [ -f $DV/options.txt ] && tr -d '\r' < $DV/options.txt | grep -v '^[[:space:]]*#' \
   | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z; }

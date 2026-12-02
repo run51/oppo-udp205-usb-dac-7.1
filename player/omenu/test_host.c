@@ -147,6 +147,20 @@ static void test_conf(void)
     u32 n = page_rows(0, map);
     CHECK(n == 4 && map[0] == R_MCH && map[1] == R_RESTART && map[2] == R_VER && map[3] == R_DAC);
 }
+static void test_refresh(void)
+{
+    struct ostate o; memset(&o, 0, sizeof(o));
+    u32 quiet = 0, due = 0;
+    CHECK(!any_pending(&o));
+    for (int t = 0; t < 20; t++) due += (u32)tick_due(&quiet, 0);           // nothing waits: every 5th tick
+    CHECK(due == 4);
+    o.pend[R_RESTART] = 3; CHECK(any_pending(&o));
+    due = 0; for (int t = 0; t < 7; t++) due += (u32)tick_due(&quiet, any_pending(&o));   // an action waits: every tick
+    CHECK(due == 7 && quiet == 0);
+    parse_status(&o, "seq=3\nrestart=ok\n"); CHECK(!any_pending(&o));    // the helper answered
+    quiet = 3; CHECK(!tick_due(&quiet, 0) && tick_due(&quiet, 0) && quiet == 0);
+    CHECK(wsame(u"demandé...", u"demandé...") && !wsame(u"demandé...", u"OK") && !wsame(u"OK", u"OK ") && wsame(u"", u""));
+}
 static void test_mode(void)
 {
     struct env stock = { 7, { OPPO_SEL, OPPO_HLT, OPPO_FOC }, OPPO_MSG, 0x2905, 0x2206, 0xf44f, 0x7354, 0, 0, 0, 0 };
@@ -169,7 +183,7 @@ static void test_mode(void)
 }
 int main(void)
 {
-    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_mode();
+    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode();
     printf("host tests: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

@@ -28,6 +28,10 @@ PLACES = [
     (0x31444, 12, "nanosleep PLT entry (GOT 0x11d8b44)"), (0x77f2a8, 168, "x_thread_delay (the only nanosleep caller)"),
     (0x7400d8, 4, "c_wgl_create_widget"), (0x82baca, 202, "Setup: category line creation (G+0xfc4, 0x10000803)"),
     (0x7b896c, 88, "i4GetXu216FwVersion"), (0x7d006c, 32, "driver ioctl wrapper"), (0x8231b4, 64, "Setup app record function"),
+    # the page's refresh: the player's timers, widget state, the application manager's app on top
+    (0x7802f4, 60, "x_timer_create"), (0x780330, 272, "x_timer_start (mode 1 once / 2 again, cb and arg at +0x18 / +0x1c)"),
+    (0x7805c4, 64, "x_timer_stop"), (0x780148, 60, "timer thread: lock released, then cb(timer, arg)"),
+    (0x7402e0, 4, "c_wgl_get_state"), (0x7a9998, 72, "a_am_get_active_app (t_g_am +0x120 / +0x128 + 17 i)"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)
