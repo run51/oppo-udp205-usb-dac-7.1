@@ -7,13 +7,17 @@
 #                               vidinfo (what the USB receiver and the DAC are given, port 8436; started by dac71.sh),
 #                               update.sh (asks OPPO USB Music for a newer patch at every start, when server.conf
 #                               names it: the USB stick the app prepares has it), version, bdpprog.next (what the
-#                               wrapper displaced, if anything), last.log, update.log
+#                               wrapper displaced, if anything), last.log, update.log;
+#                               omenu.sh, omload.bin, omenu.bin (the patch's own row in the player's Setup menu, RAM
+#                               only, loaded by dac71.sh from the next start; menu.log), and the flag files the menu
+#                               or the user set: mch.off, vidinfo.off, update.off, menu.off (menu.pending: its
+#                               fail-safe count); menu.conf (app=music|dac, from the app that installed the patch)
 # Boot hook, without ever blocking the player: the wrapper goes where the jailbreak's launcher (or oppo-dv-mkv's
 # wrapper) runs the next program, and runs that program after starting the patch in the background:
 #   - oppo-dv-mkv installed: in /mnt/ubi_boot/bdpprog.prev (oppo-dv-mkv's wrapper runs it; its updates keep it);
 #   - otherwise: in /mnt/ubi_boot/bdpprog (the jb_overlay boot script, if any, moves to oppo-dac71/bdpprog.next).
 # Result: oppo-dac71-result.txt at the root of the USB stick; details: oppo-dac71.log.
-VERSION=1.1
+VERSION=1.2
 S=${DAC71_SRC:-/mnt/sda1/AutoScript}
 L=${DAC71_LOG:-/mnt/sda1/oppo-dac71.log}
 R=${DAC71_RESULT:-/mnt/sda1/oppo-dac71-result.txt}
@@ -30,18 +34,24 @@ fail(){ result "NOT INSTALLED - $*. Nothing was changed."; exit 1; }
 wrap(){ grep -q "oppo-dac71 boot wrapper" "$1" 2>/dev/null; }
 dvmkv(){ grep -q "oppo-dv-mkv boot wrapper" "$1" 2>/dev/null; }
 put(){ cp "$1" "$2.tmp" && chmod 755 "$2.tmp" && sync && mv "$2.tmp" "$2" && sync; }   # atomic replace
+# processes whose command line starts with $1 (a pattern; arguments separated by spaces); $2: a word in it, to grep.
+# The player's ps (procps 3.2.8) shows no arguments: /proc is read. Anchored: a shell that names them is not them.
+pids(){ for f in $(grep -l "$2" /proc/[0-9]*/cmdline 2>/dev/null); do
+  c=$( { tr '\0' ' ' < $f; } 2>/dev/null); case "$c" in $1*) p=${f#/proc/}; echo ${p%/cmdline};; esac; done; }
 
 grep -q "/mnt/ubi_boot/bdpprog" $LAUNCHER 2>/dev/null || fail "this player is not jailbroken (its launcher does not start /mnt/ubi_boot/bdpprog)"
 
 if [ -e $S/UNINSTALL ]; then
   [ -f $D/mchfix.sh ] && echo "patch: $(sh $D/mchfix.sh off)"
-  for p in $(ps | grep "[o]ppo-dac71/vidinfo" | sed "s/^ *//; s/ .*//"); do kill $p && echo "vidinfo stopped"; done
+  for p in $(pids "$D/vidinfo serve " vidinfo); do kill $p && echo "vidinfo stopped"; done
+  for p in $(pids "sh $D/dac71.sh watch" dac71); do kill $p && echo "menu helper stopped"; done
+  rm -rf ${DAC71_RUN:-/tmp/oppo-dac71}
   for slot in $U/bdpprog $U/bdpprog.prev; do
     wrap $slot || continue
     if [ -x $D/bdpprog.next ]; then put $D/bdpprog.next $slot && echo "$slot given back"; else rm -f $slot && echo "$slot removed"; fi
   done
   wrap $U/bdpprog || wrap $U/bdpprog.prev || { rm -rf $D; sync; }
-  result "REMOVED. Remove the USB stick."
+  result "REMOVED. The patch's row in the Setup menu goes at the next start. Remove the USB stick."
   exit 0
 fi
 
@@ -51,9 +61,12 @@ case "$C" in compatible*) ;; *) fail "player firmware not supported ($C); the pa
 
 # files first, the boot hook last
 mkdir -p $D || fail "cannot create $D"
-for f in mchfix.sh dac71.sh bdpprog vidinfo update.sh; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
+for f in mchfix.sh dac71.sh bdpprog vidinfo update.sh omenu.sh omload.bin omenu.bin; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
 # the OPPO USB Music server it updates from (written by the app: its USB stick, or its install over the network)
 if [ -f $S/oppo-dac71/server.conf ]; then cp $S/oppo-dac71/server.conf $D/server.conf.tmp && mv $D/server.conf.tmp $D/server.conf && echo "updates from: $(sed -n 's/^SERVER=//p' $D/server.conf)"; fi
+# which app installed the patch (app=music: OPPO USB Music, app=dac: OPPO DAC 7.1), for the Setup menu's name: written
+# by that app next to server.conf; an update keeps the one installed (update.sh copies it into the new patch)
+if [ -f $S/oppo-dac71/menu.conf ]; then cp $S/oppo-dac71/menu.conf $D/menu.conf.tmp && mv $D/menu.conf.tmp $D/menu.conf && echo "menu: $(tr '\n' ' ' < $D/menu.conf)"; fi
 echo $VERSION >$D/version
 rm -f $D/disable
 if wrap $U/bdpprog || wrap $U/bdpprog.prev; then
@@ -69,7 +82,16 @@ else
   HOW="hooked in /mnt/ubi_boot/bdpprog$([ -e $D/bdpprog.next ] && echo ', the previous boot script chained')"
 fi
 echo "boot: $HOW"
-echo "patch now: $(sh $D/mchfix.sh on 2>&1)"
-if ps | grep -q "[v]idinfo serve"; then echo "vidinfo: one already runs (oppo-dv-mkv's), left alone"
+if [ -e $D/mch.off ]; then echo "patch now: off (mch.off, set in the player's Setup menu)"; CH="Channels 3-8 stay off (set in Setup > OPPO Music)"
+else echo "patch now: $(sh $D/mchfix.sh on 2>&1)"; CH="Channels 3-8 are on now and at every start"; fi
+if [ -n "$(pids "*/vidinfo serve " vidinfo)" ]; then echo "vidinfo: one already runs, left alone"
 elif [ ! -e $D/vidinfo.off ]; then $D/vidinfo serve -p 8436 </dev/null >/tmp/vidinfo-dac71.log 2>&1 & echo "vidinfo: started now (port 8436)"; fi
-result "INSTALLED ($HOW). Channels 3-8 are on now and at every start. Remove the USB stick."
+# the patch's row in the Setup menu: loaded by dac71.sh from the next start (a menu loaded now stays as it is); its
+# name: menu.conf's label, else OPPO Music (app=music) or USB DAC 7.1
+label(){ l=$(sed -n 's/^label=//p' $D/menu.conf 2>/dev/null | sed -n '$p' | tr -cd '\40-\176')
+  [ -n "$l" ] && { echo "$l"; return; }; grep -q '^app=music' $D/menu.conf 2>/dev/null && echo "OPPO Music" || echo "USB DAC 7.1"; }
+MENU=
+if [ -e $D/menu.off ]; then echo "menu: off (menu.off)"
+elif C=$(sh $D/omenu.sh check 2>&1); then echo "menu: $C, from the next start"; MENU=" Setup > $(label) from the next start."
+else echo "menu: $C"; fi
+result "INSTALLED ($HOW). $CH.$MENU Remove the USB stick."

@@ -1,0 +1,189 @@
+// Host tests of the OPPO Music menu's pure parts (omcore.h, omtext.h): built and run on the PC by build.sh.
+// The values of the mode tests are those read on a UDP-205 (RU 65-0131 / USA jailbreak program): stock Setup, and
+// Setup with oppo-dv-mkv v2.2.0's Extras page on.
+#define _DEFAULT_SOURCE
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+typedef unsigned u32;
+typedef unsigned short u16;
+typedef unsigned char u8;
+typedef int i32;
+static i32 sys_open(const char *p, int f, int m) { return open(p, f, m); }
+static i32 sys_read(i32 fd, void *b, u32 n) { return (i32)read(fd, b, n); }
+static i32 sys_write(i32 fd, const void *b, u32 n) { return (i32)write(fd, b, n); }
+static i32 sys_close(i32 fd) { return close(fd); }
+static i32 sys_rename(const char *a, const char *b) { return rename(a, b); }
+static i32 sys_unlink(const char *p) { return unlink(p); }
+static i32 sys_access(const char *p, int m) { return access(p, m); }
+static i32 sys_mkdir(const char *p, int m) { return mkdir(p, (mode_t)m); }
+static void sys_sync(void) { sync(); }
+#include "omcore.h"
+#include "omtext.h"
+
+static int fails, checks;
+#define CHECK(c) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
+static int weq(const u16 *a, const char *utf8)   // compare UTF-16 with UTF-8 text (BMP only)
+{
+    const u8 *s = (const u8 *)utf8;
+    while (*s) {
+        u32 c = *s++;
+        if (c >= 0xe0) { c = (c & 0x0f) << 12; c |= (u32)(*s++ & 0x3f) << 6; c |= *s++ & 0x3fu; }
+        else if (c >= 0xc0) { c = (c & 0x1f) << 6; c |= *s++ & 0x3fu; }
+        if (*a++ != c) return 0;
+    }
+    return *a == 0;
+}
+static void wfile(const char *p, const char *s) { FILE *f = fopen(p, "w"); fputs(s, f); fclose(f); }
+static char *rfile(const char *p) { static char b[256]; FILE *f = fopen(p, "r"); size_t n = f ? fread(b, 1, 255, f) : 0; b[n] = 0; if (f) fclose(f); return b; }
+
+static void test_strings(void)
+{
+    char b[16];
+    CHECK(pjoin(b, sizeof(b), "/tmp/x", "menu.reqx") == -1);     // 17 bytes do not fit in 16
+    CHECK(pjoin(b, sizeof(b), "/tmp/x", "req.tmp") == 0 && !strcmp(b, "/tmp/x/req.tmp"));
+    u16 w[8] = { 0 };
+    acat(w, 8, "ab\x01" "cdefghij");
+    CHECK(weq(w, "ab?cdef"));                                       // control byte replaced, cut at 7
+    w[0] = 0; wcat(w, 8, u"é"); acat(w, 8, "1");
+    CHECK(weq(w, "é1"));
+    CHECK(atou("123x") == 123 && atou("") == 0);
+}
+static void test_status(void)
+{
+    struct ostate o; memset(&o, 0, sizeof(o));
+    o.pend[R_UPDNOW] = 5; o.pend[R_RESTART] = 7;
+    parse_status(&o, "seq=6\nmch=on\nvidinfo=oppo-dv-mkv\nupdate=ok 1.2\nrestart=ok\n");
+    CHECK(o.st_seq == 6 && !strcmp(o.mch, "on") && !strcmp(o.vid, "oppo-dv-mkv") && !strcmp(o.upd, "ok 1.2"));
+    CHECK(o.pend[R_UPDNOW] == 0 && o.pend[R_RESTART] == 7);         // 5 handled, 7 not yet
+    parse_status(&o, "mch=bdpdrv1 not at 0x7e8d3000 (unsupported firmware)\nmch=off\n");   // the last line counts
+    CHECK(o.st_seq == 0 && !strcmp(o.mch, "off") && o.vid[0] == 0);
+    char s[48];
+    parse_server("# comment\nSERVER=http://192.168.2.208:8098\n", s, sizeof(s)); CHECK(!strcmp(s, "192.168.2.208:8098"));
+    parse_server("SERVER=http://nas.local:8098/oppo\n", s, sizeof(s)); CHECK(!strcmp(s, "nas.local:8098"));
+    parse_server("XSERVER=http://a:1\n", s, sizeof(s)); CHECK(s[0] == 0);
+    first_line("1.2\n", s, sizeof(s)); CHECK(!strcmp(s, "1.2"));
+}
+static const struct words *W(int l)
+{
+    static struct words w;
+    struct words t = { u"On", u"Off", T_REQ[l], T_RUNNING[l], T_ACTIVE[l], T_INACTIVE[l], T_UNSUP[l], T_PATCH[l],
+                       T_STOPPED[l], T_OTHER[l], T_NONE[l], T_UPTODATE[l], T_UPDATED[l], T_NOANSWER[l], T_FAILED[l],
+                       T_DONE[l] };
+    w = t;
+    return &w;
+}
+static void test_values(void)
+{
+    struct ostate o; memset(&o, 0, sizeof(o));
+    u16 v[64];
+    value_text(&o, R_MCH, W(0), v, 64); CHECK(weq(v, "On"));          // nothing from the helper yet
+    strcpy(o.mch, "on"); value_text(&o, R_MCH, W(0), v, 64); CHECK(weq(v, "On"));
+    strcpy(o.mch, "off"); value_text(&o, R_MCH, W(0), v, 64); CHECK(weq(v, "On (inactive)"));
+    o.cur[R_MCH] = 1; value_text(&o, R_MCH, W(2), v, 64); CHECK(weq(v, "Off"));
+    strcpy(o.mch, "unexpected bytes"); value_text(&o, R_MCH, W(2), v, 64); CHECK(weq(v, "Off (non pris en charge)"));
+    strcpy(o.vid, "patch"); value_text(&o, R_VID, W(0), v, 64); CHECK(weq(v, "On"));
+    strcpy(o.vid, "oppo-dv-mkv"); o.cur[R_VID] = 1; value_text(&o, R_VID, W(2), v, 64); CHECK(weq(v, "oppo-dv-mkv"));
+    CHECK(vid_dv(&o));
+    for (int l = 0; l < NLANG; l++) CHECK(T_VIDDV[l] && wlen(T_VIDDV[l]) <= 64);
+    strcpy(o.vid, "stopped"); value_text(&o, R_VID, W(2), v, 64); CHECK(weq(v, "Off"));
+    o.cur[R_VID] = 0; value_text(&o, R_VID, W(2), v, 64); CHECK(weq(v, "Arrêté"));
+    strcpy(o.upd, "ok 1.2"); value_text(&o, R_UPDNOW, W(2), v, 64); CHECK(weq(v, "À jour (1.2)"));
+    strcpy(o.upd, "new 1.3"); value_text(&o, R_UPDNOW, W(0), v, 64); CHECK(weq(v, "Updated (1.3)"));
+    strcpy(o.upd, "unreached"); value_text(&o, R_UPDNOW, W(2), v, 64); CHECK(weq(v, "Pas de réponse"));
+    strcpy(o.upd, "failed"); value_text(&o, R_UPDNOW, W(2), v, 64); CHECK(weq(v, "Échec"));
+    o.upd[0] = 0;
+    strcpy(o.rst, "ok"); value_text(&o, R_RESTART, W(2), v, 64); CHECK(weq(v, "Fait"));
+    o.rst[0] = 0;
+    value_text(&o, R_UPDNOW, W(0), v, 64); CHECK(weq(v, "-"));
+    strcpy(o.upd, "running"); value_text(&o, R_UPDNOW, W(2), v, 64); CHECK(weq(v, "en cours..."));
+    o.pend[R_UPDNOW] = 3; value_text(&o, R_UPDNOW, W(2), v, 64); CHECK(weq(v, "demandé..."));
+    strcpy(o.ver, "1.2"); value_text(&o, R_VER, W(0), v, 64); CHECK(weq(v, "1.2"));
+    value_text(&o, R_DAC, W(0), v, 64); CHECK(weq(v, "?"));
+    value_text(&o, R_SRV, W(2), v, 64); CHECK(weq(v, "aucun"));
+    // every text of every language: set and not longer than the page / help line take
+    for (int l = 0; l < NLANG; l++) {
+        CHECK(T_CAT_MUSIC[l] && wlen(T_CAT_MUSIC[l]) <= 23 && T_CAT_DAC[l] && wlen(T_CAT_DAC[l]) <= 23);
+        CHECK(T_SRV_MUSIC[l] && wlen(T_SRV_MUSIC[l]) <= 26 && T_CATHELP[l] && wlen(T_CATHELP[l]) <= 24);
+        for (int i = 0; i < NOPT; i++) {
+            CHECK(T_LABEL[i][l] && wlen(T_LABEL[i][l]) <= 26);
+            CHECK(T_HELP[i][l] && wlen(T_HELP[i][l]) <= 64);          // the help line is cut at about 70 on the TV
+        }
+    }
+    CHECK(weq(T_LABEL[R_MCH][2], "Multicanal USB DAC"));
+}
+static void test_files(void)
+{
+    char dir[] = "/tmp/omenu-test-XXXXXX", run[128], p[160];
+    CHECK(mkdtemp(dir) != 0);
+    snprintf(run, sizeof(run), "%s/run", dir);
+    CHECK(write_req(run, 1, "mch") == 0);                            // makes the folder
+    CHECK(write_req(run, 1234567, "status") == 0);                    // seq wraps at 6 digits
+    snprintf(p, sizeof(p), "%s/req.000001", run); CHECK(!strcmp(rfile(p), "mch\n"));
+    snprintf(p, sizeof(p), "%s/req.234567", run); CHECK(!strcmp(rfile(p), "status\n"));
+    snprintf(p, sizeof(p), "%s/req.tmp", run); CHECK(access(p, 0) != 0);   // nothing half-written left
+    CHECK(!flag_is(dir, "mch.off"));
+    CHECK(flag_set(dir, "mch.off", 1) == 0 && flag_is(dir, "mch.off"));
+    CHECK(flag_set(dir, "mch.off", 1) == 0 && flag_is(dir, "mch.off"));
+    CHECK(flag_set(dir, "mch.off", 0) == 0 && !flag_is(dir, "mch.off"));
+    CHECK(flag_set(dir, "mch.off", 0) == 0);                          // already gone: fine
+    snprintf(p, sizeof(p), "%s/server.conf", dir); wfile(p, "SERVER=http://10.0.0.2:8098\n");
+    char buf[256], s[48]; readfile(p, buf, sizeof(buf)); parse_server(buf, s, sizeof(s)); CHECK(!strcmp(s, "10.0.0.2:8098"));
+    CHECK(readfile("/nonexistent/x", buf, sizeof(buf)) == 0 && buf[0] == 0);
+    char cmd[200]; snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir); CHECK(system(cmd) == 0);
+}
+static void test_conf(void)
+{
+    struct mconf c; memset(&c, 0, sizeof(c));
+    parse_menuconf("app=music\n", &c); CHECK(c.music == 1 && c.label[0] == 0);
+    parse_menuconf("# by the Windows app\napp=dac\nlabel=USB DAC 7.1 (PC)\n", &c); CHECK(c.music == 0 && !strcmp(c.label, "USB DAC 7.1 (PC)"));
+    parse_menuconf("", &c); CHECK(c.music == 0 && c.label[0] == 0);          // no menu.conf: the DAC app's
+    parse_menuconf("app=Music\nlabel=A very long label that is cut\n", &c); CHECK(c.music == 0 && strlen(c.label) == 23);
+    u8 map[NOPT];
+    CHECK(page_rows(1, map) == 7 && map[0] == R_MCH && map[1] == R_UPD && map[6] == R_SRV);
+    u32 n = page_rows(0, map);
+    CHECK(n == 4 && map[0] == R_MCH && map[1] == R_RESTART && map[2] == R_VER && map[3] == R_DAC);
+}
+static void test_refresh(void)
+{
+    struct ostate o; memset(&o, 0, sizeof(o));
+    u32 quiet = 0, due = 0;
+    CHECK(!any_pending(&o));
+    for (int t = 0; t < 20; t++) due += (u32)tick_due(&quiet, 0);           // nothing waits: every 5th tick
+    CHECK(due == 4);
+    o.pend[R_RESTART] = 3; CHECK(any_pending(&o));
+    due = 0; for (int t = 0; t < 7; t++) due += (u32)tick_due(&quiet, any_pending(&o));   // an action waits: every tick
+    CHECK(due == 7 && quiet == 0);
+    parse_status(&o, "seq=3\nrestart=ok\n"); CHECK(!any_pending(&o));    // the helper answered
+    quiet = 3; CHECK(!tick_due(&quiet, 0) && tick_due(&quiet, 0) && quiet == 0);
+    CHECK(wsame(u"demandé...", u"demandé...") && !wsame(u"demandé...", u"OK") && !wsame(u"OK", u"OK ") && wsame(u"", u""));
+}
+static void test_mode(void)
+{
+    struct env stock = { 7, { OPPO_SEL, OPPO_HLT, OPPO_FOC }, OPPO_MSG, 0x2905, 0x2206, 0xf44f, 0x7354, 0, 0, 0, 0 };
+    // read on the player, 01/12/2026: oppo-dv-mkv v2.2.0-beta+fr, Extras on
+    struct env xt = { 8, { 0x01b80ac5, 0x01b80b17, 0x01b80bf1 }, 0x01b8072d, 0x2906, 0x2207, 0xf240, 0x339e,
+                      1, 0x4e4d5458, 2, 2 };
+    struct env e;
+    CHECK(decide_mode(&stock) == 1);
+    CHECK(decide_mode(&xt) == 2);
+    e = stock; e.cb[1] = 0x01b80b17; CHECK(decide_mode(&e) == -31);   // someone else's callbacks
+    e = stock; e.msg = 0x01b8072d; CHECK(decide_mode(&e) == -32);
+    e = stock; e.down = 0x2906; CHECK(decide_mode(&e) == -33);
+    e = xt; e.xt_mapped = 0; CHECK(decide_mode(&e) == -41);           // 8 rows, but not Extras
+    e = xt; e.xt_version = 3; CHECK(decide_mode(&e) == -41);          // an Extras we do not know
+    e = xt; e.xt_status = 1; CHECK(decide_mode(&e) == -42);
+    e = xt; e.cb[0] = OPPO_SEL; CHECK(decide_mode(&e) == -43);
+    e = xt; e.msg = OPPO_MSG; CHECK(decide_mode(&e) == -44);
+    e = xt; e.up = 0x2206; CHECK(decide_mode(&e) == -45);
+    e = xt; e.count = 9; CHECK(decide_mode(&e) == -40);               // our row already in, or a third mod
+}
+int main(void)
+{
+    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode();
+    printf("host tests: %d checks, %d failed\n", checks, fails);
+    return fails != 0;
+}

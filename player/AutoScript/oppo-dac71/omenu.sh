@@ -1,0 +1,157 @@
+#!/bin/sh
+# OPPO UDP-205 player patch: its own category in the player's Setup menu (RAM only), named after menu.conf
+# (app=music: "OPPO Music", installed by OPPO USB Music; app=dac or none: "USB DAC 7.1"; label=... overrides).
+# usage: sh omenu.sh on | off | status | check
+#   on      load it now (dac71.sh does at every start, unless menu.off is there); removes menu.off
+#   off     from the next start on, no row (creates menu.off; the row in memory stays until then)
+#   status  what the loaded menu says (status 2 = on)
+#   check   is the running player program one the menu knows (reads only the program file)
+# How: a 172-byte loader stub goes to the unused end of the player program's .bss page (0x1b0ec00); while a request is
+# pending, the program's nanosleep import (GOT 0x11d8b44, called only by x_thread_delay) points at it, and the first
+# thread that comes through maps 64 KiB RWX at 0x1b40000 and runs the menu's init; the slot is put back right after.
+# The init only hooks Setup's message handler and sends Setup a message: the row goes in in Setup's own thread.
+# With oppo-dv-mkv's Setup > Extras page installed, the menu waits for it first and goes after it (Extras's own code
+# refuses to load after anything else): its row before Exit, Exit below the 8 visible rows. Nothing here uses
+# oppo-dv-mkv's places (its usleep hook, its .text1 stubs, its regions from 0x1b80000 up).
+# RU 65-0131 player program and its jailbreak copies (RU and USA jailbreak): every place used is checked first.
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
+case "$0" in */*) D=${0%/*} ;; *) D=. ;; esac; D=$(cd "$D" && pwd)
+CMD=$1; PROC=${OMENU_PROC:-/proc}; UB=${OMENU_UBI:-/mnt/ubi_boot}; LIMIT=${OMENU_WAIT:-240}
+LBIN=${OMENU_LBIN:-$D/omload.bin}; MBIN=${OMENU_MBIN:-$D/omenu.bin}
+XL=$((0x1b0ec00)); XLEND=$((0x1b0f000)); XM=$((0x1b40000)); XMLEN=$((0x10000)); GOT=$((0x11d8b44))
+XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
+# fingerprints (file offset:length:md5 of the running program; player/omenu/fp.py): the ELF and program headers
+# (the .bss end), the WGL / app calls used, the menu library, Setup's category list (creation, descriptor, callbacks
+# and their table, its lines), its message handler and app record, Oppo's UP/DOWN row handling and the box reset,
+# the Playback page and Auto Play list (reused), the bar moves, the nanosleep PLT entry and x_thread_delay,
+# c_wgl_create_widget, the XMOS firmware query and its ioctl wrapper, the player's timers (create, start, stop,
+# the thread's callback call), c_wgl_get_state and the application manager's "app on top"
+FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea707bb462c
+0x7384cc:4:8f8864c066528789a4678b5e9b1c5cc9 0x7382f0:4:964b9281e740bbf5bb9145d1fc2dd711
+0x7383c8:4:9655881e40ea182bd58d3ab3532ed5fb 0x7384d0:4:0c13236aaac518a395f048427147d4cc
+0x7384c0:4:a55fc2886b9c1a018806ed1a85ced453 0x62dde8:4:6bd64aeb3183bf90adf086bfea3856d7
+0xb636ec:4:73a24fef9931747e365d670be34f72ad 0x66608c:560:48089cdb2866c1a4be94613ba58a9037
+0x65fe8c:64:9726520e1c67756783ddaf980c1e5d17 0x6636c8:24:441a274010a8246b0ae82f8e7acfe727
+0x664d88:48:37d02557ca8541b981bc0bd12c272479 0x6a6cb4:64:4c79f24004d3e70986926be28eafda18
+0x6b3fd0:64:db7243fe1722c0a725f45936098aee66 0x77cc48:64:7969398966727cff4e4c9d3c18f9ef26
+0x77cccc:64:29d0646a22eb91850f2fa04793d41f80 0x83701c:64:c2319226e59819c850da6e2e9c95bc89
+0x83778c:64:bd277735e06cce49749fd4eb24f6bd8e 0x882dac:108:68300791f60aaa0b5265fe945d8f6c99
+0x838580:2064:6e21e89dba9c796289e9293e616352c7 0x81c120:96:d8889b3a0ad1d1d85cbf4dba7797a613
+0x81b9a8:128:1dee9ddedb53da40c4b454b357bb1ecf 0x81bdd0:160:3b68bb32181befbc4e7b72dc269742a4
+0x37260:144:e8de7c5c7aa5dd85eb8b3450ddf436d8 0x37880:128:1d9e1032ddbb49bdf0edb7b69a85fdcc
+0x8384f0:80:62fc6551d85db3ef81dc3db14e99ddb8 0x7df2d8:60:b117130bf2f0bfb06e82b4c5f4f5a34f
+0x8224ee:144:048297ca0b73970dd3179af320679945 0x822582:272:c3536f182228d0ed786f51d031df7093
+0xadf3b0:56:3fbcac621608012014e9a3adf85e20bf 0x1262ed4:252:c585b258db75a62ed2c9c0e6c9ba344e
+0x1262d20:216:68d913dd3f4436d91ec4436a77100b76 0x12612a0:216:ebc91c67f95e7514ff353c2794ea1e06
+0x124d2a4:56:394a40d7cceda3a491073e851d28aa8f 0x81bcf8:44:6421b82477de7f3b54866d5d4e32541f
+0x81c0bc:52:665244fa514c2ed554cc6281f25777a8 0x29444:12:1b1222ff86af0902958f532c2632f717
+0x7772a8:168:00042a44b51406ba34759c0fe404cc78 0x7380d8:4:4e922168e9d81ea7e7a64d6ffa5902ba
+0x823aca:202:71fb47fb3c00164091ab5e28e2b78806 0x7b096c:88:c2929b5ed6ae68bfe316831907a54354
+0x7c806c:32:6a9da95fbebed6c2b0bd32ba33b87bb1 0x81b1b4:64:a8cf52ba794dbe0118468c53c02bbda9
+0x7782f4:60:2f1b7d3e547b258a6190c3c1e27ed778 0x778330:272:7839c4cb4580323ed3953495be6963fe
+0x7785c4:64:aec4d61837039e2369cffbf68b616b65 0x778148:60:fc1366b33a61709aa8eb46d4c5d4d379
+0x7382e0:4:3598f53eb3d8a561ff29eaa7ebb805de 0x7a1998:72:880172dd45320069dfbb2bb2466d1f50"
+log(){ echo "$*"; }
+pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
+case "$CMD" in
+off) touch $D/menu.off && sync && log "off: no Setup row from the next start (delete $D/menu.off, or sh omenu.sh on, to have it again)"; exit 0;;
+on|status|check) ;;
+*) log "usage: sh omenu.sh on | off | status | check"; exit 2;;
+esac
+P=${OMENU_PID:-$(pid)}
+# at start the patch runs before the player program (the boot chain starts it later): wait for it, within the limit
+while [ -z "$P" ] && [ "$CMD" = on ] && [ "$(cut -d. -f1 /proc/uptime)" -lt "$LIMIT" ]; do sleep 1; P=$(pid); done
+[ -n "$P" ] || { log "player not running"; exit 1; }
+X=$PROC/$P/exe; M=$PROC/$P/mem
+fp(){ o=${1%%:*}; r=${1#*:}; [ "$(dd if=$X bs=1 skip=$((o)) count=${r%%:*} 2>/dev/null | md5sum | cut -d' ' -f1)" = ${r#*:} ]; }
+for f in $FPS; do fp $f || { log "the running player program (md5 $(md5sum < $X | cut -d' ' -f1)) is not supported (${f%:*})"; exit 1; }; done
+[ "$CMD" = check ] && { log "supported"; exit 0; }
+rdh(){ dd if=$M bs=1 skip=$1 count=$2 2>/dev/null | hexdump -v -e "$2/1 \"%02x\""; }
+rd32(){ dd if=$M bs=4 skip=$(($1 / 4)) count=1 2>/dev/null | hexdump -v -e '1/4 "%u"'; }
+wr32(){ v=$2; printf "\\$(printf %03o $((v & 255)))\\$(printf %03o $((v >> 8 & 255)))\\$(printf %03o $((v >> 16 & 255)))\\$(printf %03o $((v >> 24 & 255)))" \
+        | dd of=$M bs=4 seek=$(($1 / 4)) count=1 conv=notrunc 2>/dev/null; }   # one aligned 4-byte write
+le32(){ hexdump -v -s $2 -n 4 -e '1/4 "%u"' $1; }      # u32 at an offset of a local file
+sgn(){ v=$1; [ $v -ge $((0x80000000)) ] && v=$((v - 0x100000000)); echo $v; }
+# is anything mapped in [$1, $2)? The maps file is taken in one read (cat); a line that does not parse (the player
+# still mapping memory at boot): read again (5 tries), then "in use". (As oppo-dv-mkv's xtmenu.sh.)
+mapped1(){ m=$(cat $PROC/$P/maps) || return 2
+  while read r x; do
+    case $r in *[!0-9a-f-]*|*-*-*|-*|*-) return 2;; *-*) ;; *) return 2;; esac
+    s=$((0x${r%-*})); e=$((0x${r#*-})); [ $s -lt $2 ] && [ $e -gt $1 ] && return 0
+  done <<EOM
+$m
+EOM
+  return 1; }
+mapped(){ n=0; while [ $n -lt 5 ]; do mapped1 $1 $2; r=$?; [ $r -lt 2 ] && return $r; n=$((n + 1)); sleep 1; done; return 0; }
+loaded(){ [ "$(rdh $XM 4)" = 4f4d4e55 ]; }
+st(){ loaded || { echo "not loaded"; return; }
+  echo "status $(rd32 $((XM + 12))) err $(sgn $(rd32 $((XM + 16)))) mode $(rd32 $((XM + 20))) row $(rd32 $((XM + 24))) msgs $(rd32 $((XM + 28)))" \
+       "requests $(rd32 $((XM + 32)))/$(sgn $(rd32 $((XM + 36)))) settings $(rd32 $((XM + 40)))/$(sgn $(rd32 $((XM + 44)))) line $(rd32 $((XM + 76)))" \
+       "ticks $(rd32 $((XM + 160))) repaints $(rd32 $((XM + 164)))"; }
+uptime_s(){ cut -d. -f1 /proc/uptime; }
+opt(){ [ -f $DV/options.txt ] && tr -d '\r' < $DV/options.txt | grep -v '^[[:space:]]*#' \
+  | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z; }
+dvmkv_running(){ grep -l '[o]ppo-dv-mkv/dvmkv[.]sh' /proc/[0-9]*/cmdline 2>/dev/null | grep -q .; }   # (brackets: not grep itself)
+# oppo-dv-mkv's Extras page loads only into a Setup nobody changed: wait until it is on (or failed), until this
+# boot's dvmkv.log says the step is done (on, off, waiting for Setup, failed), or dvmkv.sh no longer runs
+extras_wait(){
+  [ -f $DV/xtmenu.sh ] || { log "Extras: not installed"; return 0; }
+  [ "$(opt setup_extras)" = off ] && { log "Extras: off (setup_extras = off)"; return 0; }
+  while :; do
+    if mapped $XT $((XT + XTLEN)) && [ "$(rdh $XT 4)" = 58544d4e ]; then
+      s=$(rd32 $((XT + 12))); case $s in 2|3) log "Extras: status $s"; return 0;; esac
+    fi
+    l=$(grep "xtmenu:" $DV/dvmkv.log 2>/dev/null | sed -n '$p'); [ -n "$l" ] && { log "Extras: $l"; return 0; }
+    dvmkv_running || { log "Extras: dvmkv.sh does not run (patches skipped this boot?)"; return 0; }
+    [ $(uptime_s) -ge $LIMIT ] && { log "Extras: still not there after ${LIMIT} s of uptime, going on"; return 0; }
+    sleep 2
+  done; }
+# the loader stub in place (ours, or its place still zero) and the real nanosleep known
+stub(){ N=$(wc -c < $LBIN); [ $((XL + N)) -le $XLEND ] || { log "omload.bin too big"; exit 1; }
+  C=$(hexdump -v -e '/1 "%02x"' $LBIN); c=$(rdh $XL $N)
+  if [ -n "$(echo "$c" | tr -d 0)" ] && [ "$(echo $c | cut -c81-)" != "$(echo $C | cut -c81-)" ]; then
+    log "place $(printf %x $XL) in use by something else"; exit 1; fi
+  ORIG=$(rd32 $GOT); HOOK=$(le32 $LBIN 40); MMAPF=$(le32 $LBIN 44); MUNMAPF=$(le32 $LBIN 48)
+  [ $ORIG -ge $((0x40000000)) ] || { log "nanosleep import not resolved or in use ($(printf %x $ORIG))"; exit 1; }
+  dd if=$LBIN of=$M bs=1 seek=$XL conv=notrunc 2>/dev/null
+  wr32 $((XL + 8)) $ORIG; wr32 $((XL + 4)) 0; }
+# loader stub state: 0 idle, 1 requested, 2 running, 3 done. call FN [A0 A1 A2 A3] -> result in $RET
+call(){ wr32 $((XL + 12)) $1; wr32 $((XL + 16)) ${2:-0}; wr32 $((XL + 20)) ${3:-0}; wr32 $((XL + 24)) ${4:-0}; wr32 $((XL + 28)) ${5:-0}
+  wr32 $((XL + 4)) 1; wr32 $GOT $HOOK; n=0
+  while [ "$(rd32 $((XL + 4)))" != 3 ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+  wr32 $GOT $ORIG; RET=$(rd32 $((XL + 32)))
+  [ "$(rd32 $((XL + 4)))" = 3 ] && { wr32 $((XL + 4)) 0; return 0; }
+  log "the player did not run the request (state $(rd32 $((XL + 4))))"; return 1; }
+case "$CMD" in
+status) log "$(st)";;
+on)
+  rm -f $D/menu.off
+  loaded && [ "$(rd32 $((XM + 12)))" = 2 ] && { log "already on ($(st))"; exit 0; }
+  loaded && [ "$(rd32 $((XM + 12)))" = 1 ] && { log "waiting for the Setup app ($(st))"; exit 0; }
+  loaded && [ "$(rd32 $((XM + 12)))" = 3 ] && { log "failed before: $(st)"; exit 1; }
+  # the Setup menu is built by the player some seconds after it starts: category list widget + its descriptor
+  n=0; while { [ "$(rd32 $((0x1345158)))" = 0 ] || [ "$(rd32 $((0x126af08)))" = 0 ]; } && [ $n -lt 120 ]; do sleep 1; n=$((n + 1)); done
+  [ "$(rd32 $((0x126af08)))" != 0 ] || { log "the player's Setup menu does not exist"; exit 1; }
+  extras_wait
+  stub
+  if ! loaded; then
+    mapped $XM $((XM + XMLEN)) && { log "place $(printf %x $XM) already in use"; exit 1; }
+    call $MMAPF $XM $XMLEN 7 $((0x22)) || exit 1               # PROT_RWX, MAP_PRIVATE|ANONYMOUS, no MAP_FIXED
+    if [ "$RET" != $XM ]; then
+      MR=$RET; [ $MR -lt $((0xfffff000)) ] && call $MUNMAPF $MR $XMLEN
+      log "mmap gave $(printf %x $MR), not $(printf %x $XM): nothing loaded"; exit 1
+    fi
+    dd if=$MBIN of=$M bs=1 seek=$XM conv=notrunc 2>/dev/null
+    loaded || { log "writing the code failed"; exit 1; }
+  fi
+  xm=0; mapped $XT $((XT + XTLEN)) && xm=1
+  wr32 $((XM + 72)) $xm
+  call $(rd32 $((XM + 8))) 0 || exit 1
+  [ "$RET" = 0 ] || { log "init failed: $(st)"; exit 1; }
+  n=0; while [ "$(rd32 $((XM + 12)))" = 1 ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+  case "$(rd32 $((XM + 12)))" in
+  2) log "on ($(st))";;
+  1) log "requested: the row appears when Setup is opened next ($(st))";;
+  *) log "the Setup thread did not add the row: $(st)"; exit 1;;
+  esac;;
+esac

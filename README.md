@@ -89,6 +89,13 @@ that show the signal chain, such as OPPO Music. If oppo-dv-mkv already runs its 
 started there), the patch leaves it alone. To keep it off, create an empty file `/mnt/ubi_boot/oppo-dac71/vidinfo.off`.
 Source: `player/vidinfo/` (static ARM build, `build.sh`).
 
+**Setup menu** (player patch 1.2, not released yet). The patch adds its own category to the player's Setup menu,
+named *OPPO Music* when OPPO USB Music installed the patch and *USB DAC 7.1* otherwise: channels 3-8 on or off,
+vidinfo (and which one runs), automatic updates and a check now (when the patch has a server), a restart of the
+patch, its version and the DAC's firmware. It lives in the player's memory only and goes after oppo-dv-mkv's Extras
+page when that is installed. What it changes, how to switch it off (`menu.off`) and its fail-safe:
+[docs/player-menu.md](docs/player-menu.md).
+
 **Automatic updates of the player patch.** Installed from [OPPO USB Music](https://github.com/run51/oppo-usb-music)
 (over the network, or with the USB stick the app prepares, which holds the server's address in
 `oppo-dac71/server.conf`), the patch asks that server at every start whether a newer version is there, and installs it
@@ -240,7 +247,8 @@ forced rates and channel counts, data patterns, timing probes); see `CMakeLists.
 ## Licence and credits
 
 - This firmware's own code (`app_oppo205_mch`, `tools`, `player`): MIT licence, see `LICENSE`. `player/vidinfo` was
-  written for oppo-dv-mkv (also MIT) by this repository's author.
+  written for oppo-dv-mkv (also MIT) by this repository's author; `player/omenu` is derived from oppo-dv-mkv's
+  Setup > Extras page (MIT, by fandangos).
 - lib_xua and the other XMOS libraries are under the XMOS Public Licence version 1; `patches/` keeps that licence.
 - OPPO, XMOS and Thesycon names and products belong to their owners. The release zip carries, unchanged and for
   convenience, OPPO Japan's USB driver installer 3.34.0 and OPPO's DFU tool and firmware 0118 from OPPO's public UDP-205

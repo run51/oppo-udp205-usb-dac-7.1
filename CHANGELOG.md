@@ -1,5 +1,16 @@
 # Changelog
 
+## Not released yet
+
+Player patch 1.2:
+- its own category in the player's Setup menu (*OPPO Music* when installed by OPPO USB Music, *USB DAC 7.1*
+  otherwise; `menu.conf`, written by the installing app and kept by updates): channels 3-8 on or off, vidinfo and
+  which one runs, automatic updates and a check now (when the patch has a server), a restart of the patch, its
+  version, the DAC's firmware. In the player's memory only; after oppo-dv-mkv's Extras page when that is installed.
+  Off: `menu.off`. See [docs/player-menu.md](docs/player-menu.md);
+- the patch's own vidinfo is no longer started when oppo-dv-mkv's runs (the player's `ps` shows no arguments, so
+  the check never saw it; the second one only failed on the busy port), and the uninstaller now stops it.
+
 ## v3.40
 
 Windows app 0.1.4 (same firmware):
