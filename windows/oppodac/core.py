@@ -314,6 +314,7 @@ class Real:
             files = oppo.Patch.files()
             if url:
                 files["oppo-dac71/server.conf"] = oppo.Patch.server_conf(url)
+            files["oppo-dac71/menu.conf"] = oppo.Patch.MENU_CONF
             job.add("player patch of the release: %d files%s" % (len(files), ", updates from " + url if url else ""))
             jailbreak.write_stick(drive, region, files, job.add, lambda x: job.progress(x, "stick"))
             job.add("the stick is ready: OPPO off, the stick at the back, switch on, leave it until the tray opens")

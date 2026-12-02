@@ -247,6 +247,8 @@ class Patch:
         with open(os.path.join(cls.folder(), "bundle.tar.gz"), "rb") as f:
             return f.read()
 
+    MENU_CONF = b"app=dac\n"       # the player patch's Setup menu: installed by OPPO DAC 7.1 (its name and rows)
+
     @classmethod
     def server_conf(cls, url):
         return ("# OPPO DAC 7.1 for Windows: the player patch asks it for its updates at every start\nSERVER=%s\n" % url).encode()
@@ -257,6 +259,8 @@ class Patch:
         files = cls.files()
         if server_url and not uninstall:
             files["oppo-dac71/server.conf"] = cls.server_conf(server_url)
+        if not uninstall:
+            files["oppo-dac71/menu.conf"] = cls.MENU_CONF
         if uninstall:
             files["UNINSTALL"] = b""
         root = os.path.join(drive, "AutoScript")
@@ -400,7 +404,7 @@ def patch_over_ssh(ip, password, server_url, uninstall, add):
         script = ("set -e; rm -rf /tmp/oppodac-patch; mkdir /tmp/oppodac-patch; cd /tmp/oppodac-patch; "
                   "gunzip -c /tmp/oppodac-patch.tar.gz | tar -xf -; "
                   + ("printf %s > AutoScript/oppo-dac71/server.conf; " % shlex.quote(conf) if conf else "")
-                  + ("touch AutoScript/UNINSTALL; " if uninstall else "")
+                  + ("touch AutoScript/UNINSTALL; " if uninstall else "printf 'app=dac\\n' > AutoScript/oppo-dac71/menu.conf; ")
                   + "DAC71_SRC=/tmp/oppodac-patch/AutoScript DAC71_LOG=/tmp/oppodac-patch/install.log "
                   "DAC71_RESULT=/tmp/oppodac-patch/result.txt DAC71_LOCK=/tmp/oppodac-patch/lock sh AutoScript/install.sh || true; "
                   "cat /tmp/oppodac-patch/install.log; echo \"@@result $(cat /tmp/oppodac-patch/result.txt)\"; "
