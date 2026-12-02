@@ -23,10 +23,12 @@ newer() {   # is $1 a higher dotted version than $2?
   awk -v a="$1" -v b="$2" 'BEGIN { n = split(a, x, "."); m = split(b, y, "."); k = n > m ? n : m
     for (i = 1; i <= k; i++) { if (x[i] + 0 > y[i] + 0) exit 0; if (x[i] + 0 < y[i] + 0) exit 1 } exit 1 }'
 }
-# the network and OPPO USB Music may come up after the player: try for about five minutes
+# the network and OPPO USB Music may come up after the player: try for about five minutes (once when the player's
+# Setup menu asks: DAC71_UPDATE_TRIES=1)
+TRIES=${DAC71_UPDATE_TRIES:-21}; case "$TRIES" in ''|*[!0-9]*) TRIES=21;; esac
 i=0
 until M=$(curl -s -m 10 "$SERVER/api/oppo-patch/manifest?have=$HAVE&mchfix=$CH") && echo "$M" | grep -q '^version='; do
-  i=$((i + 1)); [ $i -gt 20 ] && { log "$SERVER not reached"; exit 0; }
+  i=$((i + 1)); [ $i -ge $TRIES ] && { log "$SERVER not reached"; exit 0; }
   sleep 15
 done
 V=$(echo "$M" | sed -n 's/^version=//p'); SUM=$(echo "$M" | sed -n 's/^md5=//p')
@@ -37,6 +39,7 @@ curl -s -m 180 -o $T/patch.tar.gz "$SERVER/api/oppo-patch/bundle.tar.gz" || fail
 [ "$(md5sum $T/patch.tar.gz | awk '{print $1}')" = "$SUM" ] || fail "download damaged"
 (cd $T && gunzip -c patch.tar.gz | tar -xf -) && [ -f $T/AutoScript/install.sh ] || fail "not a player patch"
 cp $D/server.conf $T/AutoScript/oppo-dac71/server.conf
+[ -f $D/menu.conf ] && cp $D/menu.conf $T/AutoScript/oppo-dac71/menu.conf   # the app that installed the patch
 DAC71_SRC=$T/AutoScript DAC71_LOG=$D/update.log DAC71_RESULT=$T/result.txt DAC71_LOCK=$T/lock sh $T/AutoScript/install.sh
 R=$(cat $T/result.txt 2>/dev/null)
 log "$HAVE -> $V: $R"
