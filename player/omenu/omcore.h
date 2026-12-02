@@ -380,10 +380,11 @@ static i32 fix_win(i32 sel) { return sel == HM_COLS - 1 ? 1 : sel >= 0 && sel < 
 struct sc_img { u8 on; i32 x, y, w, h, sx, sy, sw, sh; char file[40]; };
 struct sc_box { u8 on, bar; i32 x, y, w, h; u32 col; };
 struct sc_txt { u8 on, font, align, timed; i32 x, y, w, h; u32 col; char text[TV_TEXT]; };
-struct sc_item { i32 x, y, w, h; char name[24]; };
+struct sc_item { i32 x, y, w, h; char name[24]; u8 style; };   // style: 0 the frame, 'f' a fill behind its texts, 'n' none
 struct scene {
     char seq[40], focus[24];      // seq: the "scene" line (the version)
     u32 el, du, play, hlcol, hlw, nitems, lines, ret_server;
+    u32 hlfill;                   // "hlfill": the colour of the fill under a focused item of style f (default 40ffffff)
     u32 pngopt;                   // "pngopt": the PNG decoder's option (info[8]), 1 by default
     u8 pngmap[4];                 // "pngorder": byte i of a decoded PNG pixel goes to byte pngmap[i]; pngmap[0] 0xff: as is
     struct sc_img img[TV_IMG];
@@ -454,7 +455,7 @@ static int is_png(const char *f)                 // the file name ends in .png (
 }
 static void scene_clear(struct scene *s)
 {
-    memset(s, 0, sizeof(*s)); s->hlcol = 0xffffffff; s->hlw = 4; s->pngopt = 1; s->pngmap[0] = 0xff;
+    memset(s, 0, sizeof(*s)); s->hlcol = 0xffffffff; s->hlw = 4; s->hlfill = 0x40ffffff; s->pngopt = 1; s->pngmap[0] = 0xff;
 }
 static int parse_scene(const char *buf, struct scene *s)
 {
@@ -504,7 +505,9 @@ static int parse_scene(const char *buf, struct scene *s)
                 x->x = atoi_s(t[1]); x->y = atoi_s(t[2]); x->w = atoi_s(t[3]); x->h = atoi_s(t[4]);
                 for (u32 k = 0; k < sizeof(x->name); k++) x->name[k] = t[5][k];
                 x->name[sizeof(x->name) - 1] = 0;
+                x->style = (u8)(t[6][0] == 'f' || t[6][0] == 'n' ? t[6][0] : 0);   // optional 6th field
             } else if (!scmp(t[0], "focus")) { for (u32 k = 0; k < sizeof(s->focus); k++) s->focus[k] = t[1][k]; s->focus[sizeof(s->focus) - 1] = 0; }
+            else if (!scmp(t[0], "hlfill") && t[1][0]) s->hlfill = hex32(t[1]);
             else if (!scmp(t[0], "hl")) { s->hlcol = hex32(t[1]); s->hlw = atou(t[2]); if (s->hlw < 1 || s->hlw > 16) s->hlw = 4; }
             else if (!scmp(t[0], "pngopt") && t[1][0] >= '0' && t[1][0] <= '2' && !t[1][1]) s->pngopt = (u32)(t[1][0] - '0');
             else if (!scmp(t[0], "pngorder") && png_order(t[1], s->pngmap)) s->pngmap[0] = 0xff;

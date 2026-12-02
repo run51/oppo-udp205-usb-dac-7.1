@@ -759,7 +759,8 @@ static int op_lose(u32 *c) { SETVIS(c[2], 2); return 0; }
 // second (a key's answer shows quickly), the clock counted on every 4th tick.
 static struct scene SC;
 static char tvbuf[16384];
-static u32 tv_frame, tv_wimg[TV_IMG], tv_wbox[TV_BOX], tv_wtxt[TV_TXT], tv_whl[4];
+static u32 tv_frame, tv_wimg[TV_IMG], tv_wbox[TV_BOX], tv_wtxt[TV_TXT], tv_whl[4], tv_whf;
+static u32 tv_hftpl, tv_hfw, tv_hfh, tv_hfcol;     // the fill under a focused item of style f: its template
 static struct { u32 tpl, w, h; char file[40]; } tv_ai[TV_IMG];
 static struct { u32 tpl, w, h, col; } tv_ab[TV_BOX];
 static struct { u32 font, col, align; } tv_at[TV_TXT];
@@ -826,6 +827,9 @@ static int tv_build(void)
         SETVIS(tv_wtxt[i], 2);
         tv_at[i].font = 0xff;
     }
+    // the focus fill (items of style f: rows, buttons, keys): under the texts, over the boxes and images
+    if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &tv_whf) || !tv_whf) return -6;
+    SETVIS(tv_whf, 2);
     for (int i = TV_BOX - 1; i >= 0; i--) {
         if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &tv_wbox[i]) || !tv_wbox[i]) return -3;
         SETVIS(tv_wbox[i], 2);
@@ -836,22 +840,37 @@ static int tv_build(void)
     }
     return 0;
 }
-static void tv_hl(void)                          // the highlight frame around the focused item
+static void tv_hl(void)                          // the focused item's highlight: a frame around it, a fill under it, or none
 {
-    if (tv_cur < 0 || (u32)tv_cur >= SC.nitems) { for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 2); return; }
+    if (tv_cur < 0 || (u32)tv_cur >= SC.nitems) { for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 2); SETVIS(tv_whf, 2); return; }
+    const struct sc_item *it = &SC.item[tv_cur];
+    for (u32 k = 0; k < sizeof(tv_focus); k++) tv_focus[k] = it->name[k];
+    if (it->style) {                             // f: a fill of the item's size under its texts; n: nothing (the server shows it)
+        for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 2);
+        if (it->style != 'f' || it->w <= 0 || it->h <= 0 || it->w > 1920 || it->h > 1080) { SETVIS(tv_whf, 2); return; }
+        if (!tv_hftpl || tv_hfw != (u32)it->w || tv_hfh != (u32)it->h || tv_hfcol != SC.hlfill) {
+            if (tv_hftpl) TPL_FREE(tv_hftpl);
+            tv_hftpl = tv_tpl((u32)it->w, (u32)it->h, SC.hlfill);
+            tv_hfw = (u32)it->w; tv_hfh = (u32)it->h; tv_hfcol = SC.hlfill;
+            if (!tv_hftpl) { SETVIS(tv_whf, 2); return; }
+            tv_icon(tv_whf, tv_hftpl);
+        }
+        tv_move(tv_whf, it->x, it->y, it->w, it->h);
+        SETVIS(tv_whf, 0);
+        return;
+    }
+    SETVIS(tv_whf, 2);
     if (!tv_hltpl[0] || tv_hlcol != SC.hlcol) {
         for (int i = 0; i < 2; i++) if (tv_hltpl[i]) TPL_FREE(tv_hltpl[i]);
         tv_hltpl[0] = tv_tpl(1920, 16, SC.hlcol); tv_hltpl[1] = tv_tpl(16, 1080, SC.hlcol); tv_hlcol = SC.hlcol;
         tv_icon(tv_whl[0], tv_hltpl[0]); tv_icon(tv_whl[1], tv_hltpl[0]); tv_icon(tv_whl[2], tv_hltpl[1]); tv_icon(tv_whl[3], tv_hltpl[1]);
     }
-    const struct sc_item *it = &SC.item[tv_cur];
     i32 t = (i32)SC.hlw;
     tv_move(tv_whl[0], it->x - t, it->y - t, it->w + 2 * t, t);
     tv_move(tv_whl[1], it->x - t, it->y + it->h, it->w + 2 * t, t);
     tv_move(tv_whl[2], it->x - t, it->y, t, it->h);
     tv_move(tv_whl[3], it->x + it->w, it->y, t, it->h);
     for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 0);
-    for (u32 k = 0; k < sizeof(tv_focus); k++) tv_focus[k] = it->name[k];
 }
 // Slot n's image file into its template: 0 or tv_img_code. As OPPO's own code that decodes files to the screen (the
 // photo digest 0x98ffd4, the DLNA list covers 0xa09e90, the music covers 0x962c8c): a surface from 0x6fd568 in mode

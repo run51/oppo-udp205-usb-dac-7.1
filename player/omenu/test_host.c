@@ -314,6 +314,11 @@ static void test_tv(void)
     CHECK(png_pixel(0x302010ffu, sc.pngmap) == 0xff102030u);   // bytes a r g b (ff 10 20 30) -> b g r a (30 20 10 ff)
     parse_scene("pngopt 3\npngorder bgra\n", &sc); CHECK(sc.pngopt == 1 && sc.pngmap[0] == 0xff);   // bad, already so
     parse_scene("pngorder rgba\n", &sc); CHECK(png_pixel(0x40302010u, sc.pngmap) == 0x40102030u);
+    // item styles (optional 6th field) and the fill colour
+    parse_scene("item 1 2 3 4 a\nitem 1 2 3 4 b f\nitem 1 2 3 4 c n\nitem 1 2 3 4 d x\n", &sc);
+    CHECK(sc.nitems == 4 && sc.item[0].style == 0 && sc.item[1].style == 'f' && sc.item[2].style == 'n' && sc.item[3].style == 0);
+    CHECK(sc.hlfill == 0x40ffffffu);
+    parse_scene("hlfill 30ffffff\n", &sc); CHECK(sc.hlfill == 0x30ffffffu);
     parse_scene("pngorder rgbb\n", &sc); CHECK(sc.pngmap[0] == 0xff);
     parse_scene("pngorder abgrx\n", &sc); CHECK(sc.pngmap[0] == 0xff);
     CHECK(is_png("a.png") && is_png("B.PNG") && !is_png(".png") && !is_png("a.jpg") && !is_png("apng"));
