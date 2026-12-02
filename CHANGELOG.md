@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-Player patch (version not set yet):
+Player patch 1.4 (not released):
+- with OPPO USB Music, a full-screen OPPO Music page over Setup, drawn by the player and filled by OPPO USB Music
+  (scenes: images, texts, a progress bar, a focus frame moved by the arrows, the remote's keys sent to OPPO Music); it
+  stays up while OPPO Music plays through the USB DAC. Opened by the Home tile and by Setup > OPPO Music > Ouvrir.
+  See [player/omenu/scene.md](player/omenu/scene.md).
+
+Player patch 1.3 (not released):
 - when OPPO USB Music installed the patch, the player's Home menu has an 8th tile, *OPPO Music*, after *Favourites*,
   with its own icon: LEFT / RIGHT go through the 8 tiles (the row scrolls by one tile), OK opens Setup on the
   *OPPO Music* category without changing the input (USB DAC playback goes on). `tile.off` turns the tile off alone.

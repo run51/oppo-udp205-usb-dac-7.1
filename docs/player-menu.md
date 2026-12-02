@@ -75,6 +75,29 @@ strokes, white, stroke 5 on a 100 x 100 view box) by `player/omenu/mkicon.py`, a
 
 `build.sh` renders it again and checks that the committed `tile.png` is the same file.
 
+## The TV page (OPPO USB Music installs only)
+
+A full-screen page over Setup, drawn by the player itself, that OPPO USB Music fills: it stays on screen while OPPO
+Music plays through the USB DAC (Setup does not change the input). Opened by OK on the Home tile *OPPO Music* and by
+the first row of our Setup category, *OPPO Music* → *Ouvrir* / *Open*. RETURN closes it (back to the Home menu when
+it was opened from the tile), unless the scene hands RETURN to the server.
+
+The page knows no layout: OPPO USB Music renders the page as a **scene** (images, rectangles, progress bars, texts,
+focusable items, a clock), see [player/omenu/scene.md](../player/omenu/scene.md). The page moves the focus frame
+between the scene's items by itself and counts the clock on; every other key (OK, colour keys, transport keys,
+arrows past the last item) goes to the server, which answers with the next scene. Images are decoded by the
+player's own image library (as the Music browser's now-playing cover) into image templates; limits and costs are in
+scene.md.
+
+The patch's helper does the network part: while the page is open (it asks `tv on <lang>` every 10 s, `tv off` when
+it closes) it asks the server for the scene every second (`GET /api/tv/scene`, `204` unchanged) and right after a
+key (`POST /api/tv/key`), downloads the images the scene names into `/tmp/oppo-dac71/tv/`, deletes the others, and
+writes `scene.txt` last. It stops by itself 30 s after the page's last `tv on`.
+
+In the player's memory: one frame (child of Setup's root frame, our own key handler) with 24 image, 16 rectangle,
+64 text and 4 highlight widgets, made the first time the page opens; Setup's own frames are hidden while it shows.
+The menu's region is 128 KiB (it was 64).
+
 ## Where it goes in Setup
 
 - **Setup as OPPO made it** (no Extras): the row goes before *Exit*, and Setup shows 8 rows, as oppo-dv-mkv's
@@ -91,13 +114,13 @@ runs (at most until 240 s of uptime).
 ## What it changes in the player's memory
 
 All of it is in the running player program only, and every place is checked against the program first
-(`omenu.sh`: 73 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
+(`omenu.sh`: 91 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
 
 | Where | What |
 |---|---|
 | `0x1b0ec00` (172 bytes) | the loader stub, in the unused end of the program's `.bss` page (`.bss` ends at `0x1b0ebd0`; nothing in the program points past it) |
 | GOT slot of `nanosleep` (`0x11d8b44`) | points at the stub only while `omenu.sh` has a request pending (twice per start), then put back. `nanosleep` is called only by `x_thread_delay`, from ~1100 places in many threads |
-| `0x1b40000` (64 KiB) | mapped by the stub (`mmap` without `MAP_FIXED`: it never replaces anything; any other address is undone and refused); the menu's code and data |
+| `0x1b40000` (128 KiB) | mapped by the stub (`mmap` without `MAP_FIXED`: it never replaces anything; any other address is undone and refused); the menu's code and data |
 | Setup's app record, +0xd0 | Setup's message handler: ours, which hands every other message on to the one that was there (OPPO's, or Extras's) |
 | menu callback registry | the page's callbacks (menu ids `0x300`..`0x308`); the category list's select / highlight / focus callbacks replaced by ours, which call the previous ones for every other row |
 | Setup's category list | one row inserted (rows are never taken out again) |
@@ -109,6 +132,7 @@ All of it is in the running player program only, and every place is checked agai
 | Home tile only: the 8th tile's widgets | the handlers of its tile and text widgets wrapped, its icon set; the media centre's image slots for tile 8 (`mc+0x2480`, `+0x2484`, `+0x2488`) |
 | Home tile only: `0x950878`, `0x950920` | 8 bytes each (`ldr.w pc, [pc]` and our address), written with the code page writable for that time |
 | Home tile only: an image template | `tile.png` decoded by the player's image library (`c_wgl_img_tpl_create`) |
+| TV page only (app=music) | Setup's resume (+0xcc) wrapped (the page is put away when Setup comes back); the page's widgets and image templates (surfaces in the driver's memory, up to ~32 MB while it shows) |
 
 None of oppo-dv-mkv's places is used: not its `usleep` hook, not its stubs in the jailbreak's `.text1`
 (`0x1c03a00`, `0x1c06000`.., `0x1c07800`, `0x1c07b00`, `0x1c07c00`), not its regions from `0x1b80000` up.
@@ -119,7 +143,7 @@ At every start the patch's boot script (`dac71.sh`, started by the boot wrapper)
 background after channels 3-8 and vidinfo, unless `menu.off` is there:
 
 1. wait for the player program and its Setup menu, then for Extras (above);
-2. write the loader stub, point the `nanosleep` slot at it, have it map the 64 KiB region, write `omenu.bin`;
+2. write the loader stub, point the `nanosleep` slot at it, have it map the 128 KiB region, write `omenu.bin`;
 3. have it run the menu's init: it only puts its message handler in Setup's record and sends Setup a message (with
    the Home tile: the same with the media centre's record);
 4. in Setup's own thread (as all widget work must be): pick the mode, register the callbacks, insert the row; in the
@@ -180,7 +204,7 @@ the highlight and the row go, the row-position check). `fp.py make|check <progra
 fingerprints (run it with `python3 -I`: the program file is not ours).
 
 Checked so far, without changing anything on a player:
-- all 73 fingerprints against the RU 65-0131 jailbreak program and against the program running on a UDP-205
+- all 91 fingerprints against the RU 65-0131 jailbreak program and against the program running on a UDP-205
   (jb_overlay's copy, the same file), and every value the menu relies on before it acts (the `nanosleep` slot,
   the free `.bss` tail and region, Setup's record, Extras's header, the list's window, the free menu ids, the
   application manager's app on top);
