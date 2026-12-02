@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds the OPPO Music menu of the player patch into ../AutoScript/oppo-dac71/: omload.bin (loader stub, 0x1b0ec00)
-# and omenu.bin (the menu, 0x1b40000; .bss not included: the mapped region is zero). Also builds and runs the host
-# tests (test_host.c) unless NOTEST=1.
+# and omenu.bin (the menu, 0x1b40000; .bss not included: the mapped region is zero); checks that tile.png (the Home
+# tile's icon) is mkicon.py's rendering of tile.svg (python3 -I mkicon.py tile.svg ../AutoScript/oppo-dac71/tile.png
+# makes it). Also builds and runs the host tests (test_host.c) unless NOTEST=1.
 # Toolchain: Zig 0.14.1 (clang 19 + LLD 19.1.7, its bundled ld.lld and objcopy), e.g. from
 # https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz (SHA-256 24aeeec8af16c381934a6cd7d95c807a
 # 8cb2cf7df9fa40d359aa884195c4716c, minisign key RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U).
@@ -22,6 +23,12 @@ for m in omload omenu; do
   $Z objcopy -O binary -j .text build/$m.elf $OUT/$m.bin
   echo "$m.bin: $(wc -c < $OUT/$m.bin) bytes, md5 $(md5sum < $OUT/$m.bin | cut -d' ' -f1)"
 done
+# the Home tile's icon, rendered from tile.svg (the owner's approved drawing) by mkicon.py: checked when python3 is there
+if command -v python3 >/dev/null 2>&1; then
+  python3 -I mkicon.py tile.svg build/tile.png
+  cmp -s build/tile.png $OUT/tile.png || { echo "tile.png differs from mkicon.py's rendering of tile.svg"; exit 1; }
+fi
+echo "tile.png: $(wc -c < $OUT/tile.png) bytes, md5 $(md5sum < $OUT/tile.png | cut -d' ' -f1)"
 if [ -z "$NOTEST" ]; then
   $Z cc -std=c11 -O1 -g -Wall -Wextra -Wno-unused-function -o build/test_host test_host.c
   ./build/test_host
