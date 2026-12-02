@@ -34,9 +34,18 @@ clean(){ tr -cd '\40-\176' | cut -c1-46; }   # what the menu can show: printable
 # ---- the menu's helper --------------------------------------------------------------------------------------------
 SEQ=0; RESTART=
 running_update(){ [ -f $RUN/update.pid ] && kill -0 $(cat $RUN/update.pid) 2>/dev/null; }
+# the last update.log line as a code the menu translates: ok <version> | new <version> | unreached | failed
+upd_code(){ l=$(sed -n '$p' $D/update.log 2>/dev/null | cut -c21-)
+  case "$l" in
+  '') ;;
+  "up to date ("*")") v=${l#up to date (}; echo "ok ${v%)}";;
+  *" not reached") echo unreached;;
+  *" -> "*INSTALLED*) v=${l#* -> }; echo "new ${v%%:*}";;
+  *) echo failed;;
+  esac; }
 status(){
   m=$(sh $D/mchfix.sh status 2>&1 | sed -n 1p | clean)
-  if running_update; then u=running; else u=$(sed -n '$p' $D/update.log 2>/dev/null | cut -c21- | clean); fi
+  if running_update; then u=running; else u=$(upd_code | clean); fi
   { echo "seq=$SEQ"; echo "mch=$m"; echo "vidinfo=$(vidinfo_who)"; echo "update=$u"; echo "restart=$RESTART"; } \
     > $RUN/menu.status.tmp && mv -f $RUN/menu.status.tmp $RUN/menu.status; }
 handle(){ case "$1" in
@@ -50,7 +59,8 @@ handle(){ case "$1" in
                echo $! > $RUN/update.pid; echo "update: asked"; fi;;
   restart) m=$(mch_apply | sed -n 1p); vidinfo_stop; sleep 1
            [ ! -e $D/vidinfo.off ] && [ "$(vidinfo_who)" = stopped ] && { vidinfo_start; sleep 1; }
-           RESTART=$(echo "channels 3-8 $m, vidinfo $(vidinfo_who)" | clean); echo "restart: $RESTART";;
+           case "$m" in on*|off*|already*) RESTART=ok;; *) RESTART=failed;; esac
+           echo "restart: $RESTART (channels 3-8 $m, vidinfo $(vidinfo_who))";;
   *) echo "unknown request: $1";;
   esac; }
 watch(){

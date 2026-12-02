@@ -241,7 +241,8 @@ static void texts(void)         // every row's value in the current language
 {
     u32 l = lang();
     struct words w = { STR(1553), STR(1554), T_REQ[l], T_RUNNING[l], T_ACTIVE[l], T_INACTIVE[l],
-                       T_UNSUP[l], T_PATCH[l], T_STOPPED[l], T_OTHER[l], T_NONE[l] };
+                       T_UNSUP[l], T_PATCH[l], T_STOPPED[l], T_OTHER[l], T_NONE[l],
+                       T_UPTODATE[l], T_UPDATED[l], T_NOANSWER[l], T_FAILED[l], T_DONE[l] };
     for (int i = 0; i < NOPT; i++) {
         value_text(&S, i, &w, vbuf[i], 64);
         pcol[i][2] = T_LABEL[i][l]; pcol[i][4] = vbuf[i];

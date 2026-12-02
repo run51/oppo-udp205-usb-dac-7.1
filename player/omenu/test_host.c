@@ -56,8 +56,8 @@ static void test_status(void)
 {
     struct ostate o; memset(&o, 0, sizeof(o));
     o.pend[R_UPDNOW] = 5; o.pend[R_RESTART] = 7;
-    parse_status(&o, "seq=6\nmch=on\nvidinfo=oppo-dv-mkv\nupdate=up to date (1.2)\nrestart=done\n");
-    CHECK(o.st_seq == 6 && !strcmp(o.mch, "on") && !strcmp(o.vid, "oppo-dv-mkv") && !strcmp(o.upd, "up to date (1.2)"));
+    parse_status(&o, "seq=6\nmch=on\nvidinfo=oppo-dv-mkv\nupdate=ok 1.2\nrestart=ok\n");
+    CHECK(o.st_seq == 6 && !strcmp(o.mch, "on") && !strcmp(o.vid, "oppo-dv-mkv") && !strcmp(o.upd, "ok 1.2"));
     CHECK(o.pend[R_UPDNOW] == 0 && o.pend[R_RESTART] == 7);         // 5 handled, 7 not yet
     parse_status(&o, "mch=bdpdrv1 not at 0x7e8d3000 (unsupported firmware)\nmch=off\n");   // the last line counts
     CHECK(o.st_seq == 0 && !strcmp(o.mch, "off") && o.vid[0] == 0);
@@ -71,7 +71,8 @@ static const struct words *W(int l)
 {
     static struct words w;
     struct words t = { u"On", u"Off", T_REQ[l], T_RUNNING[l], T_ACTIVE[l], T_INACTIVE[l], T_UNSUP[l], T_PATCH[l],
-                       T_STOPPED[l], T_OTHER[l], T_NONE[l] };
+                       T_STOPPED[l], T_OTHER[l], T_NONE[l], T_UPTODATE[l], T_UPDATED[l], T_NOANSWER[l], T_FAILED[l],
+                       T_DONE[l] };
     w = t;
     return &w;
 }
@@ -84,9 +85,17 @@ static void test_values(void)
     strcpy(o.mch, "off"); value_text(&o, R_MCH, W(0), v, 64); CHECK(weq(v, "On (inactive)"));
     o.cur[R_MCH] = 1; value_text(&o, R_MCH, W(2), v, 64); CHECK(weq(v, "Off"));
     strcpy(o.mch, "unexpected bytes"); value_text(&o, R_MCH, W(2), v, 64); CHECK(weq(v, "Off (non pris en charge)"));
-    strcpy(o.vid, "patch"); value_text(&o, R_VID, W(0), v, 64); CHECK(weq(v, "On (this patch)"));
-    strcpy(o.vid, "oppo-dv-mkv"); o.cur[R_VID] = 1; value_text(&o, R_VID, W(2), v, 64); CHECK(weq(v, "Off (oppo-dv-mkv)"));
-    strcpy(o.vid, "stopped"); value_text(&o, R_VID, W(2), v, 64); CHECK(weq(v, "Off (arrêté)"));
+    strcpy(o.vid, "patch"); value_text(&o, R_VID, W(0), v, 64); CHECK(weq(v, "On"));
+    strcpy(o.vid, "oppo-dv-mkv"); o.cur[R_VID] = 1; value_text(&o, R_VID, W(2), v, 64); CHECK(weq(v, "On (dv-mkv)"));
+    strcpy(o.vid, "stopped"); value_text(&o, R_VID, W(2), v, 64); CHECK(weq(v, "Off"));
+    o.cur[R_VID] = 0; value_text(&o, R_VID, W(2), v, 64); CHECK(weq(v, "Arrêté"));
+    strcpy(o.upd, "ok 1.2"); value_text(&o, R_UPDNOW, W(2), v, 64); CHECK(weq(v, "À jour (1.2)"));
+    strcpy(o.upd, "new 1.3"); value_text(&o, R_UPDNOW, W(0), v, 64); CHECK(weq(v, "Updated (1.3)"));
+    strcpy(o.upd, "unreached"); value_text(&o, R_UPDNOW, W(2), v, 64); CHECK(weq(v, "Pas de réponse"));
+    strcpy(o.upd, "failed"); value_text(&o, R_UPDNOW, W(2), v, 64); CHECK(weq(v, "Échec"));
+    o.upd[0] = 0;
+    strcpy(o.rst, "ok"); value_text(&o, R_RESTART, W(2), v, 64); CHECK(weq(v, "Fait"));
+    o.rst[0] = 0;
     value_text(&o, R_UPDNOW, W(0), v, 64); CHECK(weq(v, "-"));
     strcpy(o.upd, "running"); value_text(&o, R_UPDNOW, W(2), v, 64); CHECK(weq(v, "en cours..."));
     o.pend[R_UPDNOW] = 3; value_text(&o, R_UPDNOW, W(2), v, 64); CHECK(weq(v, "demandé..."));
@@ -99,10 +108,10 @@ static void test_values(void)
         CHECK(T_SRV_MUSIC[l] && wlen(T_SRV_MUSIC[l]) <= 26 && T_CATHELP[l] && wlen(T_CATHELP[l]) <= 24);
         for (int i = 0; i < NOPT; i++) {
             CHECK(T_LABEL[i][l] && wlen(T_LABEL[i][l]) <= 26);
-            CHECK(T_HELP[i][l] && wlen(T_HELP[i][l]) <= 100);
+            CHECK(T_HELP[i][l] && wlen(T_HELP[i][l]) <= 64);          // the help line is cut at about 70 on the TV
         }
     }
-    CHECK(weq(T_LABEL[R_MCH][2], "Canaux 3 à 8"));
+    CHECK(weq(T_LABEL[R_MCH][2], "Multicanal USB DAC"));
 }
 static void test_files(void)
 {

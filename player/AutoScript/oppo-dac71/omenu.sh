@@ -55,6 +55,8 @@ on|status|check) ;;
 *) log "usage: sh omenu.sh on | off | status | check"; exit 2;;
 esac
 P=${OMENU_PID:-$(pid)}
+# at start the patch runs before the player program (the boot chain starts it later): wait for it, within the limit
+while [ -z "$P" ] && [ "$CMD" = on ] && [ "$(cut -d. -f1 /proc/uptime)" -lt "$LIMIT" ]; do sleep 1; P=$(pid); done
 [ -n "$P" ] || { log "player not running"; exit 1; }
 X=$PROC/$P/exe; M=$PROC/$P/mem
 fp(){ o=${1%%:*}; r=${1#*:}; [ "$(dd if=$X bs=1 skip=$((o)) count=${r%%:*} 2>/dev/null | md5sum | cut -d' ' -f1)" = ${r#*:} ]; }
