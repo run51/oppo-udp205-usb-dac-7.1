@@ -1,0 +1,12 @@
+scene t02-png-1
+return close
+get q-172.png /api/tv/img/q-172.png
+box 0 760 260 400 400 ff808080
+img 0 874 374 172 172 q-172.png
+txt 0 80 40 1760 50 d1 ffffffff l t02: PNG 172 at its size: red green / blue yellow quarters, white lines, over grey
+item 80 900 300 80 a
+item 500 900 300 80 b
+txt 1 80 900 300 80 d1 ffffffff c item a
+txt 2 500 900 300 80 d1 ffffffff c item b
+focus a
+hl ffffff00 4

@@ -1,0 +1,11 @@
+scene t13-png-bg-1
+return close
+get bg-s1.png /api/tv/img/bg-s1.png
+img 0 0 0 1920 1080 bg-s1.png
+txt 0 80 40 1760 50 d1 ffffffff l t13: PNG 1920 x 1080 background (the same picture as t12)
+item 80 900 300 80 a
+item 500 900 300 80 b
+txt 1 80 900 300 80 d1 ffffffff c item a
+txt 2 500 900 300 80 d1 ffffffff c item b
+focus a
+hl ffffff00 4

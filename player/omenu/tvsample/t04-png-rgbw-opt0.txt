@@ -1,0 +1,13 @@
+scene t04-png-rgbw-opt0-1
+return close
+get rgbw-172.png /api/tv/img/rgbw-172.png
+pngopt 0
+box 0 760 260 400 400 ff808080
+img 0 874 374 172 172 rgbw-172.png
+txt 0 80 40 1760 50 d1 ffffffff l t04: the same PNG with pngopt 0 (as patch 1.5's first try)
+item 80 900 300 80 a
+item 500 900 300 80 b
+txt 1 80 900 300 80 d1 ffffffff c item a
+txt 2 500 900 300 80 d1 ffffffff c item b
+focus a
+hl ffffff00 4

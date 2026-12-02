@@ -297,6 +297,26 @@ static void test_tv(void)
     CHECK(!strcmp(tv_keyword(0x9f00d), "toggle") && !strcmp(tv_keyword(0xbf003), "blue") && !tv_keyword(0x3f004));
     CHECK(!tv_keyword(0x4f002) && !tv_keyword(0) && !tv_keyword(0x9f003));
     CHECK(tv_img_code(2, 4, -13) == -2413 && tv_img_code(0, 1, 0) == -100 && tv_img_code(23, 3, -300) == -23399);
+    // the one-image TV test scenes (tvsample/t*.txt): each parses, has its two items and the image(s) it names
+    static const char *const T1[] = { "t01-text", "t02-png", "t03-png-rgbw", "t04-png-rgbw-opt0", "t05-jpg",
+        "t06-jpg-rgbw", "t07-jpg-down", "t08-jpg-crop", "t09-png-crop", "t10-png-alpha", "t11-jpg-up", "t12-jpg-bg",
+        "t13-png-bg" };
+    for (u32 i = 0; i < sizeof(T1) / sizeof(T1[0]); i++) {
+        char f[64];
+        snprintf(f, sizeof(f), "tvsample/%s.txt", T1[i]);
+        b[0] = 0; readfile(f, b, sizeof(b));
+        CHECK(parse_scene(b, &sc) >= 9 && sc.nitems == 2 && (i == 0) == !sc.img[0].on && sc.pngopt == (i == 3 ? 0u : 1u));
+    }
+    // PNG: the decoder's option and the pixels' byte order (pngopt, pngorder), the .png names
+    CHECK(sc.pngopt == 1 && sc.pngmap[0] == 0xff);
+    parse_scene("pngopt 0\npngorder argb\n", &sc);
+    CHECK(sc.pngopt == 0 && sc.pngmap[0] == 3 && sc.pngmap[1] == 2 && sc.pngmap[2] == 1 && sc.pngmap[3] == 0);
+    CHECK(png_pixel(0x302010ffu, sc.pngmap) == 0xff102030u);   // bytes a r g b (ff 10 20 30) -> b g r a (30 20 10 ff)
+    parse_scene("pngopt 3\npngorder bgra\n", &sc); CHECK(sc.pngopt == 1 && sc.pngmap[0] == 0xff);   // bad, already so
+    parse_scene("pngorder rgba\n", &sc); CHECK(png_pixel(0x40302010u, sc.pngmap) == 0x40102030u);
+    parse_scene("pngorder rgbb\n", &sc); CHECK(sc.pngmap[0] == 0xff);
+    parse_scene("pngorder abgrx\n", &sc); CHECK(sc.pngmap[0] == 0xff);
+    CHECK(is_png("a.png") && is_png("B.PNG") && !is_png(".png") && !is_png("a.jpg") && !is_png("apng"));
     // items, focus, the arrows; slots out of range, paths out of the folder, a cut UTF-8 sequence, return server
     parse_scene("scene 2\nreturn server\nitem 100 100 200 200 a1\nitem 400 100 200 200 a2\nitem 700 100 200 200 a3\n"
                 "item 100 400 200 200 b1\nitem 400 400 200 200 b2\nfocus a2\nhl ff00ff00 6\n"

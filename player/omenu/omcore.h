@@ -384,6 +384,8 @@ struct sc_item { i32 x, y, w, h; char name[24]; };
 struct scene {
     char seq[40], focus[24];      // seq: the "scene" line (the version)
     u32 el, du, play, hlcol, hlw, nitems, lines, ret_server;
+    u32 pngopt;                   // "pngopt": the PNG decoder's option (info[8]), 1 by default
+    u8 pngmap[4];                 // "pngorder": byte i of a decoded PNG pixel goes to byte pngmap[i]; pngmap[0] 0xff: as is
     struct sc_img img[TV_IMG];
     struct sc_box box[TV_BOX];
     struct sc_txt txt[TV_TXT];
@@ -424,7 +426,36 @@ static int has_clock(const char *s)
     for (; *s; s++) if (s[0] == '{' && (s[1] == 'e' || s[1] == 'r' || s[1] == 'd') && s[2] == '}') return 1;
     return 0;
 }
-static void scene_clear(struct scene *s) { memset(s, 0, sizeof(*s)); s->hlcol = 0xffffffff; s->hlw = 4; }
+// "pngorder <order>": the byte order, from the lowest address, of the pixels the PNG decoder wrote (four of a r g b),
+// to be put in the surface's own (ARGB8888: b g r a); m[i] = where byte i goes. 0, or -1 (bad, or already b g r a).
+static int png_order(const char *o, u8 m[4])
+{
+    static const char out[4] = { 'b', 'g', 'r', 'a' };
+    u32 seen = 0, same = 1;
+    for (u32 i = 0; i < 4; i++) {
+        u32 k = 0;
+        while (k < 4 && out[k] != o[i]) k++;
+        if (k == 4 || (seen >> k & 1)) return -1;
+        seen |= 1u << k; m[i] = (u8)k; same &= k == i;
+    }
+    return o[4] || same ? -1 : 0;
+}
+static u32 png_pixel(u32 v, const u8 m[4])      // one pixel (a little-endian word) put in the surface's byte order
+{
+    u32 r = 0;
+    for (u32 i = 0; i < 4; i++) r |= (v >> (8 * i) & 0xff) << (8 * m[i]);
+    return r;
+}
+static int is_png(const char *f)                 // the file name ends in .png (any case)
+{
+    u32 n = 0;
+    while (f[n]) n++;
+    return n > 4 && f[n - 4] == '.' && (f[n - 3] | 0x20) == 'p' && (f[n - 2] | 0x20) == 'n' && (f[n - 1] | 0x20) == 'g';
+}
+static void scene_clear(struct scene *s)
+{
+    memset(s, 0, sizeof(*s)); s->hlcol = 0xffffffff; s->hlw = 4; s->pngopt = 1; s->pngmap[0] = 0xff;
+}
 static int parse_scene(const char *buf, struct scene *s)
 {
     char t[13][40];
@@ -475,6 +506,8 @@ static int parse_scene(const char *buf, struct scene *s)
                 x->name[sizeof(x->name) - 1] = 0;
             } else if (!scmp(t[0], "focus")) { for (u32 k = 0; k < sizeof(s->focus); k++) s->focus[k] = t[1][k]; s->focus[sizeof(s->focus) - 1] = 0; }
             else if (!scmp(t[0], "hl")) { s->hlcol = hex32(t[1]); s->hlw = atou(t[2]); if (s->hlw < 1 || s->hlw > 16) s->hlw = 4; }
+            else if (!scmp(t[0], "pngopt") && t[1][0] >= '0' && t[1][0] <= '2' && !t[1][1]) s->pngopt = (u32)(t[1][0] - '0');
+            else if (!scmp(t[0], "pngorder") && png_order(t[1], s->pngmap)) s->pngmap[0] = 0xff;
         }
         p = *e ? e + 1 : e;
     }

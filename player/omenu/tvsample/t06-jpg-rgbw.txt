@@ -1,0 +1,12 @@
+scene t06-jpg-rgbw-1
+return close
+get rgbw-172.jpg /api/tv/img/rgbw-172.jpg
+box 0 760 260 400 400 ff808080
+img 0 874 374 172 172 rgbw-172.jpg
+txt 0 80 40 1760 50 d1 ffffffff l t06: JPEG colour test: red green / blue white
+item 80 900 300 80 a
+item 500 900 300 80 b
+txt 1 80 900 300 80 d1 ffffffff c item a
+txt 2 500 900 300 80 d1 ffffffff c item b
+focus a
+hl ffffff00 4

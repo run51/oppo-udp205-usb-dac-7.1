@@ -43,6 +43,8 @@ transparent .. ff opaque). Text: UTF-8, the rest of the line, at most 199 bytes.
 | `focus <name>` | | the focused item when this scene comes; if absent, the item focused before (same name) stays, else the first |
 | `hl <colour> <width>` | width 1..16 px | the focus frame (default `ffffffff 4`), drawn outside the item's rectangle |
 | `return close` / `return server` | | RETURN closes the page (default), or goes to the server as `back` |
+| `pngopt <0\|1\|2>` | | the PNG decoder's option (`info[8]`) for this scene's PNG files; default 1, as OPPO's own PNG decoding (DLNA covers, WGL templates from a file); for the TV colour tests |
+| `pngorder <order>` | four of `a r g b` | the byte order, from the lowest address, of the pixels the PNG decoder writes, put right by the CPU after decoding (e.g. `argb`); default none; for the TV colour tests |
 
 Drawing order: images, then boxes and bars, then texts, then the focus frame; within a kind, by slot number. A slot
 that the scene does not name is hidden.
@@ -55,12 +57,23 @@ that the scene does not name is hidden.
   today, measured): keep the page's slots under about 32 MB in total (a 1920 x 1080 background is 8.3 MB, a 172 px
   cover 118 KB). Decoding is synchronous in Setup's thread, a few tens of ms per cover: about 20 new covers per
   scene change is fine, not per key press.
-- A 960 x 540 file in a 1920 x 1080 slot asks the decoder to scale up, and a source rectangle smaller than the slot
-  too: not verified yet (`calibration-jpeg.txt` tries both), send images at the slot's size or larger to be sure.
+- How an image is drawn: the file is decoded whole, at its own size (scaled down only when it is larger than
+  1920 x 1080), into a scratch surface, and the slot's source rectangle is then stretched into the slot by the
+  graphics engine. The decoder never crops nor scales up (the PNG decoder refused to scale up, -14; a scene that had
+  the JPEG decoder crop and scale up hung the player). Scaling up by the graphics engine is not verified on the TV yet
+  (`t08`, `t09`, `t11`): send images at the slot's size to be safe.
+- A 1920 x 1080 background takes, while it is decoded, a second 8.6 MB for the scratch surface (freed at once).
 - Boxes are plain rectangles (no rounded corners, no blur): draw the glass panels, chips and pills into the
   background image and put only what changes as text, boxes and small images.
 - The page reads `scene.txt` 4 times a second while it is open; a key reaches the server within ~0.2 s (helper
   request poll) and its scene is on screen ~0.3 s after the server answers.
+
+## One-image test scenes (TV sessions, in this order)
+
+`tvsample/t01-text.txt` .. `t13-png-bg.txt`: each shows one thing (or none: t01), labelled at the top, with two
+items (`a`, `b`) for the focus frame. Serve them one at a time and read `sh omenu.sh status` after each: `images
+<decoded>/<last error>` should say `1/0` (`0/0` for t01, `2/0` for t08 / t09), `keys` count the presses.
+t03 / t04 / t06 are the colour tests: red, green, blue quarters and a white one (alpha 128 in the PNG) over grey.
 
 ## Calibration scene (for the first TV session)
 
@@ -73,4 +86,6 @@ JPEG, a cover in four coloured quarters as JPEG and PNG at its size, scaled down
 (at that size and scaled up), a PNG with alpha, a 220 px JPEG in a 172 px slot, a 480 x 270 JPEG in a 960 x 540 slot,
 two boxes (opaque, half transparent), the bar, a 160-character line. On the player, `sh omenu.sh status` then says
 `images <decoded>/<last error>`, the error being -(slot * 1000 + step * 100 + the image library's code), steps
-1 open, 2 template, 3 size, 4 decode (e.g. -7408: slot 7's decode said -8).
+1 open, 2 template or scratch surface, 3 size, 4 decode, 5 stretch into the slot, 6 PNG byte order (e.g. -7408:
+slot 7's decode said -8). This scene hung the player with patch 1.5's first build (the decoder cropped and scaled):
+serve it only after the one-image scenes all passed.

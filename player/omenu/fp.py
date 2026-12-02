@@ -75,6 +75,11 @@ PLACES = [
     (0x6463fc, 0xa8, "icon content: set image, 1 background / 2 foreground"),
     (0x823d40, 0x58, "Setup's WGL callback: a key posted to Setup as {0, 0x103 / 0x104 / 0x105, key, param}"),
     (0x824186, 0x70, "Setup message handler: key messages {0, 0x103 down / 0x104 up / 0x105 repeat, key}"),
+    # images decoded whole into a scratch surface, then stretched into the template; PNG's decoder option and pixels
+    (0x4e95f0, 64, "x_glib_surface_stretch_blt"), (0x4db944, 64, "x_glib_gpu_flush"),
+    (0x4de4d4, 64, "x_glib_surface_lock"), (0x4de6bc, 64, "x_glib_surface_unlock"),
+    (0x4dcdfc, 0x80, "surface lock info (mode, -, planes, then address, CPU address, -, -, pitch)"),
+    (0x50c7c8, 0x30, "PNG decoder: info[0] & 8 -> info[8] (0 / 1 / 2) to the driver"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)

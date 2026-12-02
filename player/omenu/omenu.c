@@ -131,6 +131,13 @@ typedef int i32;
                                                                 /* x_img_sync_load(img, 1, info, 0, sx, sy, sw, sh,
                                                                    dx, dy, dw, dh, surface): decoded and scaled */
 #define IMG_CLOSE ((int (*)(u32))0x004fe338)                    /* x_img_close */
+#define STRETCH   ((int (*)(u32, u32, u32, i32, i32, u32, u32, i32, i32, u32, u32, u32))0x004e95f0)
+                                                                /* x_glib_surface_stretch_blt(ctx, dst, src, dx, dy,
+                                                                   dw, dh, sx, sy, sw, sh, 1 sync): a copy, alpha too */
+#define SURF_LOCK ((int (*)(u32, u32, const void *, u32, u32 *))0x004de4d4)  /* x_glib_surface_lock(ctx, surf, 0, 0,
+                                                                   info): info[4] the pixels (CPU), info[7] the pitch */
+#define SURF_UNLOCK ((int (*)(u32, const void *))0x004de6bc)    /* x_glib_surface_unlock(surf, 0) */
+#define GPU_FLUSH ((int (*)(u32))0x004db944)                    /* x_glib_gpu_flush(ctx): the engine's work done */
 #define CMD_FONT  0x1007fc04u                                   /* text: font (WGL font info) */
 #define CMD_COLOR 0x1007fc02u                                   /* text: colours (2, {1, normal, disabled, highlighted}) */
 #define CMD_ALIGN 0x400f1400u                                   /* text: alignment (0x12 left, 0x22 centre, 0x32 right) */
@@ -247,8 +254,9 @@ struct ohdr {
     volatile u32 tv_opens;         // +212 times opened
     volatile u32 tv_scenes;        // +216 scenes applied (seq changes)
     volatile u32 tv_imgs;          // +220 images decoded
-    volatile i32 tv_img_err;       // +224 last image error, or 0: -(slot * 1000 + step * 100 + the image library's
-                                   //      own code, 0..99); steps 1 open, 2 template, 3 size / surface, 4 decode
+    volatile i32 tv_img_err;       // +224 last image error, or 0: -(slot * 1000 + step * 100 + the library's own
+                                   //      code, 0..99); steps 1 open, 2 template or scratch surface, 3 size / the
+                                   //      template's surface, 4 decode, 5 stretch into the template, 6 PNG byte order
     volatile u32 tv_keys;          // +228 keys taken by the page
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
@@ -801,25 +809,29 @@ static int tv_build(void)
     u32 root = GW(0x18);
     if (!root || CREATE(root, 0x3c3, 1, 1, R0, (void *)om_tvproc, 0xff, 3, 0, &tv_frame) || !tv_frame) return -1;
     SETVIS(tv_frame, 2);
-    for (int i = 0; i < TV_IMG; i++) {
-        if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &tv_wimg[i]) || !tv_wimg[i]) return -2;
-        SETVIS(tv_wimg[i], 2);
-    }
-    for (int i = 0; i < TV_BOX; i++) {
-        if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &tv_wbox[i]) || !tv_wbox[i]) return -3;
-        SETVIS(tv_wbox[i], 2);
+    // Drawing order: x_wgl_create_widget (0x6b9dd0) puts a new child at the head of its container's list (+0x4c,
+    // next +0x48); the list is drawn from the head, so the first child made ends up on top (seen on the TV:
+    // image slot 0, the 1920x1080 background, hid everything made after it). So the widgets are made from the top
+    // down: the focus frame, texts 63..0, boxes 15..0, images 23..0 (slot 0 at the very bottom).
+    for (int i = 3; i >= 0; i--) {
+        if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &tv_whl[i]) || !tv_whl[i]) return -5;
+        SETVIS(tv_whl[i], 2);
     }
     // texts: Setup's one-line style (0x820003) plus 0x80000, room for 512 UTF-16 units. A text's buffer comes from its
     // style (wgl_text_cnt_inst_create 0x64e570): 64 bytes (32 units) with no size bit, 0x40000 256 bytes (Setup's
     // help line, 0x840000), 0x80000 1 KiB, 0x100000 4 KiB; a longer text is cut there.
-    for (int i = 0; i < TV_TXT; i++) {
+    for (int i = TV_TXT - 1; i >= 0; i--) {
         if (CREATE(tv_frame, 0x3c5, 0x401, 1, Z, 0, 0xff, 0x880003, 0, &tv_wtxt[i]) || !tv_wtxt[i]) return -4;
         SETVIS(tv_wtxt[i], 2);
         tv_at[i].font = 0xff;
     }
-    for (int i = 0; i < 4; i++) {
-        if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &tv_whl[i]) || !tv_whl[i]) return -5;
-        SETVIS(tv_whl[i], 2);
+    for (int i = TV_BOX - 1; i >= 0; i--) {
+        if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &tv_wbox[i]) || !tv_wbox[i]) return -3;
+        SETVIS(tv_wbox[i], 2);
+    }
+    for (int i = TV_IMG - 1; i >= 0; i--) {
+        if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &tv_wimg[i]) || !tv_wimg[i]) return -2;
+        SETVIS(tv_wimg[i], 2);
     }
     return 0;
 }
@@ -840,11 +852,35 @@ static void tv_hl(void)                          // the highlight frame around t
     for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 0);
     for (u32 k = 0; k < sizeof(tv_focus); k++) tv_focus[k] = it->name[k];
 }
-static i32 tv_img(int n)                         // slot n's image file decoded into its template: 0 or tv_img_code
+// Slot n's image file into its template: 0 or tv_img_code. As OPPO's own code that decodes files to the screen (the
+// photo digest 0x98ffd4, the DLNA list covers 0xa09e90, the music covers 0x962c8c): a surface from 0x6fd568 in mode
+// 0xc (ARGB8888), x_img_sync_load(img, 1, info = { 8, .., [8] }, 0, the whole file, 0, 0, w, h, surface). The decoder is
+// only ever asked for the whole file, at its own size (or smaller when it is larger than 1920 x 1080, as the digest
+// scales photos down): no source rectangle, no scaling up (the PNG decoder failed with -14 on that, and a scene with
+// JPEG crops and scaling hung the player, cause not known). Its surface is a scratch one with 16 pixels and more
+// to spare on the right and below (a decoder that writes whole 16 x 16 blocks stays inside); the slot's source
+// rectangle is then stretched into the template by the graphics engine (x_glib_surface_stretch_blt, as x_gl_surface_blt
+// 0x4d85d8 does it). PNG: info[8] = the scene's pngopt (1 by default: OPPO sets 1 where PNG files are decoded, the DLNA
+// covers 0xa0a0ec and WGL's templates from a file path, 0x6af27c; 0 everywhere else, as for its JPEGs), and with "pngorder"
+// the decoded pixels' bytes put in the surface's order by the CPU (diagnosis: the first PNG decoded with 0 came out with
+// its alpha in the blue byte).
+static i32 tv_png_order(u32 surf, u32 w, u32 h)
+{
+    u32 info[16] = { 0 };
+    i32 r = SURF_LOCK(GL_CTX, surf, 0, 0, info);
+    if (r) return r;
+    for (u32 y = 0; y < h; y++) {
+        volatile u32 *px = (volatile u32 *)(info[4] + y * info[7]);
+        for (u32 x = 0; x < w; x++) px[x] = png_pixel(px[x], SC.pngmap);
+    }
+    SURF_UNLOCK(surf, 0);
+    return 0;
+}
+static i32 tv_img(int n)
 {
     struct sc_img *x = &SC.img[n];
     char p[128];
-    u32 himg = 0, w = 0, h = 0, surf = 0, info[24] = { 0 };
+    u32 himg = 0, w = 0, h = 0, surf = 0, tmp = 0, info[24] = { 0 }, zero = 0;
     if (!tv_ai[n].tpl || tv_ai[n].w != (u32)x->w || tv_ai[n].h != (u32)x->h) {
         if (tv_ai[n].tpl) TPL_FREE(tv_ai[n].tpl);
         tv_ai[n].tpl = tv_tpl((u32)x->w, (u32)x->h, 0);
@@ -856,24 +892,37 @@ static i32 tv_img(int n)                         // slot n's image file decoded 
     { char q[128]; for (u32 k = 0; k < sizeof(q); k++) q[k] = p[k]; if (pjoin(p, sizeof(p), q, x->file)) return tv_img_code(n, 1, 0); }
     i32 r = IMG_OPEN(p, 1, 0, 0, &himg);
     if (r || !himg) return tv_img_code(n, 1, r);
-    if ((r = IMG_DIM(himg, 1, &w, &h)) != 0 || !w || !h || (r = TPL_SURF(tv_ai[n].tpl, &surf)) != 0 || !surf) {
-        IMG_CLOSE(himg);
-        return tv_img_code(n, 3, r);
+    if ((r = IMG_DIM(himg, 1, &w, &h)) != 0 || !w || !h || w > 8192 || h > 8192) { IMG_CLOSE(himg); return tv_img_code(n, 3, r); }
+    u32 dw = w, dh = h;                          // decoded size: the file's, or fitted in 1920 x 1080
+    if (w > 1920 || h > 1080) {
+        if (w * 1080 > h * 1920) { dw = 1920; dh = udiv(h * 1920, w); } else { dh = 1080; dw = udiv(w * 1080, h); }
+        if (!dw) dw = 1;
+        if (!dh) dh = 1;
     }
-    u32 zero = 0;
-    SURF_FILL(GL_CTX, surf, &zero, 1);
-    u32 sx = 0, sy = 0, sw = w, sh = h;
+    u32 desc[10] = { 0 };
+    desc[0] = ((dw + 15) & ~15u) + 16; desc[1] = ((dh + 15) & ~15u) + 16; desc[2] = 0xc;
+    if ((r = SURF_NEW(desc, &tmp, "omenu", 0)) != 0 || !tmp) { IMG_CLOSE(himg); return tv_img_code(n, 2, r); }
+    SURF_FILL(GL_CTX, tmp, &zero, 1);
+    int png = is_png(x->file);
+    info[0] = 8; info[8] = png ? SC.pngopt : 0;
+    r = IMG_LOAD(himg, 1, info, 0, 0, 0, w, h, 0, 0, dw, dh, tmp);
+    IMG_CLOSE(himg);
+    if (r < 0) { OBJ_FREE(tmp); return tv_img_code(n, 4, r); }
+    if (png && SC.pngmap[0] != 0xff && (r = tv_png_order(tmp, dw, dh)) != 0) { OBJ_FREE(tmp); return tv_img_code(n, 6, r); }
+    u32 sx = 0, sy = 0, sw = dw, sh = dh;       // the slot's source rectangle, in decoded pixels
     if (x->sw > 0 && x->sh > 0 && (u32)(x->sx + x->sw) <= w && (u32)(x->sy + x->sh) <= h && x->sx >= 0 && x->sy >= 0) {
         sx = (u32)x->sx; sy = (u32)x->sy; sw = (u32)x->sw; sh = (u32)x->sh;
+        if (dw != w || dh != h) { sx = udiv(sx * dw, w); sy = udiv(sy * dh, h); sw = udiv(sw * dw, w); sh = udiv(sh * dh, h); }
+        if (!sw) sw = 1;
+        if (!sh) sh = 1;
     }
-    // as the media centre's cover (0x99b216): info[0] = 8, source rectangle, destination rectangle in the surface
-    // (x_img_sync_load 0x5000b0: -8 for a rectangle outside the file or the surface; then each decoder the file may
-    // be, the PNG one 0x50c0ac: -3 surface lock, -11 / -13 / -14 the decoder failed)
-    info[0] = 8;
-    r = IMG_LOAD(himg, 1, info, 0, sx, sy, sw, sh, 0, 0, (u32)x->w, (u32)x->h, surf);
-    IMG_CLOSE(himg);
+    if ((r = TPL_SURF(tv_ai[n].tpl, &surf)) != 0 || !surf) { OBJ_FREE(tmp); return tv_img_code(n, 3, r); }
+    SURF_FILL(GL_CTX, surf, &zero, 1);
+    r = STRETCH(GL_CTX, surf, tmp, 0, 0, (u32)x->w, (u32)x->h, (i32)sx, (i32)sy, sw, sh, 1);
+    GPU_FLUSH(GL_CTX);                           // (as x_glib_surface_lock does first) before the scratch surface goes
+    OBJ_FREE(tmp);
     tv_icon(tv_wimg[n], tv_ai[n].tpl);
-    if (r < 0) return tv_img_code(n, 4, r);
+    if (r) return tv_img_code(n, 5, r);
     H.tv_imgs++;
     return 0;
 }

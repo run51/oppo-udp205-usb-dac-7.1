@@ -1,0 +1,13 @@
+scene t08-jpg-crop-1
+return close
+get q-172.jpg /api/tv/img/q-172.jpg
+box 0 760 260 400 400 ff808080
+img 0 780 280 86 86 q-172.jpg 0 0 86 86
+img 1 780 380 344 344 q-172.jpg 0 0 86 86
+txt 0 80 40 1760 50 d1 ffffffff l t08: JPEG top left quarter at 86 (crop) and at 344 (crop, scaled up): red only, white lines
+item 80 900 300 80 a
+item 500 900 300 80 b
+txt 1 80 900 300 80 d1 ffffffff c item a
+txt 2 500 900 300 80 d1 ffffffff c item b
+focus a
+hl ffffff00 4

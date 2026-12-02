@@ -1,0 +1,16 @@
+scene t01-text-1
+return close
+box 0 80 300 600 300 ff808080
+box 1 120 340 200 200 ffff0000
+box 2 440 340 200 200 80ffffff
+bar 3 80 700 600 12 ff00c0ff
+time 30 120 1
+txt 3 80 720 600 40 d1 ffffffff l {e} / {d} / {r}
+txt 4 80 140 1800 50 s1 ffffffff l 160 characters, one line: 00123456789 10123456789 20123456789 30123456789 40123456789 50123456789 60123456789 70123456789 80123456789 90123456789 00123456 <160|
+txt 0 80 40 1760 50 d1 ffffffff l t01: no image. 160 characters below, boxes red / 80ffffff over grey, the bar, frame on item a
+item 80 900 300 80 a
+item 500 900 300 80 b
+txt 1 80 900 300 80 d1 ffffffff c item a
+txt 2 500 900 300 80 d1 ffffffff c item b
+focus a
+hl ffffff00 4

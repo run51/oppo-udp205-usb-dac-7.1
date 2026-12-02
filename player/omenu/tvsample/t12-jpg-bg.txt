@@ -1,0 +1,11 @@
+scene t12-jpg-bg-1
+return close
+get bg-s1.jpg /api/tv/img/bg-s1.jpg
+img 0 0 0 1920 1080 bg-s1.jpg
+txt 0 80 40 1760 50 d1 ffffffff l t12: JPEG 1920 x 1080 background (dark grey-blue, lighter panels), texts and frame on top
+item 80 900 300 80 a
+item 500 900 300 80 b
+txt 1 80 900 300 80 d1 ffffffff c item a
+txt 2 500 900 300 80 d1 ffffffff c item b
+focus a
+hl ffffff00 4

@@ -8,7 +8,11 @@ Player patch 1.5 (not released), fixes of the OPPO Music page after its first tr
   do not draw);
 - the remote's keys reach the page (Setup took them first and passed only a few on);
 - `omenu.sh status`: `images` counts the decoded images and its error says which slot and step failed, with the image
-  library's own code.
+  library's own code;
+- drawing order: images at the bottom, then boxes, texts and the focus frame (the first widget made was on top);
+- images are decoded whole, at their own size, then cropped and scaled by the graphics engine (the decoder no longer
+  crops nor scales up: a scene that asked it to hung the player); PNG files are decoded with OPPO's own option for
+  PNG (their colours came out wrong).
 
 Player patch 1.4 (not released):
 - with OPPO USB Music, a full-screen OPPO Music page over Setup, drawn by the player and filled by OPPO USB Music

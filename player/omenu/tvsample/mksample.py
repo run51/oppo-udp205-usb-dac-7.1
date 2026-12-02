@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # Images of the sample scene (scene.txt), for the host tests and a first look on the TV: a dark gradient background
 # with the glass panels' places, and plain covers. python3 -I mksample.py (writes the PNGs next to it). With Pillow,
-# also the images of calibration-jpeg.txt: the background and a quartered cover as baseline JPEG (4:2:0, quality 90),
-# the quartered cover as PNG, a PNG with alpha, a small background to scale up.
+# also the images of calibration-jpeg.txt and of the one-image scenes t*.txt: the background and a quartered cover as
+# baseline JPEG (4:2:0, quality 90), the quartered cover as PNG, a PNG with alpha, a small background to scale up, and
+# the colour test (red, green, blue, white at alpha 128) as PNG and JPEG.
 import os, struct, zlib
 def png(path, w, h, px):
     raw = b''.join(b'\0' + b''.join(bytes(px(x, y)) for x in range(w)) for y in range(h))
@@ -28,6 +29,10 @@ def disc(x, y):
     r2 = (x - 86) ** 2 + (y - 86) ** 2
     return (255, 255, 255, 255 if r2 < 50 * 50 else 128 if r2 < 80 * 80 else 0)
 png(os.path.join(D, 'q-172.png'), 172, 172, quad)
+# the PNG colour test (t03 / t04): pure red, green, blue quarters and a white one at alpha 128
+def rgbw(x, y):
+    return [(255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255), (255, 255, 255, 128)][(y >= 86) * 2 + (x >= 86)]
+png(os.path.join(D, 'rgbw-172.png'), 172, 172, rgbw)
 png(os.path.join(D, 'a-172.png'), 172, 172, disc)
 try:
     from PIL import Image
@@ -40,4 +45,5 @@ if Image:
     jpeg(os.path.join(D, 'bg-s1.jpg'), 1920, 1080, bg)
     jpeg(os.path.join(D, 'bg-small.jpg'), 480, 270, lambda x, y: bg(x * 4, y * 4))
     jpeg(os.path.join(D, 'q-172.jpg'), 172, 172, quad)
+    jpeg(os.path.join(D, 'rgbw-172.jpg'), 172, 172, rgbw)
     jpeg(os.path.join(D, 'c-1-220.jpg'), 220, 220, lambda x, y: (200, 60, 60, 255))

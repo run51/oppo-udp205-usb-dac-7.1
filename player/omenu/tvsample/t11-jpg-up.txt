@@ -1,0 +1,11 @@
+scene t11-jpg-up-1
+return close
+get bg-small.jpg /api/tv/img/bg-small.jpg
+img 0 480 260 960 540 bg-small.jpg
+txt 0 80 40 1760 50 d1 ffffffff l t11: JPEG 480 x 270 shown at 960 x 540 (scaled up by the graphics engine)
+item 80 900 300 80 a
+item 500 900 300 80 b
+txt 1 80 900 300 80 d1 ffffffff c item a
+txt 2 500 900 300 80 d1 ffffffff c item b
+focus a
+hl ffffff00 4
