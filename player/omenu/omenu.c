@@ -104,6 +104,11 @@ typedef int i32;
 #define HM_LAYOUT ((int (*)(u32))0x00a10145)                     /* tiles laid out, the column's one raised */
 #define HM_PREP   ((int (*)(void))0x009cc30d)                    /* what a local tile's OK does first */
 #define AMB_RESUME ((int (*)(const char *))0x007aa5b1)           /* a_amb_resume_app */
+#define AV_INPUT  ((int (*)(u32))0x00ac6371)                     /* avinput_set_source_idx(n): the input (IP control's
+                                                                    #SIS, 0xa75630; the media centre's own 0x94450a) */
+#define AV_SOURCE (*(volatile u32 *)0x019a93fc)                  /* the input now: 0 BD player .. 5 USB audio .. 6 */
+#define MODEL     (*(volatile u32 *)0x01342db8)                  /* 1 (or 3) UDP-205: inputs 3, 4, 5 there (#SIS) */
+#define IN_USB    5u                                             /* "5 USB-AUDIO-IN" (IP control's #QIS names) */
 #define TILE_PROC 0x00a02a69u                                    /* the local tiles' widget proc */
 #define TEXT_PROC 0x0064cab4u                                    /* a text widget's proc (ARM) */
 #define ICON_PROC 0x006448f4u                                    /* an icon widget's proc (ARM) */
@@ -217,7 +222,8 @@ void *memcpy(void *d, const void *s, u32 n) { __aeabi_memcpy(d, s, n); return d;
 #define ID_PAGE 0x300              /* menu ids nobody uses (Setup 1..0xf8, Extras 0x1f0..0x1f8, others from 0x5dd) */
 #define ID_OPT0 0x301
 #define OM_MSG  0x4f4d0000u        /* our messages: to Setup, OM_MSG | 1 put the row in, | 2 a timer tick, | 3 our row
-                                      highlighted (the tile's OK); to the media centre, OM_MSG | 0x10 put the tile in */
+                                      highlighted (the tile's OK); to the media centre, OM_MSG | 0x10 put the tile in,
+                                      | 0x11 the USB audio input's screen is on top (Setup over it) */
 int om_init(u32 a);
 struct ohdr {
     u32 magic;                     // +0   "OMNU"
@@ -264,15 +270,18 @@ struct ohdr {
                                    //      page started switched the player to its USB input, whose own screen closed the
                                    //      page; HOME there would leave the USB input and stop the sound); cleared when
                                    //      done, or by the helper after 45 s
+    volatile i32 tv_input;         // +236 the tile's OK and the USB audio input: 0 not yet, 1 switching (waiting for the
+                                   //      input's screen), 2 Setup asked over it, 3 already on it (as before), -1 its
+                                   //      screen did not come within 10 s, -2 no USB audio input on this model
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
                __builtin_offsetof(struct ohdr, tile) == 172 && __builtin_offsetof(struct ohdr, prev_mc) == 180 &&
                __builtin_offsetof(struct ohdr, prev_resume) == 184 && __builtin_offsetof(struct ohdr, tv) == 204 &&
-               __builtin_offsetof(struct ohdr, tv_reopen) == 232 && sizeof(struct ohdr) == 236, "omenu.sh, asm");
+               __builtin_offsetof(struct ohdr, tv_reopen) == 232 && sizeof(struct ohdr) == 240, "omenu.sh, asm");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
-    0x554e4d4f, 4, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
-    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    0x554e4d4f, 5, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -392,13 +401,15 @@ static volatile u32 tick_on, tick_queued;
 static volatile u32 tv_on;      // the TV page is on screen (only Setup's thread changes it)
 static u32 quiet;
 static u16 prev[NOPT][64];
-static int setup_on_top(void)   // memory only: the application manager's app on top is "SETUP"
+static int app_on_top(const char *name)   // memory only: the application manager's app on top is this one
 {
     u32 id = *(volatile u32 *)(AM + 0x120);
     if (id >= 0x27) return 0;
     const volatile char *n = (const volatile char *)(AM + 0x128 + 17 * id);
-    return n[0] == 'S' && n[1] == 'E' && n[2] == 'T' && n[3] == 'U' && n[4] == 'P' && n[5] == 0;
+    for (u32 k = 0; k < 16; k++) { if (n[k] != name[k]) return 0; if (!name[k]) return 1; }
+    return 0;
 }
+static int setup_on_top(void) { return app_on_top("SETUP"); }
 static void tick_cb(u32 timer, u32 arg)   // the player's timer thread (it does not hold its lock here)
 {
     (void)arg;
@@ -1434,16 +1445,46 @@ static int om_text(u32 h, u32 msg, u32 cmd, u32 arg)   // tile 8's text widget: 
     }
     return prev_text(h, msg, cmd, arg);
 }
+// With OPPO USB Music (app=music) the tile's OK first puts the player on its USB audio input, the one OPPO Music plays
+// through, as IP control's #SIS 5 does (avinput_set_source_idx 0xac6370, in the media centre's thread as its own
+// call 0x94450a): it tells the "playback" app (PB_MEDIA_IN_MENU_MSG), whose USB AUDIO screen comes on top. A timer
+// (250 ms, the player's timer thread: memory reads and one message) waits until "playback" has been on top for half
+// a second, then asks the media centre's thread (OM_MSG | 0x11) to resume Setup with our page over it, which keeps the
+// input and its sound (HOME there would leave it). Already on the USB input, or without app=music: Setup at once.
+static u32 in_timer, in_ticks, in_seen;
+static volatile u32 in_on;
+static void input_cb(u32 timer, u32 arg)         // the timer thread
+{
+    (void)arg;
+    if (++in_ticks > 40) { TM_STOP(timer); in_on = 0; H.tv_input = -1; return; }   // 10 s: the input's screen did not come
+    if (!app_on_top("playback") || AV_SOURCE != IN_USB) { in_seen = 0; return; }
+    if (++in_seen < 2) return;
+    TM_STOP(timer); in_on = 0;
+    APP_SEND(H_MC, OM_MSG | 0x11, 0, 0, 0, 0);
+}
+static void setup_over(void)                     // Setup resumed with our page (the media centre's thread)
+{
+    want_row = 1;
+    if (AMB_RESUME("SETUP") < 0) want_row = 0;
+}
 static void tile_ok(void)                        // what the Config tile does (0x98f078), and our row asked for
 {
-    if (setup_on_top()) return;
+    if (setup_on_top() || in_on) return;
     F_5549 = 1;
     int r = HM_PREP();
     F_5549 = 0;
     if (r < 0) return;
-    want_row = 1;
     H.opens++;
-    if (AMB_RESUME("SETUP") < 0) want_row = 0;
+    if (C.music && AV_SOURCE != IN_USB) {
+        if ((MODEL & ~2u) != 1) H.tv_input = -2;
+        else if (in_timer || (TM_CREATE(&in_timer) == 0 && in_timer)) {
+            in_ticks = 0; in_seen = 0; in_on = 1; H.tv_input = 1;
+            AV_INPUT(IN_USB);
+            if (TM_START(in_timer, 250, 2, input_cb, 0) == 0) return;
+            in_on = 0;                           // no timer: Setup at once over whatever is on top
+        }
+    } else if (C.music) H.tv_input = 3;
+    setup_over();
 }
 static int om_tile(u32 h, u32 msg, u32 key, u32 p2)   // tile 8's proc: OK is ours, the rest Oppo's
 {
@@ -1550,8 +1591,12 @@ static i32 tile_install(void)
     REPAINT(MW(0x42c), 0, 1);
     return 0;
 }
-int om_mcop(u32 op)                              // the media centre's thread: OM_MSG | 0x10
+int om_mcop(u32 op)                              // the media centre's thread: OM_MSG | 0x10, 0x11
 {
+    if (op == 0x11) {                            // the USB audio input's screen is on top: Setup over it
+        if (H.tile == 2 && AV_SOURCE == IN_USB && app_on_top("playback")) { H.tv_input = 2; setup_over(); }
+        return 0;
+    }
     if (op != 0x10 || H.tile != 1) return 0;
     i32 r = tile_install();
     if (r) tile_fail(r); else H.tile = 2;

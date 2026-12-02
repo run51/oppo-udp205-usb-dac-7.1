@@ -16,6 +16,9 @@ Player patch 1.5 (not released), fixes of the OPPO Music page after its first tr
 - rounded focus: `hlround` gives style `f`'s fill rounded corners (a pill with a large radius), `hlring` draws the
   frame around covers as one rounded, antialiased ring;
 - `probe` scene lines read decoded pixels back into `probe.txt`, with the canvases' colour mode (banding diagnosis).
+- the Home tile *OPPO Music* first puts the player on its USB audio input (as IP control's `#SIS 5`), then opens the
+  page over that input's screen: OPPO Music's playback no longer switches input, so that screen no longer closes the
+  page.
 
 Player patch 1.4 (not released):
 - with OPPO USB Music, a full-screen OPPO Music page over Setup, drawn by the player and filled by OPPO USB Music

@@ -46,7 +46,13 @@ an 8th tile after *Favourites*: **OPPO Music**, with its own icon. Nothing of it
   row is wider than the screen, the first tile goes out on the left); RIGHT on OPPO Music goes back to *Disc*, LEFT on
   *Disc* goes to OPPO Music, each with OPPO's own wrap animation and the row moved back or forth by one tile.
 - **OK** opens Setup as OPPO's *Config* tile does, with the **OPPO Music category highlighted** (its page shown as
-  the preview); RIGHT or OK enters it. Return leaves Setup to the Home menu, on the OPPO Music tile.
+  the preview); RIGHT or OK enters it. Return leaves Setup to the Home menu, on the OPPO Music tile. With the TV page
+  (patch 1.5) OK opens the page instead, and first puts the player on its **USB audio input** (the one OPPO Music
+  plays through), as IP control's `#SIS 5` does (`avinput_set_source_idx` `0xac6370`, called in the media centre's
+  thread as its own code does at `0x94450a`): the input's USB AUDIO screen (the `playback` app) comes on top, and once
+  it has been there for half a second (a 250 ms timer reads the application manager's app on top) the media centre
+  resumes Setup over it with the page; the input and its sound stay (HOME on that screen would leave the input). Already
+  on the USB input (`*0x19a93fc` = 5): the page at once. RETURN from the page goes back to the USB AUDIO screen.
 - The label is "OPPO Music" in every language.
 
 Opening Setup does not change the input: OPPO's media centre switches back to the disc input when it is left only
@@ -121,7 +127,7 @@ runs (at most until 240 s of uptime).
 ## What it changes in the player's memory
 
 All of it is in the running player program only, and every place is checked against the program first
-(`omenu.sh`: 105 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
+(`omenu.sh`: 108 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
 
 | Where | What |
 |---|---|
@@ -193,7 +199,9 @@ off when the player dies within 120 s of a start, whatever the cause.
 `sh omenu.sh status` (`status 2` = on, `mode 1` without Extras / `mode 2` after it, `row`, request and setting
 counters, `ticks` posted by the timer and the `repaints` they caused; `tile 2` = the Home tile on, `0` = not wanted,
 `3` failed with `err`, `icon 1` = `tile.png`, `2` = OPPO's Music icon, `opens` = OK on the tile, `gotos` = Setup put
-on our category after it, `fixes` = the row's position set right); `player/omenu/session-check.sh` prints all of
+on our category after it, `fixes` = the row's position set right; `input` = the tile and the USB audio input: `1`
+switching, `2` Setup asked over its screen, `3` already on it, `-1` its screen did not come within 10 s, `-2` not a
+UDP-205); `player/omenu/session-check.sh` prints all of
 it and reads nothing else (it writes nothing).
 
 ## Build and tests
@@ -211,7 +219,7 @@ the highlight and the row go, the row-position check). `fp.py make|check <progra
 fingerprints (run it with `python3 -I`: the program file is not ours).
 
 Checked so far, without changing anything on a player:
-- all 105 fingerprints against the RU 65-0131 jailbreak program, the 97 of patch 1.5's first build also against
+- all 108 fingerprints against the RU 65-0131 jailbreak program, the 97 of patch 1.5's first build also against
   the program running on a UDP-205 (jb_overlay's copy, the same file), and every value the menu relies on before it acts (the `nanosleep` slot,
   the free `.bss` tail and region, Setup's record, Extras's header, the list's window, the free menu ids, the
   application manager's app on top);

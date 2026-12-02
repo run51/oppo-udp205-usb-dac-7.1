@@ -83,6 +83,11 @@ PLACES = [
     # probes: WGL's canvas list and fields; the media centre's resume setting the canvas to ARGB8888 1920 x 1080
     (0x6b79a0, 0x64, "_new_canvas: the canvas list (0x12b152c, next +0x1c), size +0x24 / +0x28, colour mode +0x2c"),
     (0x95edfa, 0x1a, "media centre's resume: x_wgl_set_canvas_colormode(canvas, plane, 0xc, 0, 1920, 1080)"),
+    # the tile's OK puts the player on its USB audio input first: avinput_set_source_idx, the input now, IP control's
+    # #SIS (the input names, the UDP-205 check) as the model
+    (0xac6370, 0x114, "avinput_set_source_idx(n) (input 5: PB_MEDIA_IN_MENU_MSG to the playback app)"),
+    (0xac6484, 0x14, "the input now: *0x19a93fc, 0..6"),
+    (0xa7557e, 0xcc, "IP control #SIS: the input names, UDP-205 only for 3..5 (0x1342db8), avinput_set_source_idx"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)
