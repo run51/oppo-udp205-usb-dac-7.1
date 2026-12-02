@@ -68,6 +68,13 @@ PLACES = [
     (0x7402d8, 4, "c_wgl_get_focus"), (0x7aa5e0, 0x30, "a_amb_pause_app"),
     (0x82ab7e, 0x1a0, "Setup: a text widget (create, colours, font, note)"), (0x8361c4, 0x40, "Setup: a frame with its own proc"),
     (0x88bc68, 0x20, "Setup: a frame proc (keys as 0x103)"),
+    # the TV page (patch 1.5): what WGL makes of our styles and commands, and Setup's key messages
+    (0x64e570, 0x94, "text content: the style's size bits -> its text buffer (none 64 bytes, 0x80000 1 KiB)"),
+    (0x64571c, 0x74, "icon content: style -> flags (style 2: no background)"),
+    (0x6458c0, 0x14c, "icon paint: the background (none without one), then the foreground image by state"),
+    (0x6463fc, 0xa8, "icon content: set image, 1 background / 2 foreground"),
+    (0x823d40, 0x58, "Setup's WGL callback: a key posted to Setup as {0, 0x103 / 0x104 / 0x105, key, param}"),
+    (0x824186, 0x70, "Setup message handler: key messages {0, 0x103 down / 0x104 up / 0x105 repeat, key}"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)

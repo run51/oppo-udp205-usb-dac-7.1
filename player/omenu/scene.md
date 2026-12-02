@@ -55,7 +55,8 @@ that the scene does not name is hidden.
   today, measured): keep the page's slots under about 32 MB in total (a 1920 x 1080 background is 8.3 MB, a 172 px
   cover 118 KB). Decoding is synchronous in Setup's thread, a few tens of ms per cover: about 20 new covers per
   scene change is fine, not per key press.
-- A 960 x 540 file in a 1920 x 1080 slot asks the decoder to scale up: not verified yet, send 1920 x 1080 to be sure.
+- A 960 x 540 file in a 1920 x 1080 slot asks the decoder to scale up, and a source rectangle smaller than the slot
+  too: not verified yet (`calibration-jpeg.txt` tries both), send images at the slot's size or larger to be sure.
 - Boxes are plain rectangles (no rounded corners, no blur): draw the glass panels, chips and pills into the
   background image and put only what changes as text, boxes and small images.
 - The page reads `scene.txt` 4 times a second while it is open; a key reaches the server within ~0.2 s (helper
@@ -66,3 +67,10 @@ that the scene does not name is hidden.
 `tvsample/calibration.txt`: the nine fonts with their names, a ruler every 100 px, colour samples, an image with a
 source rectangle, a bar; photographed on the TV it gives the fonts' pixel heights and widths for the server's
 layout.
+
+`tvsample/calibration-jpeg.txt` (images made by `tvsample/mksample.py` with Pillow): the background as a baseline
+JPEG, a cover in four coloured quarters as JPEG and PNG at its size, scaled down, cropped to its top left quarter
+(at that size and scaled up), a PNG with alpha, a 220 px JPEG in a 172 px slot, a 480 x 270 JPEG in a 960 x 540 slot,
+two boxes (opaque, half transparent), the bar, a 160-character line. On the player, `sh omenu.sh status` then says
+`images <decoded>/<last error>`, the error being -(slot * 1000 + step * 100 + the image library's code), steps
+1 open, 2 template, 3 size, 4 decode (e.g. -7408: slot 7's decode said -8).

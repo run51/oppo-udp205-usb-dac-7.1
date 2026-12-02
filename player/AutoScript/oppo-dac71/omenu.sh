@@ -35,7 +35,8 @@ XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
 # the Config tile's action, a_amb_resume_app, the media centre's registration, message handler and pause (its input
 # switch-back), the media-in source byte, Setup's resume and show, the menu's set-highlight; for the TV page: the
 # image library (open, size, decode, close), surfaces and image templates on them, WGL's default proc and focus,
-# a_amb_pause_app, Setup's text widgets and frames with their own proc
+# a_amb_pause_app, Setup's text widgets and frames with their own proc, what WGL makes of a text's size bits and of an
+# icon's foreground / background images, Setup's key messages
 FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea707bb462c
 0x7384cc:4:8f8864c066528789a4678b5e9b1c5cc9 0x7382f0:4:964b9281e740bbf5bb9145d1fc2dd711
 0x7383c8:4:9655881e40ea182bd58d3ab3532ed5fb 0x7384d0:4:0c13236aaac518a395f048427147d4cc
@@ -81,7 +82,10 @@ FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea
 0x9930da:448:99e3bb899f8e65405bab02534012cc12 0x7381dc:4:b01a52837381e9b4417139df26f13618
 0x7382d8:4:918b509989b9b89eea374d419e945360 0x7a25e0:48:431c4578aface368400106a38000c57d
 0x822b7e:416:cf3834be24b22d83c1013b56d0bf13cf 0x82e1c4:64:22bc0bfa21560ec8175dba416a827c0a
-0x883c68:32:630d9c9602b085bc4ddab664f13aeef0"
+0x883c68:32:630d9c9602b085bc4ddab664f13aeef0 0x646570:148:9538e620832d34ac8bc6ec17d088ad9f
+0x63d71c:116:ba871ea3180f97506d21a46fb1c264ea 0x63d8c0:332:38468e856b436ec49834ec157689ee3c
+0x63e3fc:168:16f0559cf89bf10df42c6a1811f10aa4 0x81bd40:88:300a175408622cd2f6d477fc2c78f428
+0x81c186:112:7a3c4baeb1b2df6886341396ab406f70"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 case "$CMD" in

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Player patch 1.5 (not released), fixes of the OPPO Music page after its first try on the TV:
+- texts are no longer cut after 32 characters (room for 512);
+- images, boxes, the progress bar and the focus frame show (they were set as the icons' background, which our icons
+  do not draw);
+- the remote's keys reach the page (Setup took them first and passed only a few on);
+- `omenu.sh status`: `images` counts the decoded images and its error says which slot and step failed, with the image
+  library's own code.
+
 Player patch 1.4 (not released):
 - with OPPO USB Music, a full-screen OPPO Music page over Setup, drawn by the player and filled by OPPO USB Music
   (scenes: images, texts, a progress bar, a focus frame moved by the arrows, the remote's keys sent to OPPO Music); it

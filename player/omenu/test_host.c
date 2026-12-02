@@ -286,6 +286,17 @@ static void test_tv(void)
     // the calibration scene: a source rectangle, every font
     readfile("tvsample/calibration.txt", b, sizeof(b));
     CHECK(parse_scene(b, &sc) > 30 && sc.img[2].on && sc.img[2].sw == 86 && sc.img[2].sh == 86 && sc.txt[8].font == 8);
+    // its JPEG / PNG variant: 12 images (crops, scales down and up, alpha), a 160-character text, items
+    readfile("tvsample/calibration-jpeg.txt", b, sizeof(b));
+    CHECK(parse_scene(b, &sc) > 40 && sc.nitems == 11 && item_find(&sc, sc.focus) == 0 && sc.box[2].bar);
+    for (int i = 0; i < 12; i++) CHECK(sc.img[i].on);
+    CHECK(sc.img[7].w == 172 && sc.img[7].sw == 86 && !strcmp(sc.img[11].file, "bg-small.jpg"));
+    { u16 t[TV_TEXT + 32]; tv_text(t, TV_TEXT + 32, sc.txt[13].text, 0, 0); CHECK(wlen(t) == 160 && t[159] == '|'); }
+    // the keys the page takes, and its image errors
+    CHECK(tv_keyword(0x3f002) && !tv_keyword(0x3f002)[0] && !strcmp(tv_keyword(0x4f000), "ok") && !tv_keyword(0x4f001)[0]);
+    CHECK(!strcmp(tv_keyword(0x9f00d), "toggle") && !strcmp(tv_keyword(0xbf003), "blue") && !tv_keyword(0x3f004));
+    CHECK(!tv_keyword(0x4f002) && !tv_keyword(0) && !tv_keyword(0x9f003));
+    CHECK(tv_img_code(2, 4, -13) == -2413 && tv_img_code(0, 1, 0) == -100 && tv_img_code(23, 3, -300) == -23399);
     // items, focus, the arrows; slots out of range, paths out of the folder, a cut UTF-8 sequence, return server
     parse_scene("scene 2\nreturn server\nitem 100 100 200 200 a1\nitem 400 100 200 200 a2\nitem 700 100 200 200 a3\n"
                 "item 100 400 200 200 b1\nitem 400 400 200 200 b2\nfocus a2\nhl ff00ff00 6\n"

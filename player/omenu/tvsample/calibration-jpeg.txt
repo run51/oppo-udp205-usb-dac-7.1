@@ -1,0 +1,52 @@
+scene cal-jpeg-1
+return close
+get bg-s1.jpg /api/tv/img/bg-s1.jpg
+get q-172.jpg /api/tv/img/q-172.jpg
+get q-172.png /api/tv/img/q-172.png
+get a-172.png /api/tv/img/a-172.png
+get c-1-220.jpg /api/tv/img/c-1-220.jpg
+get bg-small.jpg /api/tv/img/bg-small.jpg
+img 0 0 0 1920 1080 bg-s1.jpg
+img 1 100 140 172 172 q-172.jpg
+img 2 320 140 172 172 q-172.png
+img 3 540 140 86 86 q-172.jpg
+img 4 760 140 86 86 q-172.png
+img 5 980 140 86 86 q-172.jpg 0 0 86 86
+img 6 1200 140 86 86 q-172.png 0 0 86 86
+img 7 1420 140 172 172 q-172.jpg 0 0 86 86
+img 8 1640 140 172 172 q-172.png 0 0 86 86
+txt 0 100 320 210 40 s1 ffffffff l 1 jpg 172
+txt 1 320 320 210 40 s1 ffffffff l 2 png 172
+txt 2 540 320 210 40 s1 ffffffff l 3 jpg down 86
+txt 3 760 320 210 40 s1 ffffffff l 4 png down 86
+txt 4 980 320 210 40 s1 ffffffff l 5 jpg crop 86
+txt 5 1200 320 210 40 s1 ffffffff l 6 png crop 86
+txt 6 1420 320 210 40 s1 ffffffff l 7 jpg crop up
+txt 7 1640 320 210 40 s1 ffffffff l 8 png crop up
+img 9 100 400 172 172 a-172.png
+img 10 320 400 172 172 c-1-220.jpg
+img 11 900 400 960 540 bg-small.jpg
+txt 8 100 580 210 40 s1 ffffffff l 9 png alpha
+txt 9 320 580 210 40 s1 ffffffff l 10 jpg 220 to 172
+txt 10 900 360 960 40 s1 ffffffff l 11 jpg 480x270 up to 960x540
+box 0 100 640 300 60 ffff0000
+box 1 420 640 300 60 80ffffff
+txt 11 100 705 620 40 s1 ffffffff l box ffff0000, box 80ffffff
+bar 2 100 770 600 12 ff00c0ff
+time 30 120 1
+txt 12 100 790 600 40 d1 ffffffff l {e} / {d} / {r}
+txt 13 80 960 1800 50 s1 ffffffff l 160 characters, one line: 00123456789 10123456789 20123456789 30123456789 40123456789 50123456789 60123456789 70123456789 80123456789 90123456789 00123456 <160|
+txt 14 80 1010 1800 50 d1 ffffff00 r right, d1: images N = decoded, error -(slot*1000 + step*100 + code)
+item 100 140 172 172 i1
+item 320 140 172 172 i2
+item 540 140 86 86 i3
+item 760 140 86 86 i4
+item 980 140 86 86 i5
+item 1200 140 86 86 i6
+item 1420 140 172 172 i7
+item 1640 140 172 172 i8
+item 100 400 172 172 i9
+item 320 400 172 172 i10
+item 900 400 960 540 i11
+focus i1
+hl ffffff00 4

@@ -550,3 +550,26 @@ static int item_find(const struct scene *s, const char *name)
     for (u32 i = 0; i < s->nitems; i++) if (name[0] && !scmp(s->item[i].name, name)) return (int)i;
     return s->nitems ? 0 : -1;
 }
+// The keys the page takes (Setup's key codes): the arrows, OK, RETURN, the transport keys and the colour keys; their
+// down / repeat / up messages never reach Setup while the page is on. Every other key (HOME, SETUP...) goes on to
+// Setup as before. Returns the request's key word ("ok", "toggle", ...), "" for the arrows and RETURN (the page
+// handles them), or 0 for a key the page does not take.
+static const char *tv_keyword(u32 k)
+{
+    if (k >= 0x3f000 && k <= 0x3f003) return "";            // left right up down
+    switch (k) {
+    case 0x4f000: return "ok";
+    case 0x4f001: return "";                                 // RETURN
+    case 0x9f000: case 0x9f001: case 0x9f00d: return "toggle";
+    case 0x9f005: return "next";
+    case 0x9f006: return "prev";
+    case 0x9f002: return "stop";
+    case 0xbf000: return "red";
+    case 0xbf001: return "green";
+    case 0xbf002: return "yellow";
+    case 0xbf003: return "blue";
+    }
+    return 0;
+}
+// an image error for H.tv_img_err: -(slot * 1000 + step * 100 + the image library's own code, 0..99)
+static i32 tv_img_code(u32 slot, u32 step, i32 r) { u32 c = r < 0 && r > -100 ? (u32)-r : r ? 99 : 0; return -(i32)(slot * 1000 + step * 100 + c); }

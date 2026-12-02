@@ -94,8 +94,11 @@ it closes) it asks the server for the scene every second (`GET /api/tv/scene`, `
 key (`POST /api/tv/key`), downloads the images the scene names into `/tmp/oppo-dac71/tv/`, deletes the others, and
 writes `scene.txt` last. It stops by itself 30 s after the page's last `tv on`.
 
-In the player's memory: one frame (child of Setup's root frame, our own key handler) with 24 image, 16 rectangle,
-64 text and 4 highlight widgets, made the first time the page opens; Setup's own frames are hidden while it shows.
+In the player's memory: one frame (child of Setup's root frame) with 24 image, 16 rectangle, 64 text and 4
+highlight widgets, made the first time the page opens; Setup's own frames are hidden while it shows. Images and
+solid colours are image templates set as the icons' foreground image; texts have room for 512 characters. The keys
+are taken in Setup's message handler, before Setup (it passes only a few keys on to the focused widget): the arrows,
+OK, RETURN, the transport and colour keys; every other key is Setup's as before.
 The menu's region is 128 KiB (it was 64).
 
 ## Where it goes in Setup
@@ -114,14 +117,14 @@ runs (at most until 240 s of uptime).
 ## What it changes in the player's memory
 
 All of it is in the running player program only, and every place is checked against the program first
-(`omenu.sh`: 91 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
+(`omenu.sh`: 97 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
 
 | Where | What |
 |---|---|
 | `0x1b0ec00` (172 bytes) | the loader stub, in the unused end of the program's `.bss` page (`.bss` ends at `0x1b0ebd0`; nothing in the program points past it) |
 | GOT slot of `nanosleep` (`0x11d8b44`) | points at the stub only while `omenu.sh` has a request pending (twice per start), then put back. `nanosleep` is called only by `x_thread_delay`, from ~1100 places in many threads |
 | `0x1b40000` (128 KiB) | mapped by the stub (`mmap` without `MAP_FIXED`: it never replaces anything; any other address is undone and refused); the menu's code and data |
-| Setup's app record, +0xd0 | Setup's message handler: ours, which hands every other message on to the one that was there (OPPO's, or Extras's) |
+| Setup's app record, +0xd0 | Setup's message handler: ours, which hands every other message on to the one that was there (OPPO's, or Extras's); while the TV page is on, it takes the page's keys first |
 | menu callback registry | the page's callbacks (menu ids `0x300`..`0x308`); the category list's select / highlight / focus callbacks replaced by ours, which call the previous ones for every other row |
 | Setup's category list | one row inserted (rows are never taken out again) |
 | without Extras only | what Extras itself does: OPPO's UP/DOWN wrap limits (`0x3f2b2`, `0x3f8ea`) and box reset (`0x840516`) one row further, the list's 8-row window, the category box one row taller, the key hints 56 px lower |
@@ -204,8 +207,8 @@ the highlight and the row go, the row-position check). `fp.py make|check <progra
 fingerprints (run it with `python3 -I`: the program file is not ours).
 
 Checked so far, without changing anything on a player:
-- all 91 fingerprints against the RU 65-0131 jailbreak program and against the program running on a UDP-205
-  (jb_overlay's copy, the same file), and every value the menu relies on before it acts (the `nanosleep` slot,
+- all 97 fingerprints against the RU 65-0131 jailbreak program, the 91 of patch 1.4 also against the program
+  running on a UDP-205 (jb_overlay's copy, the same file), and every value the menu relies on before it acts (the `nanosleep` slot,
   the free `.bss` tail and region, Setup's record, Extras's header, the list's window, the free menu ids, the
   application manager's app on top);
 - `omenu.sh on` against a simulated player (both modes, the refusals: place in use, `mmap` elsewhere, an unknown

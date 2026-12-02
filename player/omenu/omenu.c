@@ -138,7 +138,7 @@ typedef int i32;
 #define WGL_KEY_UP 0x104u
 
 #define CMD_SETTEXT  0x400f1402u   /* text widget */
-#define CMD_ICON_IMG 0x1007fc06u   /* icon: (1, {1, image template x 3}) */
+#define CMD_ICON_IMG 0x1007fc06u   /* icon: (1 background | 2 foreground, {1, image template x 3}) */
 #define MC_ITEM_TEXT 0x10003002u   /* menu: (row << 16 | column), text */
 #define MC_GET_SUB   0x10003010u   /* menu: the option list now open, or 0 */
 #define MC_GET_HLT   0x1000301du   /* menu: highlighted row */
@@ -247,8 +247,9 @@ struct ohdr {
     volatile u32 tv_opens;         // +212 times opened
     volatile u32 tv_scenes;        // +216 scenes applied (seq changes)
     volatile u32 tv_imgs;          // +220 images decoded
-    volatile i32 tv_img_err;       // +224 last image error (-1 open, -2 template, -3 decode), or 0
-    volatile u32 tv_keys;          // +228 keys handled on the page
+    volatile i32 tv_img_err;       // +224 last image error, or 0: -(slot * 1000 + step * 100 + the image library's
+                                   //      own code, 0..99); steps 1 open, 2 template, 3 size / surface, 4 decode
+    volatile u32 tv_keys;          // +228 keys taken by the page
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
@@ -736,22 +737,24 @@ static int op_foc(u32 *c)
 static int op_lose(u32 *c) { SETVIS(c[2], 2); return 0; }
 
 // ---- the TV page: a full-screen page over Setup, drawn from the helper's scene ---------------------------------------
-// One frame (child of Setup's root frame G+0x18, our proc: it takes the keys while focused) over Setup's own frames
-// (G+0x1c hidden while it is shown), with pools of widgets made once: TV_IMG icons for images, TV_BOX icons for
-// solid rectangles and bars, TV_TXT texts, 4 icons for the highlight frame. The scene file (omcore.h) says what each
-// slot shows; it is read at every timer tick (once a second) and applied when its seq changes; the clock, the texts
-// that show it and the bars are counted on here between scenes. Images: decoded by the player's image library
-// (x_img_*, as the media centre's now-playing cover) into image templates of the slot's size; solid colours:
-// templates filled with the colour. Requests to the helper: "tv on <lang>" (again every 10 s), "tv off",
-// "tv key <key> [<item>]" (keys: scene.md). The scene is read 4 times a second (a key's answer shows quickly), the
-// clock counted on every 4th tick.
+// One frame (child of Setup's root frame G+0x18, focused while shown) over Setup's own frames (G+0x1c hidden while it
+// is shown), with pools of widgets made once: TV_IMG icons for images, TV_BOX icons for solid rectangles and bars,
+// TV_TXT texts, 4 icons for the highlight frame. The scene file (omcore.h) says what each slot shows; it is read at
+// every timer tick (once a second) and applied when its seq changes; the clock, the texts that show it and the bars
+// are counted on here between scenes. Images: decoded by the player's image library (x_img_*, as the media centre's
+// now-playing cover) into image templates of the slot's size; solid colours: templates filled with the colour. Every
+// template is the icon's foreground image, as the media centre's cover (0x99b46a): our icons have no background
+// (style 2), and an icon's paint skips its background images then (0x6458c4). The keys are taken in Setup's message
+// handler (om_key), before Setup's own key layer sees them. Requests to the helper:
+// "tv on <lang>" (again every 10 s), "tv off", "tv key <key> [<item>]" (keys: scene.md). The scene is read 4 times a
+// second (a key's answer shows quickly), the clock counted on every 4th tick.
 static struct scene SC;
 static char tvbuf[16384];
 static u32 tv_frame, tv_wimg[TV_IMG], tv_wbox[TV_BOX], tv_wtxt[TV_TXT], tv_whl[4];
 static struct { u32 tpl, w, h; char file[40]; } tv_ai[TV_IMG];
 static struct { u32 tpl, w, h, col; } tv_ab[TV_BOX];
 static struct { u32 font, col, align; } tv_at[TV_TXT];
-static u32 tv_hltpl[2], tv_hlcol, tv_from, tv_prevfocus, tv_alive, tv_el, tv_du, tv_play;
+static u32 tv_hltpl[2], tv_hlcol, tv_from, tv_prevfocus, tv_alive, tv_el, tv_du, tv_play, tv_downkey;
 static int tv_cur = -1;
 static char tv_seq[40], tv_focus[24];
 static u16 tv_w16[TV_TEXT + 32];
@@ -767,7 +770,9 @@ static u32 tv_tpl(u32 w, u32 h, u32 argb)        // an image template of w x h o
     OBJ_FREE(surf);
     return tpl;
 }
-static void tv_icon(u32 w, u32 tpl) { u32 v[4] = { 1, tpl, tpl, tpl }; DO_CMD(w, CMD_ICON_IMG, 1, (u32)v); }
+// the template as the icon's foreground image (2): drawn from the top left (the icon's default alignment) at its own
+// size, at most the icon's (0x645a4c: a bar narrower than its template is drawn over the bar's width only)
+static void tv_icon(u32 w, u32 tpl) { u32 v[4] = { 1, tpl, tpl, tpl }; DO_CMD(w, CMD_ICON_IMG, 2, (u32)v); }
 static void tv_move(u32 w, i32 x, i32 y, i32 cx, i32 cy) { int r[4] = { x, y, x + cx, y + cy }; WMOVE(w, r, 0); }
 static void tv_font(u32 w, u32 f)
 {
@@ -804,8 +809,11 @@ static int tv_build(void)
         if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &tv_wbox[i]) || !tv_wbox[i]) return -3;
         SETVIS(tv_wbox[i], 2);
     }
+    // texts: Setup's one-line style (0x820003) plus 0x80000, room for 512 UTF-16 units. A text's buffer comes from its
+    // style (wgl_text_cnt_inst_create 0x64e570): 64 bytes (32 units) with no size bit, 0x40000 256 bytes (Setup's
+    // help line, 0x840000), 0x80000 1 KiB, 0x100000 4 KiB; a longer text is cut there.
     for (int i = 0; i < TV_TXT; i++) {
-        if (CREATE(tv_frame, 0x3c5, 0x401, 1, Z, 0, 0xff, 0x820003, 0, &tv_wtxt[i]) || !tv_wtxt[i]) return -4;
+        if (CREATE(tv_frame, 0x3c5, 0x401, 1, Z, 0, 0xff, 0x880003, 0, &tv_wtxt[i]) || !tv_wtxt[i]) return -4;
         SETVIS(tv_wtxt[i], 2);
         tv_at[i].font = 0xff;
     }
@@ -832,7 +840,7 @@ static void tv_hl(void)                          // the highlight frame around t
     for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 0);
     for (u32 k = 0; k < sizeof(tv_focus); k++) tv_focus[k] = it->name[k];
 }
-static int tv_img(int n)                         // slot n's image file decoded into its template
+static i32 tv_img(int n)                         // slot n's image file decoded into its template: 0 or tv_img_code
 {
     struct sc_img *x = &SC.img[n];
     char p[128];
@@ -841,25 +849,33 @@ static int tv_img(int n)                         // slot n's image file decoded 
         if (tv_ai[n].tpl) TPL_FREE(tv_ai[n].tpl);
         tv_ai[n].tpl = tv_tpl((u32)x->w, (u32)x->h, 0);
         tv_ai[n].w = (u32)x->w; tv_ai[n].h = (u32)x->h;
-        if (!tv_ai[n].tpl) return -2;
+        if (!tv_ai[n].tpl) return tv_img_code(n, 2, 0);
         tv_icon(tv_wimg[n], tv_ai[n].tpl);
     }
-    if (pjoin(p, sizeof(p), H.run, "tv") || slen(p) + 1 + slen(x->file) + 1 > sizeof(p)) return -1;
-    { char q[128]; for (u32 k = 0; k < sizeof(q); k++) q[k] = p[k]; if (pjoin(p, sizeof(p), q, x->file)) return -1; }
-    if (IMG_OPEN(p, 1, 0, 0, &himg) || !himg) return -1;
-    if (IMG_DIM(himg, 1, &w, &h) || !w || !h || TPL_SURF(tv_ai[n].tpl, &surf) || !surf) { IMG_CLOSE(himg); return -3; }
+    if (pjoin(p, sizeof(p), H.run, "tv") || slen(p) + 1 + slen(x->file) + 1 > sizeof(p)) return tv_img_code(n, 1, 0);
+    { char q[128]; for (u32 k = 0; k < sizeof(q); k++) q[k] = p[k]; if (pjoin(p, sizeof(p), q, x->file)) return tv_img_code(n, 1, 0); }
+    i32 r = IMG_OPEN(p, 1, 0, 0, &himg);
+    if (r || !himg) return tv_img_code(n, 1, r);
+    if ((r = IMG_DIM(himg, 1, &w, &h)) != 0 || !w || !h || (r = TPL_SURF(tv_ai[n].tpl, &surf)) != 0 || !surf) {
+        IMG_CLOSE(himg);
+        return tv_img_code(n, 3, r);
+    }
     u32 zero = 0;
     SURF_FILL(GL_CTX, surf, &zero, 1);
     u32 sx = 0, sy = 0, sw = w, sh = h;
     if (x->sw > 0 && x->sh > 0 && (u32)(x->sx + x->sw) <= w && (u32)(x->sy + x->sh) <= h && x->sx >= 0 && x->sy >= 0) {
         sx = (u32)x->sx; sy = (u32)x->sy; sw = (u32)x->sw; sh = (u32)x->sh;
     }
+    // as the media centre's cover (0x99b216): info[0] = 8, source rectangle, destination rectangle in the surface
+    // (x_img_sync_load 0x5000b0: -8 for a rectangle outside the file or the surface; then each decoder the file may
+    // be, the PNG one 0x50c0ac: -3 surface lock, -11 / -13 / -14 the decoder failed)
     info[0] = 8;
-    i32 r = IMG_LOAD(himg, 1, info, 0, sx, sy, sw, sh, 0, 0, (u32)x->w, (u32)x->h, surf);
+    r = IMG_LOAD(himg, 1, info, 0, sx, sy, sw, sh, 0, 0, (u32)x->w, (u32)x->h, surf);
     IMG_CLOSE(himg);
     tv_icon(tv_wimg[n], tv_ai[n].tpl);
+    if (r < 0) return tv_img_code(n, 4, r);
     H.tv_imgs++;
-    return r < 0 ? -3 : 0;
+    return 0;
 }
 static void tv_clock(void)                       // the texts that show the clock, and the bars
 {
@@ -956,7 +972,7 @@ static int tv_open(int from_tile)
     if (H.tv == 3) return H.tv_err;
     if (!H.tv) { i32 r = tv_build(); if (r) { H.tv = 3; H.tv_err = r; return r; } H.tv = 1; }
     tv_prevfocus = 0; GETFOCUS(&tv_prevfocus);
-    tv_from = (u32)from_tile; tv_on = 1; tv_alive = 0; tv_seq[0] = 0;
+    tv_from = (u32)from_tile; tv_on = 1; tv_alive = 0; tv_seq[0] = 0; tv_downkey = 0;
     tv_req("on", lang() == 2 ? "fr" : "en");
     SETVIS(GW(0x1c), 2);
     SETVIS(tv_frame, 0);
@@ -990,28 +1006,41 @@ static void tv_key2(const char *k)               // "tv key <k> <focused item>"
     b[n] = 0;
     tv_req("key", b);
 }
-int om_tvproc(u32 h, u32 msg, u32 key, u32 p2)  // the page's frame: every key while it is focused
+static void tv_key(u32 key, const char *word)    // a key the page takes (tv_keyword), down or repeated
 {
-    if (msg != WGL_KEY_A && msg != WGL_KEY_B && msg != WGL_KEY_UP) return DEFPROC(h, msg, key, p2);
-    if (msg != WGL_KEY_A || !tv_on) return 0;
     H.tv_keys++;
-    if (key == 0x4f001) { if (SC.ret_server) tv_req("key", "back"); else tv_close(1); return 0; }   // RETURN
+    if (key == 0x4f001) { if (SC.ret_server) tv_req("key", "back"); else tv_close(1); return; }   // RETURN
     if (key >= 0x3f000 && key <= 0x3f003) {
         int d = (int)(key - 0x3f000), n = item_next(&SC, tv_cur, d);
         if (n >= 0) { tv_cur = n; tv_hl(); REPAINT(tv_frame, 0, 0); tv_key2("focus"); }
         else tv_key2(KEYN[d]);
-        return 0;
+        return;
     }
-    if (key == KEY_OK) { tv_key2("ok"); return 0; }
-    if (key == 0x9f000 || key == 0x9f001 || key == 0x9f00d) tv_req("key", "toggle");
-    else if (key == 0x9f005) tv_req("key", "next");
-    else if (key == 0x9f006) tv_req("key", "prev");
-    else if (key == 0x9f002) tv_req("key", "stop");
-    else if (key == 0xbf000) tv_req("key", "red");
-    else if (key == 0xbf001) tv_req("key", "green");
-    else if (key == 0xbf002) tv_req("key", "yellow");
-    else if (key == 0xbf003) tv_req("key", "blue");
-    return 0;
+    if (key == KEY_OK) tv_key2(word);
+    else tv_req("key", word);
+}
+// Setup's thread, from om_msg, for every message under 0x10000. Every key comes to Setup as its private message
+// (type 0) { 0, 0x103 down / 0x104 up / 0x105 repeat, key, - }, posted by Setup's WGL callback (0x823d40, registered
+// at 0x823a2c); Setup's handler (0x824186 / 0x8241d6) runs its own key layer first (UP / DOWN 0x3f260 / 0x3f880,
+// OK / RIGHT 0x3ffc8, LEFT 0x4026c: its own, hidden, lists move) and only then hands the key to the focused widget
+// (c_wgl_dispatch_event 0x82439e / 0x82459e), or keeps it. While the page is on, its keys are taken here, before
+// Setup: 1 = taken (Setup does not see it), 0 = Setup's as before (other keys, or the page is off). The up of a key
+// taken down is taken too (RETURN's up after the page closed it).
+int om_key(u32 type, const u32 *m)
+{
+    if (type >= 0x10000 || !m || m[0] != 0 || m[1] < WGL_KEY_A || m[1] > WGL_KEY_B) return 0;
+    u32 k = m[2];
+    if (m[1] == WGL_KEY_UP && k == tv_downkey && k) { tv_downkey = 0; return 1; }
+    const char *w = tv_keyword(k);
+    if (!tv_on || !w) return 0;
+    if (m[1] == WGL_KEY_A) { tv_downkey = k; tv_key(k, w); }
+    else if (m[1] == WGL_KEY_B && k >= 0x3f000 && k <= 0x3f003) tv_key(k, w);   // a held arrow moves on
+    return 1;
+}
+int om_tvproc(u32 h, u32 msg, u32 key, u32 p2)  // the page's frame: no keys here (om_key), the rest WGL's default
+{
+    if (msg == WGL_KEY_A || msg == WGL_KEY_B || msg == WGL_KEY_UP) return 0;
+    return DEFPROC(h, msg, key, p2);
 }
 
 // ---- descriptors and callbacks --------------------------------------------------------------------------------------
@@ -1190,9 +1219,10 @@ int om_op(u32 op)
     H.status = 2;
     return 0;
 }
-// Setup's message handler (AMB record + 0xd0) points here: our message -> om_op; every other message: a jump (not a
-// call) to the handler that was there before (Oppo's, or Extras's, which jumps on to Oppo's), so no return address
-// into this code stays on the Setup thread's stack
+// Setup's message handler (AMB record + 0xd0) points here: our message -> om_op; a message under 0x10000 -> om_key
+// first (the TV page's keys, while it is on, end there); every other message: a jump (not a call) to the handler
+// that was there before (Oppo's, or Extras's, which jumps on to Oppo's), so no return address into this code stays
+// on the Setup thread's stack
 __attribute__((naked)) int om_msg(u32 h, u32 type, void *msg, u32 len)
 {
     __asm__ volatile(
@@ -1204,7 +1234,18 @@ __attribute__((naked)) int om_msg(u32 h, u32 type, void *msg, u32 len)
         "bl om_op                   \n"
         "movs r0, #0                \n"
         "pop {r4, pc}               \n"
-        "1: ldr r12, =H             \n"
+        "1: cmp.w r1, #0x10000      \n"   /* under 0x10000: maybe a key (om_key) */
+        "bhs 2f                     \n"
+        "push {r0, r1, r2, r3, r4, lr} \n"
+        "mov r0, r1                 \n"
+        "mov r1, r2                 \n"
+        "bl om_key                  \n"
+        "cmp r0, #0                 \n"
+        "pop {r0, r1, r2, r3, r4, lr} \n"
+        "beq 2f                     \n"
+        "movs r0, #0                \n"   /* taken by the TV page */
+        "bx lr                      \n"
+        "2: ldr r12, =H             \n"
         "ldr r12, [r12, #56]        \n"   /* H.prev_msg */
         "bx r12                     \n"
         ".ltorg                     \n");
