@@ -20,6 +20,8 @@ static u32 page_rows(int has_server, u8 *map)
 {
     u32 n = 0;
     for (int i = 0; i < NOPT; i++) {
+        if (i == R_VID) continue;               // vidinfo is automatic (ours starts only when no other one serves the
+                                                // port): nothing for the owner to set, so no row (vidinfo.off still works)
         if (!has_server && (i == R_UPD || i == R_UPDNOW || i == R_SRV)) continue;
         map[n++] = (u8)i;
     }

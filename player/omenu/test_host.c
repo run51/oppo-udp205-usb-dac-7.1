@@ -143,9 +143,9 @@ static void test_conf(void)
     parse_menuconf("", &c); CHECK(c.music == 0 && c.label[0] == 0);          // no menu.conf: the DAC app's
     parse_menuconf("app=Music\nlabel=A very long label that is cut\n", &c); CHECK(c.music == 0 && strlen(c.label) == 23);
     u8 map[NOPT];
-    CHECK(page_rows(1, map) == 8 && map[0] == R_MCH && map[7] == R_SRV);
+    CHECK(page_rows(1, map) == 7 && map[0] == R_MCH && map[1] == R_UPD && map[6] == R_SRV);
     u32 n = page_rows(0, map);
-    CHECK(n == 5 && map[0] == R_MCH && map[1] == R_VID && map[2] == R_RESTART && map[3] == R_VER && map[4] == R_DAC);
+    CHECK(n == 4 && map[0] == R_MCH && map[1] == R_RESTART && map[2] == R_VER && map[3] == R_DAC);
 }
 static void test_mode(void)
 {
