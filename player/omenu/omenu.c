@@ -1147,7 +1147,9 @@ static void tv_close(int how)                    // 0 Setup was resumed (just hi
     if (!tv_on) return;
     tv_on = 0;
     tick_stop();
-    tv_req("off", 0);
+    if (how) tv_req("off", 0);                   // put away by another screen (the USB input's after a playback the
+                                                 // page started): the helper keeps polling its last 30 s, so that it
+                                                 // still reads the server's "reopen"
     SETVIS(tv_frame, 2);
     SETVIS(GW(0x1c), 0);
     if (how && tv_from) AMB_PAUSE("SETUP");      // opened by the Home tile: back to the Home menu, as Setup's Exit
