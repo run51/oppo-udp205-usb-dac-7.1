@@ -115,7 +115,7 @@ rdh(){ dd if=$M bs=1 skip=$1 count=$2 2>/dev/null | hexdump -v -e "$2/1 \"%02x\"
 rd32(){ dd if=$M bs=4 skip=$(($1 / 4)) count=1 2>/dev/null | hexdump -v -e '1/4 "%u"'; }
 wr32(){ v=$2; printf "\\$(printf %03o $((v & 255)))\\$(printf %03o $((v >> 8 & 255)))\\$(printf %03o $((v >> 16 & 255)))\\$(printf %03o $((v >> 24 & 255)))" \
         | dd of=$M bs=4 seek=$(($1 / 4)) count=1 conv=notrunc 2>/dev/null; }   # one aligned 4-byte write
-# reopen [1|0]: the TV page opens again when the Home menu next shows (the helper, after a playback the page started
+# reopen [1|0]: the TV page opens when Setup is next resumed (the helper, after a playback the page started
 # switched the player to its USB input). A header word only: no fingerprint check, the menu's own header is checked.
 if [ "$CMD" = reopen ]; then
   [ "$(rd32 $XM)" = 1431194959 ] && [ "$(rd32 $((XM + 4)))" -ge 4 ] || { log "reopen: no TV page loaded"; exit 1; }

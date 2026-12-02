@@ -259,9 +259,11 @@ struct ohdr {
                                    //      code, 0..99); steps 1 open, 2 template or scratch surface, 3 size / the
                                    //      template's surface, 4 decode, 5 stretch into the template, 6 PNG byte order
     volatile u32 tv_keys;          // +228 keys taken by the page
-    volatile u32 tv_reopen;        // +232 set by the helper (omenu.sh reopen): open the page again as soon as the Home
-                                   //      menu shows (a playback the page started switched the player to its USB input,
-                                   //      whose own screen closed the page); cleared when done, or by the helper
+    volatile u32 tv_reopen;        // +232 set by the helper (omenu.sh reopen): the next time Setup is resumed (the server
+                                   //      sends the SETUP key) it opens the page, as the tile's OK does (a playback the
+                                   //      page started switched the player to its USB input, whose own screen closed the
+                                   //      page; HOME there would leave the USB input and stop the sound); cleared when
+                                   //      done, or by the helper after 45 s
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
@@ -1453,11 +1455,6 @@ static int om_tile(u32 h, u32 msg, u32 key, u32 p2)   // tile 8's proc: OK is ou
 void hm_check(void)
 {
     int r[4];
-    if (H.tv_reopen && H.tile == 2 && !tv_on && !F_ANIM && !setup_on_top()) {   // back to the page after the USB input's screen
-        H.tv_reopen = 0;
-        tile_ok();
-        return;
-    }
     if (H.tile != 2 || F_ANIM || F_SCROLL || F_WRAP || WIN == 0) return;
     i32 sel = SEL;
     u32 hl = MW(0xd14);
@@ -1562,6 +1559,7 @@ int om_mcop(u32 op)                              // the media centre's thread: O
 void resume_after(void)
 {
     if (tv_on) tv_close(0);                     // Setup left with the page on (HOME...): it starts again without it
+    if (H.tv_reopen && C.music) { H.tv_reopen = 0; want_row = 1; }   // the server's SETUP key: back to the page
     if (!want_row) return;
     want_row = 0;
     if (inserted && H.status == 2) APP_SEND(H_SETUP, OM_MSG | 3, 0, 0, 0, 0);

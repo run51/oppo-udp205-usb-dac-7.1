@@ -59,7 +59,7 @@ tv_fetch(){   # one scene: 0 new (written), 1 unchanged or failed
   for g in $TV/*; do n=${g##*/}; case "$keep" in *" $n "*) ;; *) rm -f "$g";; esac; done
   mv -f $TV/scene.new $TV/scene.txt
   # "reopen <token>": a playback the page started switched the player to its USB input, whose own screen closed the
-  # page; the server sent the Home key: the page opens again when the Home menu shows (within 45 s), once per token
+  # page; the server sent the SETUP key: Setup opens the page instead of its menu (within 45 s), once per token
   r=$(sed -n 's/^reopen //p' $TV/scene.txt | sed -n 1p | tr -cd '0-9')
   if [ -n "$r" ] && [ "$r" != "$(cat $TV/reopen.last 2>/dev/null)" ]; then
     echo "$r" > $TV/reopen.last
