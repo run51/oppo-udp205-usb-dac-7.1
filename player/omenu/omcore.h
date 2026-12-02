@@ -392,6 +392,8 @@ struct scene {
     i32 hlring;                   // "hlring": the outer corner radius of the frame around an item without style; -1: hlround
     u32 nprobe;                   // "probe <slot> <x> <y>": pixels read back after decoding (probe.txt in the run folder)
     struct { u32 slot, x, y; } probe[TV_PROBE];
+    char exit[24], setup[24];     // "exit <token>": leave the page and the USB input (as HOME); "setup <token>": Setup's
+                                  // own menu instead of the page. Each acts once per new token while the page is open
     struct sc_img img[TV_IMG];
     struct sc_box box[TV_BOX];
     struct sc_txt txt[TV_TXT];
@@ -518,6 +520,8 @@ static int parse_scene(const char *buf, struct scene *s)
             else if (!scmp(t[0], "hl")) { s->hlcol = hex32(t[1]); s->hlw = atou(t[2]); if (s->hlw < 1 || s->hlw > 16) s->hlw = 4; }
             else if (!scmp(t[0], "pngopt") && t[1][0] >= '0' && t[1][0] <= '2' && !t[1][1]) s->pngopt = (u32)(t[1][0] - '0');
             else if (!scmp(t[0], "pngorder") && png_order(t[1], s->pngmap)) s->pngmap[0] = 0xff;
+            else if (!scmp(t[0], "exit")) { for (u32 k = 0; k < sizeof(s->exit); k++) s->exit[k] = t[1][k]; s->exit[sizeof(s->exit) - 1] = 0; }
+            else if (!scmp(t[0], "setup")) { for (u32 k = 0; k < sizeof(s->setup); k++) s->setup[k] = t[1][k]; s->setup[sizeof(s->setup) - 1] = 0; }
             else if (!scmp(t[0], "hlround") && t[1][0]) { s->hlround = atou(t[1]); if (s->hlround > 540) s->hlround = 540; }
             else if (!scmp(t[0], "hlring") && t[1][0]) { s->hlring = (i32)atou(t[1]); if (s->hlring > 540) s->hlring = 540; }
             else if (!scmp(t[0], "probe") && t[3][0] && s->nprobe < TV_PROBE && n < TV_IMG) {
@@ -696,3 +700,12 @@ static void shape_apply(u32 *px0, u32 pitch, i32 w, i32 h, int kind, i32 r, i32 
     }
 }
 static void hex8(char *d, u32 v) { for (int i = 0; i < 8; i++) { u32 c = v >> (28 - 4 * i) & 15; d[i] = (char)(c < 10 ? '0' + c : 'a' + c - 10); } }
+
+// "exit" / "setup" tokens: 1 when the scene's token is set and differs from the last one seen (which it becomes)
+static int token_new(const char *tok, char *last, u32 n)
+{
+    if (!tok[0] || !scmp(tok, last)) return 0;
+    for (u32 k = 0; k < n; k++) last[k] = tok[k];
+    last[n - 1] = 0;
+    return 1;
+}

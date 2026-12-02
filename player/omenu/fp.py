@@ -88,6 +88,9 @@ PLACES = [
     (0xac6370, 0x114, "avinput_set_source_idx(n) (input 5: PB_MEDIA_IN_MENU_MSG to the playback app)"),
     (0xac6484, 0x14, "the input now: *0x19a93fc, 0..6"),
     (0xa7557e, 0xcc, "IP control #SIS: the input names, UDP-205 only for 3..5 (0x1342db8), avinput_set_source_idx"),
+    # the server's exit: HOME to the USB input's screen, as IP control's key commands send keys
+    (0xb7c984, 4, "x_iom_send_evt thunk"), (0x71410c, 64, "x_iom_send_evt(key, ms): key down, ms, key up"),
+    (0xa7356c, 8, "IP control key commands: x_iom_send_evt(key, 200)"), (0xa7386c, 4, "#HOM's key: 0x8f002"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)

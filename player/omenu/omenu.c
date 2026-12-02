@@ -109,6 +109,9 @@ typedef int i32;
 #define AV_SOURCE (*(volatile u32 *)0x019a93fc)                  /* the input now: 0 BD player .. 5 USB audio .. 6 */
 #define MODEL     (*(volatile u32 *)0x01342db8)                  /* 1 (or 3) UDP-205: inputs 3, 4, 5 there (#SIS) */
 #define IN_USB    5u                                             /* "5 USB-AUDIO-IN" (IP control's #QIS names) */
+#define IOM_SEND  ((int (*)(u32, u32))0x00b7c984)               /* x_iom_send_evt(key, ms): a remote key, as IP control's
+                                                                    key commands send them (0xa7356c: #HOM 0x8f002) */
+#define KEY_HOME  0x8f002u
 #define TILE_PROC 0x00a02a69u                                    /* the local tiles' widget proc */
 #define TEXT_PROC 0x0064cab4u                                    /* a text widget's proc (ARM) */
 #define ICON_PROC 0x006448f4u                                    /* an icon widget's proc (ARM) */
@@ -273,15 +276,18 @@ struct ohdr {
     volatile i32 tv_input;         // +236 the tile's OK and the USB audio input: 0 not yet, 1 switching (waiting for the
                                    //      input's screen), 2 Setup asked over it, 3 already on it (as before), -1 its
                                    //      screen did not come within 10 s, -2 no USB audio input on this model
+    volatile u32 tv_exits;         // +240 the server's "exit": page and USB input left (as HOME)
+    volatile u32 tv_setups;        // +244 the server's "setup": Setup's own menu instead of the page
+    volatile u32 tv_usbsetup;      // +248 Setup resumed over the USB input (its SETUP key): the page instead of its menu
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
                __builtin_offsetof(struct ohdr, tile) == 172 && __builtin_offsetof(struct ohdr, prev_mc) == 180 &&
                __builtin_offsetof(struct ohdr, prev_resume) == 184 && __builtin_offsetof(struct ohdr, tv) == 204 &&
-               __builtin_offsetof(struct ohdr, tv_reopen) == 232 && sizeof(struct ohdr) == 240, "omenu.sh, asm");
+               __builtin_offsetof(struct ohdr, tv_reopen) == 232 && sizeof(struct ohdr) == 252, "omenu.sh, asm");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
-    0x554e4d4f, 5, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
-    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    0x554e4d4f, 6, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -1132,6 +1138,8 @@ static void tv_sync(int force)                  // the clock from the scene: at 
     i32 d = (i32)want - (i32)tv_el;
     if (force || d > 2 || d < -2 || SC.play != tv_play || SC.du != tv_du) { tv_el = want; tv_du = SC.du; tv_play = SC.play; }
 }
+static char tv_exit_last[24], tv_setup_last[24]; // the server's last "exit" / "setup" tokens seen
+static int tv_tokens(void);
 static u32 tv_q;                                 // quarter seconds
 static void tv_tick(void)                        // Setup's thread, 4 times a second while the page is shown
 {
@@ -1142,7 +1150,7 @@ static void tv_tick(void)                        // Setup's thread, 4 times a se
         if (tv_play && (!tv_du || tv_el < tv_du)) { tv_el++; ch = 1; }
         tv_age++;
     }
-    if (tv_read()) { tv_age = 0; tv_apply(); tv_sync(1); ch = 1; }
+    if (tv_read()) { tv_age = 0; tv_apply(); tv_sync(1); ch = 1; if (tv_tokens()) return; }
     else if (sec) { u32 e = tv_el; tv_sync(0); ch |= e != tv_el; }
     if (!ch) return;
     tv_clock();
@@ -1160,6 +1168,8 @@ static int tv_open(int from_tile)
     SETVIS(tv_frame, 0);
     SETFOCUS(tv_frame, 0);
     if (tv_read()) tv_apply();
+    token_new(SC.exit, tv_exit_last, sizeof(tv_exit_last));      // the tokens the page opens with count as seen
+    token_new(SC.setup, tv_setup_last, sizeof(tv_setup_last));
     tv_age = 0; tv_sync(1); tv_clock();
     REPAINT(GW(0x18), 0, 0);
     tick_stop(); tick_start();                   // 4 times a second while the page is on
@@ -1179,6 +1189,40 @@ static void tv_close(int how)                    // 0 Setup was resumed (just hi
     if (how && tv_from) AMB_PAUSE("SETUP");      // opened by the Home tile: back to the Home menu, as Setup's Exit
     else if (how && tv_prevfocus) SETFOCUS(tv_prevfocus, 0);
     REPAINT(GW(0x18), 0, 0);
+}
+// The server's "exit" and "setup" (scene.md), each once per new token while the page is open (the tokens of the scene
+// it opens with count as seen: a scene keeps its last token). setup: the page goes, Setup stays with its own menu
+// (OPPO's settings while on the USB input). exit: on the USB input, the page goes, Setup is paused (back to the
+// input's screen) and that screen gets HOME, as the user's HOME would (leave the input, the Home menu): exit_input;
+// elsewhere as RETURN.
+static void exit_input(void);
+static void tv_hide(void)                        // the page put away, Setup's frames back (Setup still resumed)
+{
+    tv_on = 0;
+    tick_stop();
+    tv_req("off", 0);
+    SETVIS(tv_frame, 2);
+    SETVIS(GW(0x1c), 0);
+}
+static int tv_tokens(void)                       // 1 if the page was put away
+{
+    if (token_new(SC.setup, tv_setup_last, sizeof(tv_setup_last))) {
+        tv_hide();
+        if (tv_prevfocus) SETFOCUS(tv_prevfocus, 0);
+        REPAINT(GW(0x18), 0, 0);
+        H.tv_setups++;
+        return 1;
+    }
+    if (token_new(SC.exit, tv_exit_last, sizeof(tv_exit_last))) {
+        H.tv_exits++;
+        if (AV_SOURCE != IN_USB) { tv_close(1); return 1; }
+        tv_hide();
+        REPAINT(GW(0x18), 0, 0);
+        AMB_PAUSE("SETUP");
+        exit_input();
+        return 1;
+    }
+    return 0;
 }
 static const char *const KEYN[4] = { "left", "right", "up", "down" };
 static void tv_key2(const char *k)               // "tv key <k> <focused item>"
@@ -1464,17 +1508,30 @@ static int om_text(u32 h, u32 msg, u32 cmd, u32 arg)   // tile 8's text widget: 
 // (250 ms, the player's timer thread: memory reads and one message) waits until "playback" has been on top for half
 // a second, then asks the media centre's thread (OM_MSG | 0x11) to resume Setup with our page over it, which keeps the
 // input and its sound (HOME there would leave it). Already on the USB input, or without app=music: Setup at once.
-static u32 in_timer, in_ticks, in_seen;
+// The same timer, for the server's "exit" (mode 2): once Setup is paused and the USB input's screen is on top again,
+// the media centre's thread (OM_MSG | 0x12) gives that screen HOME (x_iom_send_evt, as IP control's #HOM), or puts
+// back the input the tile switched from when it was another one than the disc player's.
+static u32 in_timer, in_ticks, in_seen, in_mode, in_from;   // in_mode 1 open the page, 2 HOME; in_from: the input
+                                                            // the tile switched from, plus 1 (0: none known)
 static volatile u32 in_on;
 static void input_cb(u32 timer, u32 arg)         // the timer thread
 {
     (void)arg;
-    if (++in_ticks > 40) { TM_STOP(timer); in_on = 0; H.tv_input = -1; return; }   // 10 s: the input's screen did not come
+    if (++in_ticks > 40) { TM_STOP(timer); in_on = 0; if (in_mode == 1) H.tv_input = -1; return; }   // 10 s: give up
     if (!app_on_top("playback") || AV_SOURCE != IN_USB) { in_seen = 0; return; }
-    if (++in_seen < 1) return;                   // on top: Setup over it at once (the USB screen shows ~0.3 s)
+    if (++in_seen < 1) return;                   // on top: at once (the USB screen shows ~0.3 s)
     TM_STOP(timer); in_on = 0;
-    APP_SEND(H_MC, OM_MSG | 0x11, 0, 0, 0, 0);
+    APP_SEND(H_MC, OM_MSG | (in_mode == 2 ? 0x12 : 0x11), 0, 0, 0, 0);
 }
+static int in_start(u32 mode)                    // the timer started for this mode; 0 if it cannot be
+{
+    if (in_on || (!in_timer && (TM_CREATE(&in_timer) || !in_timer))) return 0;
+    in_ticks = 0; in_seen = 0; in_mode = mode; in_on = 1;
+    if (TM_START(in_timer, 250, 2, input_cb, 0) == 0) return 1;
+    in_on = 0;
+    return 0;
+}
+static void exit_input(void) { in_start(2); }     // Setup's thread, after its pause
 static void setup_over(void)                     // Setup resumed with our page (the media centre's thread)
 {
     want_row = 1;
@@ -1490,12 +1547,10 @@ static void tile_ok(void)                        // what the Config tile does (0
     H.opens++;
     if (C.music && AV_SOURCE != IN_USB) {
         if ((MODEL & ~2u) != 1) H.tv_input = -2;
-        else if (in_timer || (TM_CREATE(&in_timer) == 0 && in_timer)) {
-            in_ticks = 0; in_seen = 0; in_on = 1; H.tv_input = 1;
-            AV_INPUT(IN_USB);
-            if (TM_START(in_timer, 250, 2, input_cb, 0) == 0) return;
-            in_on = 0;                           // no timer: Setup at once over whatever is on top
-        }
+        else {
+            u32 from = AV_SOURCE;
+            if (in_start(1)) { H.tv_input = 1; in_from = from + 1; AV_INPUT(IN_USB); return; }
+        }                                        // no timer: Setup at once over whatever is on top
     } else if (C.music) H.tv_input = 3;
     setup_over();
 }
@@ -1610,6 +1665,15 @@ int om_mcop(u32 op)                              // the media centre's thread: O
         if (H.tile == 2 && AV_SOURCE == IN_USB && app_on_top("playback")) { H.tv_input = 2; setup_over(); }
         return 0;
     }
+    if (op == 0x12) {                            // the server's exit: the USB input's screen is back on top
+        if (AV_SOURCE == IN_USB && app_on_top("playback")) {
+            u32 f = in_from;
+            in_from = 0;
+            if (f > 1 && f - 1 != IN_USB && f - 1 <= 6) AV_INPUT(f - 1);   // the input the tile came from
+            else IOM_SEND(KEY_HOME, 200);        // HOME, as the user's: the input left, the Home menu
+        }
+        return 0;
+    }
     if (op != 0x10 || H.tile != 1) return 0;
     i32 r = tile_install();
     if (r) tile_fail(r); else H.tile = 2;
@@ -1618,12 +1682,14 @@ int om_mcop(u32 op)                              // the media centre's thread: O
 // Setup's thread, after its resume: the tile asked for our row -> OM_MSG | 3 to Setup (after what the resume posted)
 void resume_before(void)                         // Setup's resume is about to show its menu: hidden if the page comes
 {
-    if (C.music && (want_row || H.tv_reopen) && H.tv != 3) SETVIS(GW(0x1c), 2);   // (seen on the TV: Setup's menu
+    if (C.music && (want_row || H.tv_reopen || AV_SOURCE == IN_USB) && H.tv != 3) SETVIS(GW(0x1c), 2);   // (seen on the TV: Setup's menu
 }                                                                                 // flashed before the page)
 void resume_after(void)
 {
     if (tv_on) tv_close(0);                     // Setup left with the page on (HOME...): it starts again without it
     if (H.tv_reopen && C.music) { H.tv_reopen = 0; want_row = 1; }   // the server's SETUP key: back to the page
+    if (C.music && AV_SOURCE == IN_USB && H.tv != 3 && !want_row) { want_row = 1; H.tv_usbsetup++; }   // the user's SETUP
+                                                 // key over the USB input's screen: the page (its own "setup" for the menu)
     if (!want_row) return;
     if (C.music && H.tv != 3) { SETVIS(GW(0x1c), 2); REPAINT(GW(0x18), 0, 0); }   // its menu stays hidden until the page
     want_row = 0;

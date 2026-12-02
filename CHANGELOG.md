@@ -19,6 +19,8 @@ Player patch 1.5 (not released), fixes of the OPPO Music page after its first tr
 - the Home tile *OPPO Music* first puts the player on its USB audio input (as IP control's `#SIS 5`), then opens the
   page over that input's screen: OPPO Music's playback no longer switches input, so that screen no longer closes the
   page.
+- on the USB input, the SETUP key opens the page; the page's own buttons bring OPPO's Setup menu (`setup`) or leave
+  the input to the Home menu as HOME does (`exit`, when nothing plays).
 
 Player patch 1.4 (not released):
 - with OPPO USB Music, a full-screen OPPO Music page over Setup, drawn by the player and filled by OPPO USB Music

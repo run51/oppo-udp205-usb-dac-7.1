@@ -53,6 +53,10 @@ an 8th tile after *Favourites*: **OPPO Music**, with its own icon. Nothing of it
   it has been there for half a second (a 250 ms timer reads the application manager's app on top) the media centre
   resumes Setup over it with the page; the input and its sound stay (HOME on that screen would leave the input). Already
   on the USB input (`*0x19a93fc` = 5): the page at once. RETURN from the page goes back to the USB AUDIO screen.
+  While the player is on the USB input, Setup resumed by its SETUP key also opens the page (its *Réglages* button,
+  the server's `setup`, shows Setup's own menu). The server's `exit` closes the page and leaves the input as HOME
+  does: Setup is paused, and once the USB AUDIO screen is back on top (the same timer) the media centre's thread
+  sends it HOME (`x_iom_send_evt`, as IP control's `#HOM` does), or switches back to the input the tile came from.
 - The label is "OPPO Music" in every language.
 
 Opening Setup does not change the input: OPPO's media centre switches back to the disc input when it is left only
@@ -127,7 +131,7 @@ runs (at most until 240 s of uptime).
 ## What it changes in the player's memory
 
 All of it is in the running player program only, and every place is checked against the program first
-(`omenu.sh`: 108 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
+(`omenu.sh`: 112 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
 
 | Where | What |
 |---|---|
@@ -201,7 +205,8 @@ counters, `ticks` posted by the timer and the `repaints` they caused; `tile 2` =
 `3` failed with `err`, `icon 1` = `tile.png`, `2` = OPPO's Music icon, `opens` = OK on the tile, `gotos` = Setup put
 on our category after it, `fixes` = the row's position set right; `input` = the tile and the USB audio input: `1`
 switching, `2` Setup asked over its screen, `3` already on it, `-1` its screen did not come within 10 s, `-2` not a
-UDP-205); `player/omenu/session-check.sh` prints all of
+UDP-205; `exits` / `setups` the server's exit / setup done, `usbsetup` Setup's SETUP key over the USB input that
+opened the page); `player/omenu/session-check.sh` prints all of
 it and reads nothing else (it writes nothing).
 
 ## Build and tests
@@ -219,7 +224,7 @@ the highlight and the row go, the row-position check). `fp.py make|check <progra
 fingerprints (run it with `python3 -I`: the program file is not ours).
 
 Checked so far, without changing anything on a player:
-- all 108 fingerprints against the RU 65-0131 jailbreak program, the 97 of patch 1.5's first build also against
+- all 112 fingerprints against the RU 65-0131 jailbreak program, the 97 of patch 1.5's first build also against
   the program running on a UDP-205 (jb_overlay's copy, the same file), and every value the menu relies on before it acts (the `nanosleep` slot,
   the free `.bss` tail and region, Setup's record, Extras's header, the list's window, the free menu ids, the
   application manager's app on top);

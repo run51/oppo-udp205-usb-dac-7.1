@@ -362,6 +362,13 @@ static void test_tv(void)
         }
     }
     { char b8[9] = { 0 }; hex8(b8, 0x0a1b2c3du); CHECK(!strcmp(b8, "0a1b2c3d")); }
+    // the server's exit / setup tokens: parsed, acted on once per new token
+    parse_scene("exit 17\nsetup 4a\n", &sc); CHECK(!strcmp(sc.exit, "17") && !strcmp(sc.setup, "4a"));
+    parse_scene("exit 123456789012345678901234567890\n", &sc); CHECK(strlen(sc.exit) == 23);
+    parse_scene("", &sc); CHECK(!sc.exit[0] && !sc.setup[0]);
+    { char last[24] = { 0 };
+      CHECK(!token_new("", last, sizeof(last)) && token_new("17", last, sizeof(last)) && !token_new("17", last, sizeof(last)));
+      CHECK(token_new("18", last, sizeof(last)) && !strcmp(last, "18") && !token_new("", last, sizeof(last)) && !strcmp(last, "18")); }
     // the banding and rounded-focus TV scenes
     readfile("tvsample/t14-levels.txt", b, sizeof(b));
     CHECK(parse_scene(b, &sc) > 16 && sc.box[15].on && sc.box[15].col == 0xff2f2f2fu && !sc.img[0].on);
