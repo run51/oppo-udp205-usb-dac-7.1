@@ -12,8 +12,17 @@ echo "== menu:   $(sh $D/omenu.sh status 2>&1)"
 grep -q "^01b80000" /proc/$P/maps && echo "== Extras: magic $(printf %x $(w 0x1b80000)) version $(w 0x1b80004) status $(w 0x1b8000c) (oppo-dv-mkv)"
 echo "== category rows: $(dd if=$M bs=2 skip=$(( (0x126aed4 + 0x1a) / 2 )) count=1 2>/dev/null | hexdump -v -e '1/2 "%u"')"
 echo "== nanosleep GOT $(printf %x $(w 0x11d8b44)) (libc: 7xxxxxxx), usleep GOT $(printf %x $(w 0x11d9224))"
+# the Home tile: the media centre's and Setup's records, tile 8's widget handlers and image slots, OPPO's LEFT / RIGHT
+# entries (4823b538 / 4b244823 as OPPO made them, f000f8df with ours), the Home column / window / position
+T=$(w 0x13127d4); obj(){ i=$(($1 & 0xffff)); w $((T + i * 0x1c + 4)); }; MC=$((0x13e0588))
+x(){ printf %x $(w $1); }
+r=$(obj $(w 0x134e520)); s=$(obj $(w 0x1345120))
+echo "== Home tile: media centre +d0 $(x $((r + 0xd0))) (OPPO 962f85), Setup +cc $(x $((s + 0xcc))) (OPPO 8231b5)," \
+     "tile 8 proc $(x $(($(obj $(w $((MC + 0x45c)))) + 0x74))) (OPPO a02a69), text proc $(x $(($(obj $(w $((MC + 0xd60)))) + 0x74))) (OPPO 64cab4)"
+echo "== Home tile: slots 2480/2484/2488 $(x $((MC + 0x2480))) $(x $((MC + 0x2484))) $(x $((MC + 0x2488))) (Music's 205c/2028: $(x $((MC + 0x205c))) $(x $((MC + 0x2028))))," \
+     "LEFT/RIGHT $(x 0x950878) $(x 0x950920), column $(w 0x13f4718) window $(w 0x13f471c) position $(w 0x13f4720)"
 echo "== files: $(cd $D && ls 2>/dev/null | tr '\n' ' ')"
-for f in menu.conf server.conf menu.pending; do [ -f $D/$f ] && echo "-- $f: $(tr '\n' ' ' < $D/$f)"; done
+for f in menu.conf server.conf menu.pending tile.off; do [ -f $D/$f ] && echo "-- $f: $(tr '\n' ' ' < $D/$f)"; done
 echo "-- last.log:"; cat $D/last.log 2>/dev/null
 echo "-- menu.log:"; cat $D/menu.log 2>/dev/null
 echo "-- menu.status:"; cat $RUN/menu.status 2>/dev/null

@@ -1,15 +1,19 @@
 #!/bin/sh
 # OPPO UDP-205 player patch: its own category in the player's Setup menu (RAM only), named after menu.conf
 # (app=music: "OPPO Music", installed by OPPO USB Music; app=dac or none: "USB DAC 7.1"; label=... overrides).
-# usage: sh omenu.sh on | off | status | check
+# With app=music it also puts an 8th tile, "OPPO Music", on the Home menu (after Favourites; OK opens Setup on the
+# category), unless tile.off is there.
+# usage: sh omenu.sh on | off | status | check | tile on | tile off
 #   on      load it now (dac71.sh does at every start, unless menu.off is there); removes menu.off
 #   off     from the next start on, no row (creates menu.off; the row in memory stays until then)
-#   status  what the loaded menu says (status 2 = on)
+#   status  what the loaded menu says (status 2 = on; tile 2 = the Home tile on, 0 = not wanted)
 #   check   is the running player program one the menu knows (reads only the program file)
+#   tile on | tile off   the Home tile from the next start on, or not (removes / creates tile.off)
 # How: a 172-byte loader stub goes to the unused end of the player program's .bss page (0x1b0ec00); while a request is
 # pending, the program's nanosleep import (GOT 0x11d8b44, called only by x_thread_delay) points at it, and the first
 # thread that comes through maps 64 KiB RWX at 0x1b40000 and runs the menu's init; the slot is put back right after.
-# The init only hooks Setup's message handler and sends Setup a message: the row goes in in Setup's own thread.
+# The init only hooks Setup's message handler and sends Setup a message: the row goes in in Setup's own thread
+# (with the Home tile: also the media centre's message handler and a message to it, for the tile in its thread).
 # With oppo-dv-mkv's Setup > Extras page installed, the menu waits for it first and goes after it (Extras's own code
 # refuses to load after anything else): its row before Exit, Exit below the 8 visible rows. Nothing here uses
 # oppo-dv-mkv's places (its usleep hook, its .text1 stubs, its regions from 0x1b80000 up).
@@ -25,7 +29,11 @@ XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
 # and their table, its lines), its message handler and app record, Oppo's UP/DOWN row handling and the box reset,
 # the Playback page and Auto Play list (reused), the bar moves, the nanosleep PLT entry and x_thread_delay,
 # c_wgl_create_widget, the XMOS firmware query and its ioctl wrapper, the player's timers (create, start, stop,
-# the thread's callback call), c_wgl_get_state and the application manager's "app on top"
+# the thread's callback call), c_wgl_get_state and the application manager's "app on top"; for the Home tile: Oppo's
+# Home LEFT / RIGHT and its key proc, layout, animations, images by column and reset, the local tiles' proc, the tile
+# image / text updates, c_wgl_do_cmd's message, the text / icon procs, image templates from a PNG, a tile's OK and
+# the Config tile's action, a_amb_resume_app, the media centre's registration, message handler and pause (its input
+# switch-back), the media-in source byte, Setup's resume and show, the menu's set-highlight
 FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea707bb462c
 0x7384cc:4:8f8864c066528789a4678b5e9b1c5cc9 0x7382f0:4:964b9281e740bbf5bb9145d1fc2dd711
 0x7383c8:4:9655881e40ea182bd58d3ab3532ed5fb 0x7384d0:4:0c13236aaac518a395f048427147d4cc
@@ -50,13 +58,30 @@ FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea
 0x7c806c:32:6a9da95fbebed6c2b0bd32ba33b87bb1 0x81b1b4:64:a8cf52ba794dbe0118468c53c02bbda9
 0x7782f4:60:2f1b7d3e547b258a6190c3c1e27ed778 0x778330:272:7839c4cb4580323ed3953495be6963fe
 0x7785c4:64:aec4d61837039e2369cffbf68b616b65 0x778148:60:fc1366b33a61709aa8eb46d4c5d4d379
-0x7382e0:4:3598f53eb3d8a561ff29eaa7ebb805de 0x7a1998:72:880172dd45320069dfbb2bb2466d1f50"
+0x7382e0:4:3598f53eb3d8a561ff29eaa7ebb805de 0x7a1998:72:880172dd45320069dfbb2bb2466d1f50
+0x948878:312:9e397205fa3e84cf9a7f86247d7b3b16 0x949580:32:933ad6b1224b5846f7db919d50caa2af
+0xa08014:304:959130c0c0a1a853137f6759774c4c65 0xa08144:1820:34b555804c01dde8b1b3fc3cf194ab2d
+0x9495f8:192:7db6bdd8ba6d329211e42df0b47a9ad4 0x9faa68:416:16033e2ad7899209cd98a472a0d9daa0
+0x961088:1008:25b79cfab75862cf1c5dae5ac42734cf 0x6b7d10:144:ad51a7e4d208da5783b84f5dc7c102bd
+0x644ab4:16:41c67e4e875b8b38de1741cddd66789f 0x63c8f4:16:fc288ecb540adc2c15e47541d336c32c
+0x6a6864:244:e6a68daf87aed2218b33b34aa47ebe2f 0x9c430c:156:3d8f78ac588db08e4e0ed4789ccdbc50
+0x987078:28:3b3cbff3f272e4f87f57ba2c158dc389 0x7a25b0:48:40c4446260f10909e1fc48648503afc4
+0x9496e0:216:7c0cddcf09ede6eff4379c840eb6761b 0x95af84:64:49f9ef5f17bf1ac631c38623b73517d5
+0x9504cc:176:3a19e213d31690deeab3f53ebf370c33 0x8dd17c:416:289c7de912dd4c3e388c768a4ae499a2
+0x8d3c20:48:c1f17cd056c7fd3b8a1d8db792949297 0x81b580:48:524eb42be146173005e2a1e470f2cfa6
+0x838044:96:fc366ce341d75d0be48cc0c5a8843f0b 0x838508:92:cb7b0c597db5e21527e933d2c5eb308b
+0x663d10:352:815860a6e1660acdb21ad57e694cdc95"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 case "$CMD" in
 off) touch $D/menu.off && sync && log "off: no Setup row from the next start (delete $D/menu.off, or sh omenu.sh on, to have it again)"; exit 0;;
+tile) case "$2" in
+  off) touch $D/tile.off && sync && log "tile off: no Home tile from the next start (sh omenu.sh tile on to have it again)"; exit 0;;
+  on) rm -f $D/tile.off && sync && log "tile on: the Home tile from the next start (when OPPO USB Music installed the patch: menu.conf app=music)"; exit 0;;
+  *) log "usage: sh omenu.sh tile on | tile off"; exit 2;;
+  esac;;
 on|status|check) ;;
-*) log "usage: sh omenu.sh on | off | status | check"; exit 2;;
+*) log "usage: sh omenu.sh on | off | status | check | tile on | tile off"; exit 2;;
 esac
 P=${OMENU_PID:-$(pid)}
 # at start the patch runs before the player program (the boot chain starts it later): wait for it, within the limit
@@ -87,7 +112,10 @@ loaded(){ [ "$(rdh $XM 4)" = 4f4d4e55 ]; }
 st(){ loaded || { echo "not loaded"; return; }
   echo "status $(rd32 $((XM + 12))) err $(sgn $(rd32 $((XM + 16)))) mode $(rd32 $((XM + 20))) row $(rd32 $((XM + 24))) msgs $(rd32 $((XM + 28)))" \
        "requests $(rd32 $((XM + 32)))/$(sgn $(rd32 $((XM + 36)))) settings $(rd32 $((XM + 40)))/$(sgn $(rd32 $((XM + 44)))) line $(rd32 $((XM + 76)))" \
-       "ticks $(rd32 $((XM + 160))) repaints $(rd32 $((XM + 164)))"; }
+       "ticks $(rd32 $((XM + 160))) repaints $(rd32 $((XM + 164)))$(tst)"; }
+tst(){ [ "$(rd32 $((XM + 4)))" -ge 2 ] || return 0      # the Home tile's fields (header version 2)
+  echo " tile $(rd32 $((XM + 172))) err $(sgn $(rd32 $((XM + 176)))) icon $(rd32 $((XM + 200))) opens $(rd32 $((XM + 188)))" \
+       "gotos $(rd32 $((XM + 192))) fixes $(rd32 $((XM + 196)))"; }
 uptime_s(){ cut -d. -f1 /proc/uptime; }
 opt(){ [ -f $DV/options.txt ] && tr -d '\r' < $DV/options.txt | grep -v '^[[:space:]]*#' \
   | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z; }

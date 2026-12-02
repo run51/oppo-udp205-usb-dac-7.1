@@ -93,7 +93,8 @@ Source: `player/vidinfo/` (static ARM build, `build.sh`).
 named *OPPO Music* when OPPO USB Music installed the patch and *USB DAC 7.1* otherwise: channels 3-8 on or off,
 vidinfo (and which one runs), automatic updates and a check now (when the patch has a server), a restart of the
 patch, its version and the DAC's firmware. It lives in the player's memory only and goes after oppo-dv-mkv's Extras
-page when that is installed. What it changes, how to switch it off (`menu.off`) and its fail-safe:
+page when that is installed. With OPPO USB Music (not released yet) it also adds an *OPPO Music* tile to the Home
+menu, which opens that category. What it changes, how to switch it off (`menu.off`, `tile.off`) and its fail-safe:
 [docs/player-menu.md](docs/player-menu.md).
 
 **Automatic updates of the player patch.** Installed from [OPPO USB Music](https://github.com/run51/oppo-usb-music)

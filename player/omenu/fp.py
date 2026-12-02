@@ -32,6 +32,31 @@ PLACES = [
     (0x7802f4, 60, "x_timer_create"), (0x780330, 272, "x_timer_start (mode 1 once / 2 again, cb and arg at +0x18 / +0x1c)"),
     (0x7805c4, 64, "x_timer_stop"), (0x780148, 60, "timer thread: lock released, then cb(timer, arg)"),
     (0x7402e0, 4, "c_wgl_get_state"), (0x7a9998, 72, "a_am_get_active_app (t_g_am +0x120 / +0x128 + 17 i)"),
+    # the Home tile: LEFT / RIGHT (the 8-byte jumps go there) and the key proc that calls them
+    (0x950878, 0x138, "Home LEFT / RIGHT (0x950878 / 0x950920, their literals)"),
+    (0x951580, 0x20, "Home key proc: LEFT / RIGHT calls"),
+    # Oppo's Home layout and animations they drive, the images by column, the reset whose window we put back
+    (0xa10014, 0x130, "Home images by column (background 0xa10014, highlight 0xa100ac; column 7: mc+0x2488 / 0x2480)"),
+    (0xa10144, 0x71c, "Home layout, highlight, strip, raise / lower and wrap animations (0xa10144 .. 0xa10860)"),
+    (0x9515f8, 0xc0, "Home reset (column 0, the highlight at 0, the window untouched)"),
+    # tile 8's widgets: the local tiles' proc (OK / PLAY, tbb 0..6), the image and text updates, c_wgl_do_cmd's message
+    (0xa02a68, 0x1a0, "local tiles' widget proc"), (0x969088, 0x3f0, "Home tile images and texts (tile 8: mc+0x2484, mc+0xd60)"),
+    (0x6bfd10, 0x90, "c_wgl_do_cmd: proc(h, 0x10b, cmd, {p1, p2})"), (0x64cab4, 16, "text widget proc"),
+    (0x6448f4, 16, "icon widget proc"), (0x6ae864, 0xf4, "image template from pt_image (w, h, d, type, size, data)"),
+    # the tile's OK: what a tile's OK does first, the Config tile's action, a_amb_resume_app
+    (0x9cc30c, 0x9c, "Home: a tile's OK, first"), (0x98f078, 0x1c, "Home: the Config tile's action"),
+    (0x7aa5b0, 0x30, "a_amb_resume_app"),
+    # the media centre: its registration (AMB record entries) and message handler; the input switch-back of its pause
+    # (only with an HDMI input without signal: not the USB DAC) and the media-in code that sets that source byte
+    (0x9516e0, 0xd8, "media centre's registration (init, pause, resume, message handler)"),
+    (0x962f84, 0x40, "media centre's message handler"),
+    (0x9584cc, 0xb0, "media centre's pause: input switch-back only when avinput's source byte is set"),
+    (0x8e517c, 0x1a0, "media-in: source byte 1 only for an HDMI input without signal"),
+    (0x8dbc20, 0x30, "avinput source byte get / set"),
+    # Setup's resume calls its show (row 0 highlighted, the list focused); the menu's set-highlight (the row's preview)
+    (0x823580, 0x30, "Setup's resume: its show at the end"), (0x840044, 0x60, "Setup's show: the row bytes reset"),
+    (0x840508, 0x5c, "Setup's show: row 0 highlighted, the list focused"),
+    (0x66bd10, 0x160, "wgl_menu: set highlight (the old preview destroyed, the new row's built)"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)

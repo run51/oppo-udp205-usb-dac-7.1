@@ -181,9 +181,78 @@ static void test_mode(void)
     e = xt; e.up = 0x2206; CHECK(decide_mode(&e) == -45);
     e = xt; e.count = 9; CHECK(decide_mode(&e) == -40);               // our row already in, or a third mod
 }
+
+// the Home tile: menu.conf / tile.off, the icon file, the image resource, LEFT / RIGHT over 8 columns, the window check
+static void test_tile(void)
+{
+    struct mconf c;
+    parse_menuconf("app=music\n", &c); CHECK(tile_wanted(&c, 0) && !tile_wanted(&c, 1));
+    parse_menuconf("app=dac\n", &c); CHECK(!tile_wanted(&c, 0));
+    parse_menuconf("", &c); CHECK(!tile_wanted(&c, 0));                // no menu.conf: the DAC app's patch
+
+    // tile.png as mkicon.py writes it (the committed file), and broken ones
+    static u8 b[20480];
+    i32 n = readbin("../AutoScript/oppo-dac71/tile.png", b, sizeof(b));
+    CHECK(n > 45 && png_ok(b, (u32)n, 66, 66));
+    CHECK(!png_ok(b, (u32)n, 64, 64));
+    u8 t[64]; memcpy(t, b, sizeof(t));
+    t[25] = 2; CHECK(!png_ok(t, sizeof(t), 66, 66));                     // RGB, no alpha
+    memcpy(t, b, sizeof(t)); t[1] = 'Q'; CHECK(!png_ok(t, sizeof(t), 66, 66));
+    CHECK(!png_ok(b, 40, 66, 66));
+    CHECK(readbin("/nonexistent/tile.png", b, sizeof(b)) == -1);
+    wfile("/tmp/omenu-test-big", "0123456789");
+    CHECK(readbin("/tmp/omenu-test-big", b, 10) == 10 && readbin("/tmp/omenu-test-big", b, 9) == -2);
+    unlink("/tmp/omenu-test-big");
+    struct pt_image r;
+    png_res(&r, 66, 66, 1042, 0x01b46000);
+    const u8 *q = (const u8 *)&r;                                       // as image_mediacenter.bin's entries:
+    CHECK(q[0] == 66 && q[2] == 66 && q[4] == 0x20 && q[5] == 7 && q[6] == 0 && q[8] == 0);   // 0x00420042 0x720 0
+    CHECK(r.size == 1042 && r.data == 0x01b46000);
+
+    // RIGHT from column 0: steps to 6, scroll to 7 (window 1), wrap to 0 (window 0, column 7 lowered, strip moved)
+    struct hnav h = { 0, 0, 0 };
+    struct hact a;
+    for (int i = 1; i <= 6; i++) { a = nav_right(&h); CHECK(a.code == 1 && a.col == i && h.sel == i && h.win == 0 && h.pos == i); }
+    a = nav_right(&h); CHECK(a.code == 9 && a.col == 7 && !a.strip && a.lower < 0 && h.sel == 7 && h.win == 1 && h.pos == 7);
+    a = nav_right(&h); CHECK(a.code == 6 && a.col == 0 && a.strip && a.lower == 7 && h.sel == 0 && h.win == 0 && h.pos == 0);
+    // LEFT from 0: wrap to 7 (window 1, strip moved), steps down to 1 inside window 1, scroll to 0 (window 0)
+    a = nav_left(&h); CHECK(a.code == 4 && a.col == 7 && a.strip && a.lower < 0 && h.sel == 7 && h.win == 1 && h.pos == 7);
+    for (int i = 6; i >= 1; i--) { a = nav_left(&h); CHECK(a.code == 0 && a.col == i && h.sel == i && h.win == 1); }
+    a = nav_left(&h); CHECK(a.code == 8 && a.col == 0 && h.sel == 0 && h.win == 0 && h.pos == 0);
+    // window 1 then RIGHT again: steps up to 7, then wraps
+    h.sel = h.pos = 3; h.win = 1;
+    a = nav_right(&h); CHECK(a.code == 1 && h.sel == 4 && h.win == 1);
+    h.sel = h.pos = 6; a = nav_right(&h); CHECK(a.code == 1 && h.sel == 7 && h.win == 1);
+    a = nav_right(&h); CHECK(a.code == 6 && h.sel == 0 && h.win == 0);
+    // Oppo's own states that are not the tile row (pos != sel): nothing, as Oppo's code
+    h.sel = 2; h.pos = 0; h.win = 0; a = nav_left(&h); CHECK(a.code < 0 && h.sel == 2);
+    h.sel = 7; h.pos = 3; h.win = 1; a = nav_right(&h); CHECK(a.code < 0 && h.sel == 7);
+    // 8 columns at most, whatever happens: 100 random keys from column 0
+    h.sel = h.pos = h.win = 0;
+    u32 seed = 12345;
+    for (int i = 0; i < 100; i++) {
+        seed = seed * 1103515245u + 12345u;
+        a = (seed >> 16) & 1 ? nav_right(&h) : nav_left(&h);
+        CHECK(a.code >= 0 && h.sel == h.pos && h.sel >= 0 && h.sel <= 7 && (h.win == 0 ? h.sel <= 6 : h.win == 1 && h.sel >= 1));
+    }
+
+    // where things go, and the window check (window 1: the highlight on screen column sel - 1)
+    int rc[4];
+    hl_rect(rc, 0); CHECK(rc[0] == 7 && rc[2] == 317 && rc[3] == 340);   // the Home reset's {7, 0, 0x13d, 0x154}
+    hl_rect(rc, 5); CHECK(rc[0] == 1337 && rc[2] == 1647);               // read on the player (column 5)
+    strip_rect(rc, 0); CHECK(rc[0] == 0 && rc[2] == 2179);
+    strip_rect(rc, 1); CHECK(rc[0] == -266 && rc[2] == 1913);            // Oppo's page table 0x1ab1088
+    CHECK(win_ok(3, 0, 12345));
+    CHECK(win_ok(7, 1, 1603) && win_ok(1, 1, 7));
+    CHECK(!win_ok(0, 1, 7));                                            // the Home reset ran in window 1
+    CHECK(!win_ok(3, 1, 805));                                          // Oppo put the highlight for window 0
+    CHECK(!win_ok(3, 2, 539));
+    CHECK(fix_win(0) == 0 && fix_win(6) == 0 && fix_win(7) == 1 && fix_win(8) == -1 && fix_win(-1) == -1);
+    CHECK(!win_ok(7, 1, 1869) && fix_win(7) == 1);                     // column 7, highlight put for window 0
+}
 int main(void)
 {
-    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode();
+    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile();
     printf("host tests: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

@@ -9,9 +9,10 @@
 #                               names it: the USB stick the app prepares has it), version, bdpprog.next (what the
 #                               wrapper displaced, if anything), last.log, update.log;
 #                               omenu.sh, omload.bin, omenu.bin (the patch's own row in the player's Setup menu, RAM
-#                               only, loaded by dac71.sh from the next start; menu.log), and the flag files the menu
-#                               or the user set: mch.off, vidinfo.off, update.off, menu.off (menu.pending: its
-#                               fail-safe count); menu.conf (app=music|dac, from the app that installed the patch)
+#                               only, loaded by dac71.sh from the next start; menu.log), tile.png (with app=music, the
+#                               icon of its Home menu tile), and the flag files the menu or the user set: mch.off,
+#                               vidinfo.off, update.off, menu.off, tile.off (menu.pending: its fail-safe count);
+#                               menu.conf (app=music|dac, from the app that installed the patch)
 # Boot hook, without ever blocking the player: the wrapper goes where the jailbreak's launcher (or oppo-dv-mkv's
 # wrapper) runs the next program, and runs that program after starting the patch in the background:
 #   - oppo-dv-mkv installed: in /mnt/ubi_boot/bdpprog.prev (oppo-dv-mkv's wrapper runs it; its updates keep it);
@@ -61,7 +62,7 @@ case "$C" in compatible*) ;; *) fail "player firmware not supported ($C); the pa
 
 # files first, the boot hook last
 mkdir -p $D || fail "cannot create $D"
-for f in mchfix.sh dac71.sh bdpprog vidinfo update.sh omenu.sh omload.bin omenu.bin; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
+for f in mchfix.sh dac71.sh bdpprog vidinfo update.sh omenu.sh omload.bin omenu.bin tile.png; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
 # the OPPO USB Music server it updates from (written by the app: its USB stick, or its install over the network)
 if [ -f $S/oppo-dac71/server.conf ]; then cp $S/oppo-dac71/server.conf $D/server.conf.tmp && mv $D/server.conf.tmp $D/server.conf && echo "updates from: $(sed -n 's/^SERVER=//p' $D/server.conf)"; fi
 # which app installed the patch (app=music: OPPO USB Music, app=dac: OPPO DAC 7.1), for the Setup menu's name: written
@@ -93,5 +94,6 @@ label(){ l=$(sed -n 's/^label=//p' $D/menu.conf 2>/dev/null | sed -n '$p' | tr -
 MENU=
 if [ -e $D/menu.off ]; then echo "menu: off (menu.off)"
 elif C=$(sh $D/omenu.sh check 2>&1); then echo "menu: $C, from the next start"; MENU=" Setup > $(label) from the next start."
+  grep -q '^app=music' $D/menu.conf 2>/dev/null && [ ! -e $D/tile.off ] && { echo "menu: Home tile OPPO Music too"; MENU="$MENU Home menu tile OPPO Music too."; }
 else echo "menu: $C"; fi
 result "INSTALLED ($HOW). $CH.$MENU Remove the USB stick."

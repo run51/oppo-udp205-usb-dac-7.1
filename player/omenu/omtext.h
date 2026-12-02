@@ -8,6 +8,8 @@
 // app), then ", player patch <version>" on its help line
 static const u16 *const T_CAT_MUSIC[NLANG] = L2(u"OPPO Music", u"OPPO Music");
 static const u16 *const T_CAT_DAC[NLANG] = L2(u"USB DAC 7.1", u"USB DAC 7.1");
+// the Home menu's 8th tile (app=music only): the app's name, the same in every language
+static const u16 T_TILE[] = u"OPPO Music";
 static const u16 *const T_CATHELP[NLANG] = L2(u", player patch ", u", patch du lecteur ");
 
 static const u16 *const T_LABEL[NOPT][NLANG] = {

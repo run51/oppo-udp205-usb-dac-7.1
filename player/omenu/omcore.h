@@ -282,3 +282,85 @@ static int decide_mode(const struct env *e)
     }
     return -40;
 }
+
+// ---- the Home menu's 8th tile ("OPPO Music") -------------------------------------------------------------------------
+// Only when OPPO USB Music installed the patch (menu.conf app=music) and tile.off is not there.
+static int tile_wanted(const struct mconf *c, int tile_off) { return c->music && !tile_off; }
+// a whole small file into buf (n bytes at most); its size, or -1 (no file), -2 (larger than buf)
+static i32 readbin(const char *path, u8 *buf, u32 n)
+{
+    i32 fd = sys_open(path, O_RD, 0), r;
+    u32 k = 0;
+    if (fd < 0) return -1;
+    while (k < n && (r = sys_read(fd, buf + k, n - k)) > 0) k += (u32)r;
+    u8 extra;
+    r = k == n ? sys_read(fd, &extra, 1) : 0;
+    sys_close(fd);
+    return r > 0 ? -2 : (i32)k;
+}
+// the icon: a PNG of w x h, 8-bit RGBA (colour type 6), as OPPO's own Home icons (image_mediacenter.bin)
+static u32 be32(const u8 *p) { return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3]; }
+static int png_ok(const u8 *b, u32 n, u32 w, u32 h)
+{
+    static const u8 sig[8] = { 0x89, 'P', 'N', 'G', 13, 10, 26, 10 };
+    if (n < 8 + 25 + 12) return 0;
+    for (int i = 0; i < 8; i++) if (b[i] != sig[i]) return 0;
+    if (be32(b + 8) != 13 || b[12] != 'I' || b[13] != 'H' || b[14] != 'D' || b[15] != 'R') return 0;
+    return be32(b + 16) == w && be32(b + 20) == h && b[24] == 8 && b[25] == 6 && b[26] == 0 && b[27] == 0 && b[28] <= 1;
+}
+// what c_wgl_img_tpl_create (type 4) takes, as the image tables hold it (WGL's pt_image: w, h, d = 32, type 7 PNG,
+// table_cols, table_data, size, data)
+struct pt_image { u16 w, h; u8 depth, type; u16 cols; u32 table, size, data; };
+_Static_assert(sizeof(struct pt_image) == 20, "pt_image");
+static void png_res(struct pt_image *r, u32 w, u32 h, u32 size, u32 data)
+{
+    r->w = (u16)w; r->h = (u16)h; r->depth = 32; r->type = 7; r->cols = 0; r->table = 0; r->size = size; r->data = data;
+}
+// LEFT / RIGHT over 8 columns. Oppo's own (0x950878 / 0x950920) is written for a window of 7 visible columns over any
+// number, but wraps whenever the window is at 0, so only columns 0..6 are reached. Here: the window is 0 (columns 0..6)
+// or 1 (columns 1..7); RIGHT on 6 scrolls the strip one tile (Oppo's animation 9), RIGHT on 7 wraps to 0 and LEFT on
+// 0 wraps to 7 (Oppo's wrap animations 6 / 4, with the strip moved to the new window and, for 7 -> 0, column 7
+// lowered: Oppo's wrap lowers column 6). Everything else is Oppo's own logic, unchanged. sel, win, pos: 0x13f4718,
+// 0x13f471c, 0x13f4720 (pos = sel on the tile row).
+#define HM_COLS 8
+struct hnav { i32 sel, win, pos; };
+struct hact { i32 code, col, strip, lower; };   // code < 0: nothing; strip: move the strip to win; lower: column or -1
+static struct hact hact(i32 code, i32 col, i32 strip, i32 lower) { struct hact a = { code, col, strip, lower }; return a; }
+static struct hact nav_left(struct hnav *n)
+{
+    if (n->pos > n->win) {
+        if (n->sel <= n->win) return hact(-1, 0, 0, -1);
+        n->sel--; n->pos--;
+        return hact(0, n->sel, 0, -1);                                  // step
+    }
+    if (n->pos != n->win || n->sel != n->pos) return hact(-1, 0, 0, -1);
+    if (n->sel == 0) {                                                  // wrap to the last column
+        n->win = HM_COLS - 7; n->sel = n->pos = HM_COLS - 1;
+        return hact(4, n->sel, 1, -1);
+    }
+    n->sel--; n->win = n->pos = n->sel;                                 // scroll one tile back
+    return hact(8, n->sel, 0, -1);
+}
+static struct hact nav_right(struct hnav *n)
+{
+    if (n->sel <= n->win + 5) { n->sel++; n->pos++; return hact(1, n->sel, 0, -1); }   // step
+    if (n->pos != n->win + 6 || n->sel != n->pos) return hact(-1, 0, 0, -1);
+    if (n->sel < HM_COLS - 1) { n->sel++; n->win++; n->pos = n->sel; return hact(9, n->sel, 0, -1); }   // scroll
+    i32 last = n->sel;                                                  // wrap to the first column
+    n->win = n->pos = n->sel = 0;
+    return hact(6, 0, 1, last);
+}
+// where Oppo's Home puts things: the highlight at screen column c (parent: the bottom frame), the strip for window w
+static void hl_rect(int *r, i32 c) { r[0] = 7 + 266 * c; r[1] = 0; r[2] = 317 + 266 * c; r[3] = 340; }
+static void strip_rect(int *r, i32 w) { r[0] = -266 * w; r[1] = 0; r[2] = 2179 - 266 * w; r[3] = 340; }
+// is the window consistent with the column and the highlight's x? Window 0 is Oppo's own layout; window 1 needs the
+// column in 1..7 and the highlight on screen column sel - 1. Oppo's code that sets the column by itself (the Home
+// reset 0x9515f8, ...) knows only window 0: it puts the column and the highlight where window 0 has them.
+static int win_ok(i32 sel, i32 win, i32 hl_x)
+{
+    if (win == 0) return 1;
+    return win == 1 && sel >= 1 && sel <= 7 && hl_x == 7 + 266 * (sel - 1);
+}
+// when it is not: the window to put back (0 for columns 0..6, as Oppo's code expects; 1 for column 7, the only one
+// it can be seen in), or -1 (a column we do not know: left alone). The highlight then goes on screen column sel - win.
+static i32 fix_win(i32 sel) { return sel == HM_COLS - 1 ? 1 : sel >= 0 && sel < HM_COLS - 1 ? 0 : -1; }

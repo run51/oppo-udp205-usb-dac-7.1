@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Player patch (version not set yet):
+- when OPPO USB Music installed the patch, the player's Home menu has an 8th tile, *OPPO Music*, after *Favourites*,
+  with its own icon: LEFT / RIGHT go through the 8 tiles (the row scrolls by one tile), OK opens Setup on the
+  *OPPO Music* category without changing the input (USB DAC playback goes on). `tile.off` turns the tile off alone.
+  See [docs/player-menu.md](docs/player-menu.md).
+
 ## v3.40
 
 Player patch 1.2 and Windows app 0.1.5 (2 December 2026, same firmware):

@@ -13,6 +13,10 @@
 //   handler are chained, nothing of its patches changes. Without Extras, ours goes before Exit as Extras does.
 // Settings are flag files of the patch (mch.off, vidinfo.off, update.off); what takes effect at once is handed to the
 // patch's helper (dac71.sh watch) as small request files, and its menu.status is shown.
+// With app=music (and no tile.off), also an 8th tile on the Home menu, "OPPO Music" after Favourites: OPPO's hidden
+// 8th local tile, with our icon (tile.png) and label, LEFT / RIGHT over 8 columns (the strip scrolls one tile), and OK
+// opening Setup on our category. All of it is done in the media centre's own thread (its message handler, AMB record
+// + 0xd0, gets our message first and checks the Home window after each of its messages).
 // Addresses: RU 65-0131 player program and its jailbreak copies (RU, USA); omenu.sh checks every place it uses.
 typedef unsigned u32;
 typedef unsigned short u16;
@@ -69,6 +73,46 @@ typedef int i32;
 #define COLOR_C   (*(const u32 *)0x00fee30c)
 #define PAGE_C2   ((const u32 *)0x0134634c)
 #define XT_HDR    ((volatile u32 *)0x01b80000)                   /* oppo-dv-mkv's Extras page header (when mapped) */
+#define MC_SET_HLT 0x1000301cu                                   /* menu: highlight row (row, 0): the row's preview too */
+#define F_ROWWRAP (*(volatile u8 *)(0x013450cc + 0x5c))          /* Oppo's DOWN layer: 1 after a wrap, 0 after a step */
+#define SETUP_RESUME 0x008231b5u                                 /* Setup's resume (AMB record + 0xcc); calls its show */
+
+// ---- the media centre's Home menu (mc_view.c), for the 8th tile -----------------------------------------------------
+#define MC        0x013e0588u                                    /* the media centre's view */
+#define MW(o)     (*(volatile u32 *)(MC + (o)))                  /* +0x45c tile 8, +0xd40 its icon, +0xd60 its text,
+                                                                    +0x430 the strip, +0x42c the bottom frame,
+                                                                    +0xd14 the highlight; +0x2480 / 0x2484 / 0x2488
+                                                                    tile 8's highlight, icon, background images */
+#define H_MC      (*(volatile u32 *)0x0134e520)                  /* the media centre's app handle */
+#define MC_INIT   0x0094ab49u                                    /* its AMB record + 0xc0 ... */
+#define MC_PAUSE  0x00957eedu                                    /* + 0xc8 (_mc_app_pause) */
+#define MC_RESUME 0x0095eca9u                                    /* + 0xcc */
+#define MC_MSG    0x00962f85u                                    /* + 0xd0, its message handler */
+#define SEL       (*(volatile i32 *)0x013f4718)                  /* Home: the selected column */
+#define WIN       (*(volatile i32 *)0x013f471c)                  /* the first visible column */
+#define POS       (*(volatile i32 *)0x013f4720)
+#define COLS      ((volatile u32 *)0x013f49b4)                   /* column -> tile widget (8) */
+#define F_ANIM    (*(volatile u8 *)0x013f49d4)                   /* a highlight animation runs */
+#define F_SCROLL  (*(volatile u8 *)0x013f49d5)                   /* the strip moves */
+#define F_WRAP    (*(volatile u8 *)0x013f49d6)                   /* a wrap runs (Oppo's keys wait for it) */
+#define F_4480    (*(volatile u8 *)0x013f4480)
+#define F_554A    (*(volatile u8 *)0x013f554a)
+#define F_5549    (*(volatile u8 *)0x013f5549)                   /* a tile's OK runs */
+#define HM_ANIM   ((int (*)(u32, u32))0x00a107a9)                /* Oppo's Home animation (code, column) */
+#define HM_LOWER  ((int (*)(u32))0x00a105b9)                     /* lower a tile (column) */
+#define HM_PAGE   ((int (*)(u32, u32))0x00a103d9)                /* move the strip to the window's page (strip, column) */
+#define HM_LAYOUT ((int (*)(u32))0x00a10145)                     /* tiles laid out, the column's one raised */
+#define HM_PREP   ((int (*)(void))0x009cc30d)                    /* what a local tile's OK does first */
+#define AMB_RESUME ((int (*)(const char *))0x007aa5b1)           /* a_amb_resume_app */
+#define TILE_PROC 0x00a02a69u                                    /* the local tiles' widget proc */
+#define TEXT_PROC 0x0064cab4u                                    /* a text widget's proc (ARM) */
+#define ICON_PROC 0x006448f4u                                    /* an icon widget's proc (ARM) */
+#define NAV_LEFT  ((volatile u32 *)0x00950878)                   /* Home LEFT / RIGHT (Thumb, 4-byte aligned) */
+#define NAV_RIGHT ((volatile u32 *)0x00950920)
+#define WGL_KEY_A 0x103u                                         /* key messages a tile's proc acts on */
+#define WGL_KEY_B 0x105u
+#define WGL_CMD   0x10bu                                         /* c_wgl_do_cmd: proc(h, 0x10b, cmd, {p1, p2}) */
+#define KEY_OK    0x4f000u
 
 #define CMD_SETTEXT  0x400f1402u   /* text widget */
 #define CMD_ICON_IMG 0x1007fc06u   /* icon: (1, {1, image template x 3}) */
@@ -141,7 +185,8 @@ void *memcpy(void *d, const void *s, u32 n) { __aeabi_memcpy(d, s, n); return d;
 // ---- header (written and read by omenu.sh; public, so that other mods can see us) ---------------------------------
 #define ID_PAGE 0x300              /* menu ids nobody uses (Setup 1..0xf8, Extras 0x1f0..0x1f8, others from 0x5dd) */
 #define ID_OPT0 0x301
-#define OM_MSG  0x4f4d0000u        /* our messages to Setup: OM_MSG | 1 put the row in, | 2 a timer tick */
+#define OM_MSG  0x4f4d0000u        /* our messages: to Setup, OM_MSG | 1 put the row in, | 2 a timer tick, | 3 our row
+                                      highlighted (the tile's OK); to the media centre, OM_MSG | 0x10 put the tile in */
 int om_init(u32 a);
 struct ohdr {
     u32 magic;                     // +0   "OMNU"
@@ -165,13 +210,23 @@ struct ohdr {
     char run[32];                  // +128 the helper's folder
     volatile u32 ticks, repaints;  // +160 timer ticks posted to Setup, page values repainted by them
     volatile u32 timer;            // +168 the player timer that refreshes the page (x_timer), 0 = none yet
+    volatile u32 tile;             // +172 the Home tile: 0 not wanted (app=dac, no menu.conf, tile.off), 1 waiting for
+                                   //      the media centre's thread, 2 on, 3 failed
+    volatile i32 tile_err;         // +176 which step failed (negative), or 0
+    u32 prev_mc;                   // +180 the media centre's message handler before ours
+    u32 prev_resume;               // +184 Setup's resume before ours
+    volatile u32 opens;            // +188 OK on the tile
+    volatile u32 gotos;            // +192 Setup put on our row after it
+    volatile u32 fixes;            // +196 Home window set right after Oppo's code moved the column by itself
+    volatile u32 icon;             // +200 1 our tile.png, 2 OPPO's Music icon (no usable tile.png)
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
-               sizeof(struct ohdr) == 172, "omenu.sh");
+               __builtin_offsetof(struct ohdr, tile) == 172 && __builtin_offsetof(struct ohdr, prev_mc) == 180 &&
+               __builtin_offsetof(struct ohdr, prev_resume) == 184 && sizeof(struct ohdr) == 204, "omenu.sh, asm");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
-    0x554e4d4f, 1, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
-    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0 };
+    0x554e4d4f, 2, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -366,6 +421,17 @@ static void root_texts(u32 h)
     DO_CMD(h, MC_ITEM_TEXT, R << 16 | 2, (u32)rcol[2]);
     DO_CMD(h, MC_ITEM_TEXT, (R + 1) << 16 | 2, (u32)STR(S_EXIT));
 }
+static void row_hlt(u16 row)    // our row or Exit highlighted: the box, help and hints for it
+{
+    if (row == R) tick_start();                // our page's preview is on screen
+    u32 v[4] = { 1, 0, 0, 0 };
+    v[1] = v[2] = v[3] = (*(volatile u8 *)(0x013450d4 + 0x1c) == 0 || *(volatile u8 *)0x0134512a == 0)
+                         ? *(volatile u32 *)(0x0134642c + 0xc) : 0;
+    DO_CMD(GW(0x20), CMD_ICON_IMG, 1, (u32)v);
+    hide_line();
+    root_row(row);
+    REPAINT(GW(0x20), 0, 0);
+}
 static int root_sel(u32 *c, u16 *p, u32 a, u32 b)
 {
     if (!inserted) return prev_sel(c, p, a, b);
@@ -386,14 +452,7 @@ static int root_hlt(u32 *c, u32 a, u32 b, u32 d)
         if (H.mode == 2) { root_texts(c[2]); REPAINT(c[2], 0, 0); }   // Extras wrote "Exit" into our row
         return r;
     }
-    if (row == R) tick_start();                // our page's preview is on screen
-    u32 v[4] = { 1, 0, 0, 0 };
-    v[1] = v[2] = v[3] = (*(volatile u8 *)(0x013450d4 + 0x1c) == 0 || *(volatile u8 *)0x0134512a == 0)
-                         ? *(volatile u32 *)(0x0134642c + 0xc) : 0;
-    DO_CMD(GW(0x20), CMD_ICON_IMG, 1, (u32)v);
-    hide_line();
-    root_row(row);
-    REPAINT(GW(0x20), 0, 0);
+    row_hlt(row);
     return 0;
 }
 static int root_foc(u32 *c, u32 a, u32 b, u32 d)
@@ -419,6 +478,27 @@ static int root_foc(u32 *c, u32 a, u32 b, u32 d)
     root_row(row);
     WSHOW(GW(0x20), 0);
     return 0;
+}
+
+// The Home tile's OK opened Setup, and Setup's resume (its show: row 0 highlighted, the list focused) is done: our row
+// highlighted instead, as Oppo's DOWN layer (0x3f260) and the menu do for a row: the row byte and the bar's state, the
+// menu's highlight (which also builds the row's preview, here our page), the bar moved, then what our highlight
+// callback does for our row. Only from Setup's start state (row 0, nothing open); else Setup stays as it is.
+static void goto_row(void)
+{
+    u32 root = GW(0x2c), sub = 0;
+    u16 row = 0xffff;
+    if (!inserted || H.status != 2 || !root || !setup_on_top()) return;
+    if (DO_CMD(root, MC_GET_HLT, (u32)&row, 0) || row != 0 || ROW_BYTE != 0) return;
+    if (DO_CMD(root, MC_GET_SUB, (u32)&sub, 0) || sub) return;
+    ROW_BYTE = (u8)R; F_ROWWRAP = 0;
+    *(volatile u8 *)0x0134756d = 0; *(volatile u16 *)0x01347576 = 0; *(volatile u8 *)0x0134799f = 0;
+    if (DO_CMD(root, MC_SET_HLT, R, 0)) { ROW_BYTE = 0; return; }
+    BAR_MOVE(root, R, GW(0x28));
+    root_texts(root);
+    row_hlt((u16)R);
+    REPAINT(root, 0, 0);
+    H.gotos++;
 }
 
 // ---- our page -------------------------------------------------------------------------------------------------------
@@ -741,6 +821,7 @@ int om_op(u32 op)
     u32 root = GW(0x2c);
     H.msgs++;
     if (op == 2) { tick(); return 0; }
+    if (op == 3) { goto_row(); return 0; }
     if (op != 1 || inserted || H.status != 1) return 0;
     if (!root) { fail(-11); return 0; }
     struct env e;
@@ -807,11 +888,223 @@ __attribute__((naked)) int om_msg(u32 h, u32 type, void *msg, u32 len)
         ".ltorg                     \n");
 }
 
+// ---- the Home tile (in the media centre's thread, but for want_row, read in Setup's) -------------------------------
+// OPPO's Home has 8 local tiles; the 8th (column 7, mc+0x45c, with its icon mc+0xd40 and text mc+0xd60) is created at
+// every start but never reached: the keys wrap at column 6 and its select does nothing (the tile proc's tbb is 0..6).
+// It is used as it is: its image slots get our icon (tile.png, else OPPO's Music icon) and the Music tile's highlight
+// and background, its text widget's proc is wrapped (any text set on it becomes ours, also after a language change),
+// its tile proc is wrapped (OK opens Setup as the Config tile does, then our row), and Oppo's LEFT / RIGHT get an
+// 8-byte jump to 8-column versions (nav_left / nav_right in omcore.h) that drive Oppo's own animations.
+int om_resume(u32 a, u32 b, u32 c, u32 d);
+static volatile u32 want_row;                    // set by the tile's OK; Setup's resume hands it to Setup's thread
+static u8 png[20480] __attribute__((aligned(4)));   // tile.png (17.6 KB: stored deflate, see mkicon.py)
+static struct pt_image tile_res;                 // stays: the template may decode from it later
+static int (*prev_tile)(u32, u32, u32, u32);
+static int (*prev_text)(u32, u32, u32, u32);
+static u32 text_arg[2];
+static void tile_fail(i32 e) { H.tile_err = e; H.tile = 3; }
+static int om_text(u32 h, u32 msg, u32 cmd, u32 arg)   // tile 8's text widget: whatever text is set, ours
+{
+    if (msg == WGL_CMD && cmd == CMD_SETTEXT) {
+        text_arg[0] = (u32)T_TILE; text_arg[1] = wlen(T_TILE);
+        arg = (u32)text_arg;
+    }
+    return prev_text(h, msg, cmd, arg);
+}
+static void tile_ok(void)                        // what the Config tile does (0x98f078), and our row asked for
+{
+    if (setup_on_top()) return;
+    F_5549 = 1;
+    int r = HM_PREP();
+    F_5549 = 0;
+    if (r < 0) return;
+    want_row = 1;
+    H.opens++;
+    if (AMB_RESUME("SETUP") < 0) want_row = 0;
+}
+static int om_tile(u32 h, u32 msg, u32 key, u32 p2)   // tile 8's proc: OK is ours, the rest Oppo's
+{
+    if ((msg == WGL_KEY_A || msg == WGL_KEY_B) && key == KEY_OK && H.tile == 2) { tile_ok(); return 0; }
+    return prev_tile(h, msg, key, p2);
+}
+// Oppo's code that sets the column or moves the highlight by itself (the Home reset, the other rows' moves...) knows
+// only window 0: if it ran while the strip showed columns 1..7, things are put back at once (window 0 for columns 0..6,
+// window 1 for column 7: strip, highlight, raised tile). Not while an animation runs (its end puts things where they
+// belong). After each of the media centre's messages, and before a key.
+void hm_check(void)
+{
+    int r[4];
+    if (H.tile != 2 || F_ANIM || F_SCROLL || F_WRAP || WIN == 0) return;
+    i32 sel = SEL;
+    u32 hl = MW(0xd14);
+    if (GET_RECT(hl, 1, r) || win_ok(sel, WIN, r[0])) return;
+    i32 w = fix_win(sel);
+    if (w < 0) return;
+    WIN = w; POS = sel;
+    strip_rect(r, w); WMOVE(MW(0x430), r, 0);
+    hl_rect(r, sel - w); WMOVE(hl, r, 0);
+    HM_LAYOUT((u32)sel);
+    REPAINT(MW(0x42c), 0, 1);
+    H.fixes++;
+}
+static int hm_nav(int right)
+{
+    hm_check();
+    if (F_WRAP || (F_4480 && F_554A == 2)) return 0;   // Oppo's guards
+    struct hnav n = { SEL, WIN, POS };
+    struct hact a = right ? nav_right(&n) : nav_left(&n);
+    if (a.code < 0) return 0;
+    SEL = n.sel; WIN = n.win; POS = n.pos;
+    HM_ANIM((u32)a.code, (u32)a.col);
+    if (a.lower >= 0) HM_LOWER((u32)a.lower);
+    if (a.strip) { F_SCROLL = 1; HM_PAGE(MW(0x430), (u32)a.col); }
+    F_554A = 0;
+    return 0;
+}
+int om_left(void) { return hm_nav(0); }
+int om_right(void) { return hm_nav(1); }
+// Oppo's LEFT / RIGHT entries become "ldr.w pc, [pc]; .word ours": checked first, then written with the code page
+// writable for that time; caches flushed. In the media centre's thread, the only one that runs them.
+static int patch_nav(void)
+{
+    if (NAV_LEFT[0] != 0x4823b538 || NAV_LEFT[1] != 0x68044b23 || NAV_RIGHT[0] != 0x4b244823 || NAV_RIGHT[1] != 0x6804b570)
+        return -1;
+    if ((i32)sc3(SYS_MPROTECT, 0x950000, 0x1000, 7)) return -2;
+    NAV_LEFT[1] = (u32)om_left; NAV_LEFT[0] = 0xf000f8df;
+    NAV_RIGHT[1] = (u32)om_right; NAV_RIGHT[0] = 0xf000f8df;
+    sc3(SYS_MPROTECT, 0x950000, 0x1000, 5);
+    sc3(SYS_CACHEFLUSH, 0x950000, 0x951000, 0);
+    return 0;
+}
+static u32 load_icon(void)                       // tile.png as an image template, or 0
+{
+    char p[96];
+    u32 tpl = 0;
+    if (pjoin(p, sizeof(p), H.dir, "tile.png")) return 0;
+    i32 n = readbin(p, png, sizeof(png));
+    if (n <= 0 || !png_ok(png, (u32)n, 66, 66)) return 0;
+    png_res(&tile_res, 66, 66, (u32)n, (u32)png);
+    return TPL_CREATE(4, (u32)&tile_res, &tpl) == 0 ? tpl : 0;
+}
+static i32 tile_install(void)
+{
+    u32 num = MW(0x45c), icon = MW(0xd40), text = MW(0xd60), on = 0, oi = 0, ot = 0, srec = 0;
+    u16 type = 0;
+    if (!num || HTYPE_OBJ(num, &type, &on) || type != 0x3c6 || !on) return -11;
+    if (COLS[7] != num || *(volatile u32 *)(on + 0x74) != TILE_PROC) return -12;
+    if (!icon || HGET_OBJ(icon, &oi) || !oi || *(volatile u32 *)(oi + 0x74) != ICON_PROC || *(volatile u32 *)(oi + 0x44) != on)
+        return -13;
+    if (!text || HGET_OBJ(text, &ot) || !ot || *(volatile u32 *)(ot + 0x74) != TEXT_PROC || *(volatile u32 *)(ot + 0x44) != on)
+        return -14;
+    if (!MW(0x205c) || !MW(0x2028) || !MW(0x2060) || !MW(0x430) || !MW(0xd14) || !MW(0x42c)) return -15;
+    if (WIN != 0 || SEL < 0 || SEL > 6) return -16;
+    if (HGET_OBJ(H_SETUP, &srec) || !srec || *(volatile u32 *)(srec + 0xcc) != SETUP_RESUME) return -17;
+    i32 r = patch_nav();
+    if (r) return -20 + r;
+    u32 tpl = load_icon();
+    H.icon = tpl ? 1 : 2;
+    if (!tpl) tpl = MW(0x2060);                  // OPPO's Music icon
+    MW(0x2484) = tpl; MW(0x2480) = MW(0x205c); MW(0x2488) = MW(0x2028);
+    u32 v[4] = { 1, tpl, tpl, tpl };
+    DO_CMD(icon, CMD_ICON_IMG, 1, (u32)v);
+    prev_text = (int (*)(u32, u32, u32, u32))*(volatile u32 *)(ot + 0x74);
+    *(volatile u32 *)(ot + 0x74) = (u32)om_text;
+    DO_CMD(text, CMD_SETTEXT, (u32)T_TILE, wlen(T_TILE));
+    prev_tile = (int (*)(u32, u32, u32, u32))*(volatile u32 *)(on + 0x74);
+    *(volatile u32 *)(on + 0x74) = (u32)om_tile;
+    *(volatile u32 *)(srec + 0xcc) = (u32)om_resume;   // Setup's resume hands want_row to Setup's thread
+    REPAINT(MW(0x42c), 0, 1);
+    return 0;
+}
+int om_mcop(u32 op)                              // the media centre's thread: OM_MSG | 0x10
+{
+    if (op != 0x10 || H.tile != 1) return 0;
+    i32 r = tile_install();
+    if (r) tile_fail(r); else H.tile = 2;
+    return 0;
+}
+// Setup's thread, after its resume: the tile asked for our row -> OM_MSG | 3 to Setup (after what the resume posted)
+void resume_after(void)
+{
+    if (!want_row) return;
+    want_row = 0;
+    if (inserted && H.status == 2) APP_SEND(H_SETUP, OM_MSG | 3, 0, 0, 0, 0);
+}
+// The media centre's message handler (AMB record + 0xd0) points here: our message -> om_mcop; every other one goes
+// to the handler that was there (Oppo's), its stack arguments passed on, then hm_check. Setup's resume (+ 0xcc), the
+// same way, then resume_after. (Never unloaded: the return addresses into this code are fine.)
+__attribute__((naked)) int om_mcmsg(u32 h, u32 type, void *msg, u32 len)
+{
+    __asm__ volatile(
+        "movw r12, #0x4f4d          \n"   /* OM_MSG >> 16 */
+        "cmp.w r12, r1, lsr #16     \n"
+        "bne 1f                     \n"
+        "push {r4, lr}              \n"
+        "uxth r0, r1                \n"
+        "bl om_mcop                 \n"
+        "movs r0, #0                \n"
+        "pop {r4, pc}               \n"
+        "1: push {r4-r8, lr}        \n"
+        "ldrd r5, r6, [sp, #24]     \n"   /* the caller's stack arguments (4 words) */
+        "ldrd r7, r8, [sp, #32]     \n"
+        "sub sp, #16                \n"
+        "strd r5, r6, [sp]          \n"
+        "strd r7, r8, [sp, #8]      \n"
+        "ldr r12, =H                \n"
+        "ldr.w r12, [r12, #180]     \n"   /* H.prev_mc */
+        "blx r12                    \n"
+        "add sp, #16                \n"
+        "mov r4, r0                 \n"
+        "bl hm_check                \n"
+        "mov r0, r4                 \n"
+        "pop {r4-r8, pc}            \n"
+        ".ltorg                     \n");
+}
+__attribute__((naked)) int om_resume(u32 a, u32 b, u32 c, u32 d)
+{
+    __asm__ volatile(
+        "push {r4-r8, lr}           \n"
+        "ldrd r5, r6, [sp, #24]     \n"
+        "ldrd r7, r8, [sp, #32]     \n"
+        "sub sp, #16                \n"
+        "strd r5, r6, [sp]          \n"
+        "strd r7, r8, [sp, #8]      \n"
+        "ldr r12, =H                \n"
+        "ldr.w r12, [r12, #184]     \n"   /* H.prev_resume */
+        "blx r12                    \n"
+        "add sp, #16                \n"
+        "mov r4, r0                 \n"
+        "bl resume_after            \n"
+        "mov r0, r4                 \n"
+        "pop {r4-r8, pc}            \n"
+        ".ltorg                     \n");
+}
+// From om_init (the loader's thread): menu.conf and tile.off read into its own buffers (Setup's thread may be reading
+// fbuf already); the media centre's record checked, its message handler hooked, our message sent to it.
+static void tile_init(void)
+{
+    char p[96], b[256];
+    struct mconf c;
+    u32 rec = 0;
+    c.music = 0; c.label[0] = 0;
+    if (!pjoin(p, sizeof(p), H.dir, "menu.conf")) { readfile(p, b, sizeof(b)); parse_menuconf(b, &c); }
+    if (!tile_wanted(&c, flag_is(H.dir, "tile.off"))) return;
+    H.tile = 1;
+    if (!H_MC || HGET_OBJ(H_MC, &rec) || !rec) { tile_fail(-1); return; }
+    volatile u32 *m = (volatile u32 *)(rec + 0xc0);
+    if (m[0] != MC_INIT || m[2] != MC_PAUSE || m[3] != MC_RESUME || m[4] != MC_MSG) { tile_fail(-2); return; }
+    H.prev_mc = m[4]; H.prev_resume = SETUP_RESUME;
+    m[4] = (u32)om_mcmsg;
+    int r = APP_SEND(H_MC, OM_MSG | 0x10, 0, 0, 0, 0);
+    if (r) { m[4] = H.prev_mc; tile_fail(-300 + r); }
+}
+
 // ---- init (once per boot, from the loader stub in some player thread: memory only, then a message to Setup) ---------
 // Only two writes outside our region: Setup's message handler (one aligned word, the old one kept for the jump) and
 // the message. Callbacks, the row, the patches and our widget are done by om_op in Setup's own thread: at once at
 // boot, else when Setup is opened next. The row is never taken out again (the menu library's delete calls back into
-// Setup's handler).
+// Setup's handler). With the Home tile: also the media centre's message handler and a message to it; the tile, its
+// patches and Setup's resume hook are done by om_mcop in the media centre's own thread.
 int om_init(u32 arg)
 {
     (void)arg;
@@ -831,5 +1124,6 @@ int om_init(u32 arg)
     f[4] = (u32)om_msg;
     int r = APP_SEND(H_SETUP, OM_MSG | 1, 0, 0, 0, 0);
     if (r) { f[4] = prev; fail(-300 + r); return H.err; }
+    tile_init();                                // the Home tile (app=music, no tile.off): its own status, H.tile
     return 0;                                   // H.status becomes 2 once the Setup thread has put the row in
 }

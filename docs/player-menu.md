@@ -1,7 +1,7 @@
 # The player patch's Setup menu
 
 Player patch 1.2 (not released yet; not yet tried on a player). Source: `player/omenu/`; on the player:
-`/mnt/ubi_boot/oppo-dac71/omenu.sh`, `omload.bin`, `omenu.bin`.
+`/mnt/ubi_boot/oppo-dac71/omenu.sh`, `omload.bin`, `omenu.bin`, `tile.png`.
 
 The player patch adds its own category to the player's **Setup** menu, next to OPPO's categories (and next to
 oppo-dv-mkv's *Extras* when that is installed). It lives in the player's memory only: nothing of OPPO's firmware
@@ -37,6 +37,44 @@ vidinfo has no row: it is automatic (this patch's starts only when no other vidi
 
 Switching to the USB DAC input from the menu is planned once OPPO USB Music has an endpoint for it.
 
+## The Home tile (OPPO USB Music installs only)
+
+When OPPO USB Music installed the patch (`menu.conf` has `app=music`) and `tile.off` is not there, the Home menu gets
+an 8th tile after *Favourites*: **OPPO Music**, with its own icon. Nothing of it with `app=dac` or without `menu.conf`.
+
+- **LEFT / RIGHT** go through the 8 tiles. RIGHT on *Favourites* scrolls the tile row one tile to the left (as the
+  row is wider than the screen, the first tile goes out on the left); RIGHT on OPPO Music goes back to *Disc*, LEFT on
+  *Disc* goes to OPPO Music, each with OPPO's own wrap animation and the row moved back or forth by one tile.
+- **OK** opens Setup as OPPO's *Config* tile does, with the **OPPO Music category highlighted** (its page shown as
+  the preview); RIGHT or OK enters it. Return leaves Setup to the Home menu, on the OPPO Music tile.
+- The label is "OPPO Music" in every language.
+
+Opening Setup does not change the input: OPPO's media centre switches back to the disc input when it is left only
+when an HDMI input without signal was being shown (`_mc_app_pause`, the switch-back after `0x958536`, is skipped while
+avinput's source byte `0x134a12c` is 0; the media-in code sets it to 1 only for the two HDMI inputs without a signal,
+and to 0 for the USB DAC, optical and coaxial inputs). The tile takes the same path as the *Config* tile, so it
+keeps USB DAC playback started by OPPO USB Music going, as the Music tile does.
+
+The tile is OPPO's own hidden 8th tile: the player creates it at every start (widget, icon, text, image slots) but
+its keys stop at the 7th tile and its OK does nothing. The patch only completes it:
+
+| What | How |
+|---|---|
+| icon | `tile.png` (66 x 66, 8-bit RGBA, white on transparent, as OPPO's tile icons) made into an image template; without a usable `tile.png`, OPPO's Music icon |
+| highlighted and background images | the Music tile's (OPPO's highlighted tile image is transparent; the background is the full-screen picture behind the menu) |
+| label | the tile's text widget's handler is wrapped: any text set on it becomes "OPPO Music", also after a language change |
+| OK | the tile's handler is wrapped: OK as the *Config* tile, then our category; every other key goes on to OPPO's |
+| LEFT / RIGHT | OPPO's two functions (`0x950878`, `0x950920`) get an 8-byte jump to 8-column versions that drive OPPO's own animations (step, scroll, wrap); everything else is OPPO's logic |
+| the row's position | OPPO's code that puts the selection back by itself (the Home reset, ...) knows only the first 7 tiles: if it runs while the row is scrolled, the row is put back at once (`fixes` in `omenu.sh status`) |
+
+The icon is drawn from the owner-approved SVG (`player/omenu/tile.svg`: a circle with a music note and two short
+strokes, white, stroke 5 on a 100 x 100 view box) by `player/omenu/mkicon.py`, a small dependency-free rasterizer
+(8 x 8 samples per pixel, pixel data stored uncompressed in the PNG so that the bytes do not depend on the zlib):
+
+    cd player/omenu && python3 -I mkicon.py tile.svg ../AutoScript/oppo-dac71/tile.png
+
+`build.sh` renders it again and checks that the committed `tile.png` is the same file.
+
 ## Where it goes in Setup
 
 - **Setup as OPPO made it** (no Extras): the row goes before *Exit*, and Setup shows 8 rows, as oppo-dv-mkv's
@@ -53,7 +91,7 @@ runs (at most until 240 s of uptime).
 ## What it changes in the player's memory
 
 All of it is in the running player program only, and every place is checked against the program first
-(`omenu.sh`: 50 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
+(`omenu.sh`: 73 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
 
 | Where | What |
 |---|---|
@@ -66,6 +104,11 @@ All of it is in the running player program only, and every place is checked agai
 | without Extras only | what Extras itself does: OPPO's UP/DOWN wrap limits (`0x3f2b2`, `0x3f8ea`) and box reset (`0x840516`) one row further, the list's 8-row window, the category box one row taller, the key hints 56 px lower |
 | with Extras only | the list's window set to rows 0..7 again after the insert, and one line widget (the line under the category for row 7, a copy of OPPO's row-6 line) |
 | the player's timers | one timer (`x_timer_create`, 32 bytes), started once a second only while the page or its preview is on screen (below) |
+| Home tile only: the media centre's app record, +0xd0 | its message handler: ours, which takes our one message (the tile put in, in the media centre's thread) and hands every other one on to OPPO's, then checks the row's position |
+| Home tile only: Setup's app record, +0xcc | Setup's resume: OPPO's, then, only after the tile's OK, our message to Setup (our row highlighted) |
+| Home tile only: the 8th tile's widgets | the handlers of its tile and text widgets wrapped, its icon set; the media centre's image slots for tile 8 (`mc+0x2480`, `+0x2484`, `+0x2488`) |
+| Home tile only: `0x950878`, `0x950920` | 8 bytes each (`ldr.w pc, [pc]` and our address), written with the code page writable for that time |
+| Home tile only: an image template | `tile.png` decoded by the player's image library (`c_wgl_img_tpl_create`) |
 
 None of oppo-dv-mkv's places is used: not its `usleep` hook, not its stubs in the jailbreak's `.text1`
 (`0x1c03a00`, `0x1c06000`.., `0x1c07800`, `0x1c07b00`, `0x1c07c00`), not its regions from `0x1b80000` up.
@@ -77,8 +120,10 @@ background after channels 3-8 and vidinfo, unless `menu.off` is there:
 
 1. wait for the player program and its Setup menu, then for Extras (above);
 2. write the loader stub, point the `nanosleep` slot at it, have it map the 64 KiB region, write `omenu.bin`;
-3. have it run the menu's init: it only puts its message handler in Setup's record and sends Setup a message;
-4. in Setup's own thread (as all widget work must be): pick the mode, register the callbacks, insert the row.
+3. have it run the menu's init: it only puts its message handler in Setup's record and sends Setup a message (with
+   the Home tile: the same with the media centre's record);
+4. in Setup's own thread (as all widget work must be): pick the mode, register the callbacks, insert the row; in the
+   media centre's own thread: the Home tile.
 
 Then `dac71.sh` starts the menu's **helper** (`sh dac71.sh watch`): the menu writes what has to happen at once as
 small request files (`/tmp/oppo-dac71/req.NNNNNN`, one word each: `status`, `mch`, `vidinfo`, `update`,
@@ -102,6 +147,8 @@ before.
 
 - `sh /mnt/ubi_boot/oppo-dac71/omenu.sh off` (or an empty file `/mnt/ubi_boot/oppo-dac71/menu.off`): no row from
   the next start on. The row in memory stays until then. `sh omenu.sh on` loads it again and removes `menu.off`.
+- `sh omenu.sh tile off` (or an empty file `/mnt/ubi_boot/oppo-dac71/tile.off`): no Home tile from the next start
+  on, the Setup category stays. `sh omenu.sh tile on` removes `tile.off`.
 - Removing the patch (the USB stick with `UNINSTALL`) removes all its files; the row goes at the next start.
 
 **Fail-safe:** `menu.pending` counts the starts that loaded the menu and did not reach 150 s after it. At 2, the
@@ -113,7 +160,9 @@ off when the player dies within 120 s of a start, whatever the cause.
 
 `/mnt/ubi_boot/oppo-dac71/last.log` (the start), `menu.log` (the menu's loading), `/tmp/oppo-dac71/helper.log`;
 `sh omenu.sh status` (`status 2` = on, `mode 1` without Extras / `mode 2` after it, `row`, request and setting
-counters, `ticks` posted by the timer and the `repaints` they caused); `player/omenu/session-check.sh` prints all of
+counters, `ticks` posted by the timer and the `repaints` they caused; `tile 2` = the Home tile on, `0` = not wanted,
+`3` failed with `err`, `icon 1` = `tile.png`, `2` = OPPO's Music icon, `opens` = OK on the tile, `gotos` = Setup put
+on our category after it, `fixes` = the row's position set right); `player/omenu/session-check.sh` prints all of
 it and reads nothing else (it writes nothing).
 
 ## Build and tests
@@ -125,11 +174,13 @@ Zig 0.14.1 (clang 19, LLD 19.1.7) from ziglang.org, `zig-x86_64-linux-0.14.1.tar
 `RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U`. The build is reproducible; it prints the md5 of
 `omload.bin` and `omenu.bin` (committed in `player/AutoScript/oppo-dac71/`), then builds and runs the host tests
 (`test_host.c`: settings files, requests, status parsing, every text in every language, the rows a page has, when
-the page reads `menu.status` again, the mode decision with the values read on a UDP-205). `fp.py make|check <program>` writes or checks `omenu.sh`'s
+the page reads `menu.status` again, the mode decision with the values read on a UDP-205; for the Home tile: when it
+is wanted, `tile.png` and its image description, LEFT / RIGHT over 8 tiles step by step and with random keys, where
+the highlight and the row go, the row-position check). `fp.py make|check <program>` writes or checks `omenu.sh`'s
 fingerprints (run it with `python3 -I`: the program file is not ours).
 
 Checked so far, without changing anything on a player:
-- all 50 fingerprints against the RU 65-0131 jailbreak program and against the program running on a UDP-205
+- all 73 fingerprints against the RU 65-0131 jailbreak program and against the program running on a UDP-205
   (jb_overlay's copy, the same file), and every value the menu relies on before it acts (the `nanosleep` slot,
   the free `.bss` tail and region, Setup's record, Extras's header, the list's window, the free menu ids, the
   application manager's app on top);
@@ -137,7 +188,8 @@ Checked so far, without changing anything on a player:
   program), the Extras wait, the helper's requests, and install / update / uninstall on a fake `/mnt/ubi_boot`.
 
 On the player (December 2026): loaded at every start, row 8 after Extras, every row; the page's own refresh is
-not tried on the TV yet.
+not tried on the TV yet. The Home tile is not tried on a player yet (read-only checks only: the media centre's
+record and message handler, tile 8's widgets, handlers and image slots, OPPO's LEFT / RIGHT code, the Home window).
 
 ## Credits
 
