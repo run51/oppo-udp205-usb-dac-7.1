@@ -48,7 +48,7 @@ tv_fetch(){   # one scene: 0 new (written), 1 unchanged or failed
   v=$(sed -n 's/^scene //p' $TV/scene.txt 2>/dev/null | sed -n 1p | tr -cd 'A-Za-z0-9._-')
   c=$(curl -s -m 4 -o $TV/scene.new -w '%{http_code}' "$S/api/tv/scene?lang=$l&scene=$v") || return 1
   [ "$c" = 200 ] && [ -s $TV/scene.new ] || return 1
-  keep=" scene.txt scene.new scene.tmp alive lang poll.pid kick "
+  keep=" scene.txt scene.new scene.tmp alive lang poll.pid kick reopen.last "
   while read w f u rest; do
     [ "$w" = get ] || continue
     f=$(echo "$f" | tr -cd 'A-Za-z0-9._-'); [ -n "$f" ] || continue; keep="$keep$f "
@@ -57,7 +57,16 @@ tv_fetch(){   # one scene: 0 new (written), 1 unchanged or failed
     curl -s -f -m 10 -o $TV/$f.tmp "$u" && mv -f $TV/$f.tmp $TV/$f
   done < $TV/scene.new
   for g in $TV/*; do n=${g##*/}; case "$keep" in *" $n "*) ;; *) rm -f "$g";; esac; done
-  mv -f $TV/scene.new $TV/scene.txt; return 0; }
+  mv -f $TV/scene.new $TV/scene.txt
+  # "reopen <token>": a playback the page started switched the player to its USB input, whose own screen closed the
+  # page; the server sent the Home key: the page opens again when the Home menu shows (within 45 s), once per token
+  r=$(sed -n 's/^reopen //p' $TV/scene.txt | sed -n 1p | tr -cd '0-9')
+  if [ -n "$r" ] && [ "$r" != "$(cat $TV/reopen.last 2>/dev/null)" ]; then
+    echo "$r" > $TV/reopen.last
+    sh $D/omenu.sh reopen 1 >/dev/null 2>&1
+    ( sleep 45; sh $D/omenu.sh reopen 0 >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
+  fi
+  return 0; }
 tv_poll(){
   S=$(tv_server); [ -n "$S" ] || return 0
   while tv_alive; do

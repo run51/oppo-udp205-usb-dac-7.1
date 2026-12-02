@@ -100,8 +100,8 @@ tile) case "$2" in
   on) rm -f $D/tile.off && sync && log "tile on: the Home tile from the next start (when OPPO USB Music installed the patch: menu.conf app=music)"; exit 0;;
   *) log "usage: sh omenu.sh tile on | tile off"; exit 2;;
   esac;;
-on|status|check) ;;
-*) log "usage: sh omenu.sh on | off | status | check | tile on | tile off"; exit 2;;
+on|status|check|reopen) ;;
+*) log "usage: sh omenu.sh on | off | status | check | reopen [0|1] | tile on | tile off"; exit 2;;
 esac
 P=${OMENU_PID:-$(pid)}
 # at start the patch runs before the player program (the boot chain starts it later): wait for it, within the limit
@@ -109,12 +109,18 @@ while [ -z "$P" ] && [ "$CMD" = on ] && [ "$(cut -d. -f1 /proc/uptime)" -lt "$LI
 [ -n "$P" ] || { log "player not running"; exit 1; }
 X=$PROC/$P/exe; M=$PROC/$P/mem
 fp(){ o=${1%%:*}; r=${1#*:}; [ "$(dd if=$X bs=1 skip=$((o)) count=${r%%:*} 2>/dev/null | md5sum | cut -d' ' -f1)" = ${r#*:} ]; }
-for f in $FPS; do fp $f || { log "the running player program (md5 $(md5sum < $X | cut -d' ' -f1)) is not supported (${f%:*})"; exit 1; }; done
+[ "$CMD" = reopen ] || for f in $FPS; do fp $f || { log "the running player program (md5 $(md5sum < $X | cut -d' ' -f1)) is not supported (${f%:*})"; exit 1; }; done
 [ "$CMD" = check ] && { log "supported"; exit 0; }
 rdh(){ dd if=$M bs=1 skip=$1 count=$2 2>/dev/null | hexdump -v -e "$2/1 \"%02x\""; }
 rd32(){ dd if=$M bs=4 skip=$(($1 / 4)) count=1 2>/dev/null | hexdump -v -e '1/4 "%u"'; }
 wr32(){ v=$2; printf "\\$(printf %03o $((v & 255)))\\$(printf %03o $((v >> 8 & 255)))\\$(printf %03o $((v >> 16 & 255)))\\$(printf %03o $((v >> 24 & 255)))" \
         | dd of=$M bs=4 seek=$(($1 / 4)) count=1 conv=notrunc 2>/dev/null; }   # one aligned 4-byte write
+# reopen [1|0]: the TV page opens again when the Home menu next shows (the helper, after a playback the page started
+# switched the player to its USB input). A header word only: no fingerprint check, the menu's own header is checked.
+if [ "$CMD" = reopen ]; then
+  [ "$(rd32 $XM)" = 1431194959 ] && [ "$(rd32 $((XM + 4)))" -ge 4 ] || { log "reopen: no TV page loaded"; exit 1; }
+  wr32 $((XM + 232)) ${2:-1}; exit 0
+fi
 le32(){ hexdump -v -s $2 -n 4 -e '1/4 "%u"' $1; }      # u32 at an offset of a local file
 sgn(){ v=$1; [ $v -ge $((0x80000000)) ] && v=$((v - 0x100000000)); echo $v; }
 # is anything mapped in [$1, $2)? The maps file is taken in one read (cat); a line that does not parse (the player
