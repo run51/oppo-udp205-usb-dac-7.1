@@ -8,7 +8,9 @@
 D=/mnt/ubi_boot/oppo-dac71
 T=/tmp/oppo-dac71-update
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
-[ -f $D/server.conf ] && [ ! -e $D/update.off ] || exit 0
+# update.off stops the check at start only: the Setup menu's "Check for updates" asks anyway (DAC71_UPDATE_NOW=1)
+[ -f $D/server.conf ] || exit 0
+[ -e $D/update.off ] && [ -z "$DAC71_UPDATE_NOW" ] && exit 0
 SERVER=$(sed -n 's/^SERVER=//p' $D/server.conf | sed -n '1p')
 case "$SERVER" in http://*) ;; *) exit 0 ;; esac
 HAVE=$(cat $D/version 2>/dev/null || echo 0)

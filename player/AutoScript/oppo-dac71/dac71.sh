@@ -55,7 +55,7 @@ handle(){ case "$1" in
            elif [ "$(vidinfo_who)" = stopped ]; then vidinfo_start; sleep 1; echo "vidinfo: started"
            else echo "vidinfo: $(vidinfo_who) runs"; fi;;
   update) if running_update; then echo "update: already running"
-          else ( DAC71_UPDATE_TRIES=1 sh $D/update.sh </dev/null >/dev/null 2>&1; rm -f $RUN/update.pid ) &
+          else ( DAC71_UPDATE_TRIES=1 DAC71_UPDATE_NOW=1 sh $D/update.sh </dev/null >/dev/null 2>&1; rm -f $RUN/update.pid ) &
                echo $! > $RUN/update.pid; echo "update: asked"; fi;;
   restart) m=$(mch_apply | sed -n 1p); vidinfo_stop; sleep 1
            [ ! -e $D/vidinfo.off ] && [ "$(vidinfo_who)" = stopped ] && { vidinfo_start; sleep 1; }
