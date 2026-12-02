@@ -1,0 +1,25 @@
+scene t14-levels-1
+return close
+box 0 0 300 120 400 ff202020
+box 1 120 300 120 400 ff212121
+box 2 240 300 120 400 ff222222
+box 3 360 300 120 400 ff232323
+box 4 480 300 120 400 ff242424
+box 5 600 300 120 400 ff252525
+box 6 720 300 120 400 ff262626
+box 7 840 300 120 400 ff272727
+box 8 960 300 120 400 ff282828
+box 9 1080 300 120 400 ff292929
+box 10 1200 300 120 400 ff2a2a2a
+box 11 1320 300 120 400 ff2b2b2b
+box 12 1440 300 120 400 ff2c2c2c
+box 13 1560 300 120 400 ff2d2d2d
+box 14 1680 300 120 400 ff2e2e2e
+box 15 1800 300 120 400 ff2f2f2f
+txt 0 80 40 1760 50 d1 ffffffff l t14: 16 boxes, grey 20..2f one level apart (no decoder): count the shades you can tell apart
+item 80 900 300 80 a
+item 500 900 300 80 b
+txt 1 80 900 300 80 d1 ffffffff c item a
+txt 2 500 900 300 80 d1 ffffffff c item b
+focus a
+hl ffffff00 4

@@ -760,7 +760,9 @@ static int op_lose(u32 *c) { SETVIS(c[2], 2); return 0; }
 static struct scene SC;
 static char tvbuf[16384];
 static u32 tv_frame, tv_wimg[TV_IMG], tv_wbox[TV_BOX], tv_wtxt[TV_TXT], tv_whl[4], tv_whf;
-static u32 tv_hftpl, tv_hfw, tv_hfh, tv_hfcol;     // the fill under a focused item of style f: its template
+// the focus fill / ring (one widget, under the texts): [0] style f's fill or pill, [1] the rounded ring around an item
+// without style; each its template and what it was made for (size, colour, radius, ring width)
+static struct { u32 tpl, w, h, col, r, t; } tv_hf[2];
 static struct { u32 tpl, w, h; char file[40]; } tv_ai[TV_IMG];
 static struct { u32 tpl, w, h, col; } tv_ab[TV_BOX];
 static struct { u32 font, col, align; } tv_at[TV_TXT];
@@ -840,24 +842,72 @@ static int tv_build(void)
     }
     return 0;
 }
-static void tv_hl(void)                          // the focused item's highlight: a frame around it, a fill under it, or none
+// The surface layout, found once by a probe (gl_layout): which byte of a pixel is its alpha, and whether the colour
+// bytes are premultiplied. -2 not probed yet, -1 the probe failed (the rounded shapes are then square).
+static int tv_ab_byte = -2, tv_ab_pre;
+static int tv_layout(void)
+{
+    if (tv_ab_byte != -2) return tv_ab_byte;
+    tv_ab_byte = -1;
+    u32 desc[10] = { 0 }, surf = 0, info[16] = { 0 }, c = gl_colour(0x12345678);
+    desc[0] = 4; desc[1] = 4; desc[2] = 0xc;
+    if (SURF_NEW(desc, &surf, "omenu", 0) || !surf) return -1;
+    if (SURF_FILL(GL_CTX, surf, &c, 1) == 0 && SURF_LOCK(GL_CTX, surf, 0, 0, info) == 0) {
+        if (info[4]) tv_ab_byte = gl_layout(*(volatile u32 *)info[4], &tv_ab_pre);
+        SURF_UNLOCK(surf, 0);
+    }
+    OBJ_FREE(surf);
+    return tv_ab_byte;
+}
+// a template of w x h in a colour, with the pixels outside the shape made transparent: kind 0 style f's pill (radius
+// r), 1 the ring (width t, outer radius r) around an item of (w - 2t) x (h - 2t). 0 if it cannot be made.
+static u32 tv_shape(u32 w, u32 h, u32 argb, int kind, i32 r, i32 t)
+{
+    u32 tpl = tv_tpl(w, h, argb), surf = 0, info[16] = { 0 };
+    int ab = tv_layout(), done = 0;
+    if (tpl && ab >= 0 && !TPL_SURF(tpl, &surf) && surf && !SURF_LOCK(GL_CTX, surf, 0, 0, info)) {
+        if (info[4]) { shape_apply((u32 *)info[4], info[7] / 4, (i32)w, (i32)h, kind, r, t, ab, tv_ab_pre); done = 1; }
+        SURF_UNLOCK(surf, 0);
+    }
+    if (!done && kind && tpl) { TPL_FREE(tpl); tpl = 0; }   // a ring that cannot be cut out: none (the square frame)
+    return tpl;                                  // a pill: square then
+}
+// [k]'s template for this size, colour and shape (made again when one of them changed); set as the widget's image
+static u32 tv_hf_get(int k, u32 w, u32 h, u32 col, u32 r, u32 t)
+{
+    if (!tv_hf[k].tpl || tv_hf[k].w != w || tv_hf[k].h != h || tv_hf[k].col != col || tv_hf[k].r != r || tv_hf[k].t != t) {
+        if (tv_hf[k].tpl) TPL_FREE(tv_hf[k].tpl);
+        tv_hf[k].tpl = r ? tv_shape(w, h, col, k, (i32)r, (i32)t) : tv_tpl(w, h, col);
+        tv_hf[k].w = w; tv_hf[k].h = h; tv_hf[k].col = col; tv_hf[k].r = r; tv_hf[k].t = t;
+    }
+    return tv_hf[k].tpl;
+}
+// The focused item's highlight: style f a fill of its rectangle under its texts (a pill with hlround), n nothing (the
+// server shows it), no style the frame around it (four widgets; a rounded ring with hlring / hlround, on the fill's
+// widget: it lies outside the item, over images and boxes).
+static void tv_hl(void)
 {
     if (tv_cur < 0 || (u32)tv_cur >= SC.nitems) { for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 2); SETVIS(tv_whf, 2); return; }
     const struct sc_item *it = &SC.item[tv_cur];
     for (u32 k = 0; k < sizeof(tv_focus); k++) tv_focus[k] = it->name[k];
-    if (it->style) {                             // f: a fill of the item's size under its texts; n: nothing (the server shows it)
+    i32 t = (i32)SC.hlw, ring = SC.hlring >= 0 ? SC.hlring : (i32)SC.hlround;
+    if (it->w <= 0 || it->h <= 0 || it->w > 1920 || it->h > 1080 || it->style == 'n') {
         for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 2);
-        if (it->style != 'f' || it->w <= 0 || it->h <= 0 || it->w > 1920 || it->h > 1080) { SETVIS(tv_whf, 2); return; }
-        if (!tv_hftpl || tv_hfw != (u32)it->w || tv_hfh != (u32)it->h || tv_hfcol != SC.hlfill) {
-            if (tv_hftpl) TPL_FREE(tv_hftpl);
-            tv_hftpl = tv_tpl((u32)it->w, (u32)it->h, SC.hlfill);
-            tv_hfw = (u32)it->w; tv_hfh = (u32)it->h; tv_hfcol = SC.hlfill;
-            if (!tv_hftpl) { SETVIS(tv_whf, 2); return; }
-            tv_icon(tv_whf, tv_hftpl);
-        }
-        tv_move(tv_whf, it->x, it->y, it->w, it->h);
-        SETVIS(tv_whf, 0);
+        SETVIS(tv_whf, 2);
         return;
+    }
+    if (it->style == 'f' || (ring > 0 && tv_layout() >= 0)) {
+        int k = it->style == 'f' ? 0 : 1;
+        u32 w = (u32)it->w + (k ? 2 * (u32)t : 0), h = (u32)it->h + (k ? 2 * (u32)t : 0);
+        u32 r = k ? (u32)ring : SC.hlround, tpl = tv_hf_get(k, w, h, k ? SC.hlcol : SC.hlfill, r, k ? (u32)t : 0);
+        if (tpl || !k) {
+            for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 2);
+            if (!tpl) { SETVIS(tv_whf, 2); return; }
+            tv_icon(tv_whf, tpl);
+            tv_move(tv_whf, it->x - (k ? t : 0), it->y - (k ? t : 0), (i32)w, (i32)h);
+            SETVIS(tv_whf, 0);
+            return;
+        }
     }
     SETVIS(tv_whf, 2);
     if (!tv_hltpl[0] || tv_hlcol != SC.hlcol) {
@@ -865,7 +915,6 @@ static void tv_hl(void)                          // the focused item's highlight
         tv_hltpl[0] = tv_tpl(1920, 16, SC.hlcol); tv_hltpl[1] = tv_tpl(16, 1080, SC.hlcol); tv_hlcol = SC.hlcol;
         tv_icon(tv_whl[0], tv_hltpl[0]); tv_icon(tv_whl[1], tv_hltpl[0]); tv_icon(tv_whl[2], tv_hltpl[1]); tv_icon(tv_whl[3], tv_hltpl[1]);
     }
-    i32 t = (i32)SC.hlw;
     tv_move(tv_whl[0], it->x - t, it->y - t, it->w + 2 * t, t);
     tv_move(tv_whl[1], it->x - t, it->y + it->h, it->w + 2 * t, t);
     tv_move(tv_whl[2], it->x - t, it->y, t, it->h);
@@ -896,8 +945,25 @@ static i32 tv_png_order(u32 surf, u32 w, u32 h)
     SURF_UNLOCK(surf, 0);
     return 0;
 }
+// "probe <slot> <x> <y>": when the slot's image is decoded, its pixel at x, y of the slot read back from the scratch
+// surface (the decoder's output) and from the template (after the stretch), as little-endian words, into probe.txt
+// in the run folder: "probe <slot> <x> <y> decoded <word> slot <word>" (the banding question: 8 bits kept or not)
+static char tv_pbuf[TV_PROBE * 48];
+static u32 tv_pn;
+static u32 tv_px(u32 surf, u32 x, u32 y)
+{
+    u32 info[16] = { 0 }, v = 0;
+    if (SURF_LOCK(GL_CTX, surf, 0, 0, info)) return 0;
+    if (info[4]) v = *(volatile u32 *)(info[4] + y * info[7] + 4 * x);
+    SURF_UNLOCK(surf, 0);
+    return v;
+}
+static void tv_pput(const char *s) { while (*s && tv_pn < sizeof(tv_pbuf) - 1) tv_pbuf[tv_pn++] = *s++; }
+static void tv_pnum(u32 v) { char b[12]; int k = 11; b[k] = 0; do { u32 q = udiv(v, 10); b[--k] = (char)('0' + v - q * 10); v = q; } while (v && k); tv_pput(b + k); }
+static void tv_pword(u32 v) { char b[9]; hex8(b, v); b[8] = 0; tv_pput(b); }
 static i32 tv_img(int n)
 {
+    u32 pdec[TV_PROBE] = { 0 };
     struct sc_img *x = &SC.img[n];
     char p[128];
     u32 himg = 0, w = 0, h = 0, surf = 0, tmp = 0, info[24] = { 0 }, zero = 0;
@@ -937,10 +1003,16 @@ static i32 tv_img(int n)
         if (!sh) sh = 1;
     }
     if ((r = TPL_SURF(tv_ai[n].tpl, &surf)) != 0 || !surf) { OBJ_FREE(tmp); return tv_img_code(n, 3, r); }
+    for (u32 k = 0; k < SC.nprobe; k++) if (SC.probe[k].slot == (u32)n && SC.probe[k].x < (u32)x->w && SC.probe[k].y < (u32)x->h)
+        pdec[k] = tv_px(tmp, sx + udiv(SC.probe[k].x * sw, (u32)x->w), sy + udiv(SC.probe[k].y * sh, (u32)x->h));
     SURF_FILL(GL_CTX, surf, &zero, 1);
     r = STRETCH(GL_CTX, surf, tmp, 0, 0, (u32)x->w, (u32)x->h, (i32)sx, (i32)sy, sw, sh, 1);
     GPU_FLUSH(GL_CTX);                           // (as x_glib_surface_lock does first) before the scratch surface goes
     OBJ_FREE(tmp);
+    for (u32 k = 0; k < SC.nprobe; k++) if (SC.probe[k].slot == (u32)n && SC.probe[k].x < (u32)x->w && SC.probe[k].y < (u32)x->h) {
+        tv_pput("probe "); tv_pnum((u32)n); tv_pput(" "); tv_pnum(SC.probe[k].x); tv_pput(" "); tv_pnum(SC.probe[k].y);
+        tv_pput(" decoded "); tv_pword(pdec[k]); tv_pput(" slot "); tv_pword(tv_px(surf, SC.probe[k].x, SC.probe[k].y)); tv_pput("\n");
+    }
     tv_icon(tv_wimg[n], tv_ai[n].tpl);
     if (r) return tv_img_code(n, 5, r);
     H.tv_imgs++;
@@ -960,6 +1032,7 @@ static void tv_clock(void)                       // the texts that show the cloc
 }
 static void tv_apply(void)                       // a new scene: every slot as it says
 {
+    tv_pn = 0;
     for (int i = 0; i < TV_IMG; i++) {
         struct sc_img *x = &SC.img[i];
         if (!x->on) { SETVIS(tv_wimg[i], 2); continue; }
@@ -970,6 +1043,17 @@ static void tv_apply(void)                       // a new scene: every slot as i
         }
         tv_move(tv_wimg[i], x->x, x->y, x->w, x->h);
         SETVIS(tv_wimg[i], tv_ai[i].tpl ? 0 : 2);
+    }
+    if (tv_pn) {                                 // the probes' answers (only when their slots were decoded)
+        char p[96];
+        // and WGL's canvases (_new_canvas 0x6b79a0: the list at 0x12b152c, next +0x1c; width +0x24, height +0x28,
+        // colour mode +0x2c, 0xc ARGB8888 as the media centre's resume sets it, 0x95ee10): what the page is drawn on
+        u32 cv = *(volatile u32 *)0x012b152c;
+        for (int k = 0; k < 4 && cv; k++, cv = *(volatile u32 *)(cv + 0x1c)) {
+            tv_pput("canvas "); tv_pnum(*(volatile u32 *)(cv + 0x2c)); tv_pput(" ");
+            tv_pnum(*(volatile u32 *)(cv + 0x24)); tv_pput(" "); tv_pnum(*(volatile u32 *)(cv + 0x28)); tv_pput("\n");
+        }
+        if (!pjoin(p, sizeof(p), H.run, "probe.txt")) { i32 fd = sys_open(p, O_WRCT, 0644); if (fd >= 0) { sys_write(fd, tv_pbuf, tv_pn); sys_close(fd); } }
     }
     for (int i = 0; i < TV_BOX; i++) {
         struct sc_box *x = &SC.box[i];

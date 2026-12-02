@@ -1,0 +1,19 @@
+scene t15-ramp-png-1
+return close
+get ramp-1920.png /api/tv/img/ramp-1920.png
+img 0 0 0 1920 1080 ramp-1920.png
+probe 0 0 200
+probe 0 8 200
+probe 0 960 200
+probe 0 1919 200
+probe 0 0 800
+probe 0 500 800
+probe 0 1000 800
+probe 0 1919 800
+txt 0 80 40 1760 50 d1 ffffffff l t15: PNG ramps 0..255 (top) and 10..60 (bottom); probe.txt: the pixels read back
+item 80 900 300 80 a
+item 500 900 300 80 b
+txt 1 80 900 300 80 d1 ffffffff c item a
+txt 2 500 900 300 80 d1 ffffffff c item b
+focus a
+hl ffffff00 4

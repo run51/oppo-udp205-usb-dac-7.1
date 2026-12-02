@@ -43,6 +43,9 @@ transparent .. ff opaque). Text: UTF-8, the rest of the line, at most 199 bytes.
 | `focus <name>` | | the focused item when this scene comes; if absent, the item focused before (same name) stays, else the first |
 | `hl <colour> <width>` | width 1..16 px | the focus frame (default `ffffffff 4`), drawn outside the item's rectangle |
 | `hlfill <colour>` | | the fill under a focused item of style `f` (default `40ffffff`), over images and boxes, under texts |
+| `hlround <px>` | 0..540 (patch 1.5) | the corner radius of style `f`'s fill: a rounded pill of the item's size, radius min(h / 2, hlround), antialiased; 0 (default) square corners |
+| `hlring <px>` | 0..540 (patch 1.5) | the outer corner radius of the frame around a focused item without style: drawn as one rounded ring of width `hl`'s width outside the item (inner radius hlring − width), over images and boxes, under texts; default: `hlround`; 0 the four-sided square frame |
+| `probe <slot> <x> <y>` | ≤ 8 (patch 1.5) | diagnosis: when the image slot is decoded, its pixel at x, y of the slot is read back from the decoder's output and from the slot, into `probe.txt` in the helper's folder (`/tmp/oppo-dac71`), with the colour mode and size of WGL's canvases |
 | `return close` / `return server` | | RETURN closes the page (default), or goes to the server as `back` |
 | `pngopt <0\|1\|2>` | | the PNG decoder's option (`info[8]`) for this scene's PNG files; default 1, as OPPO's own PNG decoding (DLNA covers, WGL templates from a file); for the TV colour tests |
 | `pngorder <order>` | four of `a r g b` | the byte order, from the lowest address, of the pixels the PNG decoder writes, put right by the CPU after decoding (e.g. `argb`); default none; for the TV colour tests |
@@ -75,6 +78,8 @@ that the scene does not name is hidden.
 items (`a`, `b`) for the focus frame. Serve them one at a time and read `sh omenu.sh status` after each: `images
 <decoded>/<last error>` should say `1/0` (`0/0` for t01, `2/0` for t08 / t09), `keys` count the presses.
 t03 / t04 / t06 are the colour tests: red, green, blue quarters and a white one (alpha 128 in the PNG) over grey.
+`t14-levels` (16 boxes one grey level apart, no decoder), `t15-ramp-png` and `t16-ramp-jpg` (grey ramps, with probes)
+are the banding tests; `t17-round` the rounded focus (pills on rows and a button, rings on two covers).
 
 ## Calibration scene (for the first TV session)
 

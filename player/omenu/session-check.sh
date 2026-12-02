@@ -27,6 +27,7 @@ echo "-- last.log:"; cat $D/last.log 2>/dev/null
 echo "-- menu.log:"; cat $D/menu.log 2>/dev/null
 echo "-- menu.status:"; cat $RUN/menu.status 2>/dev/null
 echo "-- tv: $(ls -l $RUN/tv 2>/dev/null | tail -n +2 | awk '{print $NF "(" $5 ")"}' | tr '\n' ' ')"; sed -n '1,3p' $RUN/tv/scene.txt 2>/dev/null
+echo "-- probe.txt:"; cat $RUN/probe.txt 2>/dev/null
 echo "-- helper.log (last 15):"; awk '{a[NR]=$0} END {for (i = NR > 15 ? NR - 14 : 1; i <= NR; i++) print a[i]}' $RUN/helper.log 2>/dev/null
 echo "-- dvmkv.log (xtmenu, message):"; grep -E "xtmenu|message|not loaded" $DV/dvmkv.log 2>/dev/null
 echo "-- processes: $(for f in $(grep -l -e vidinfo -e dac71 /proc/[0-9]*/cmdline 2>/dev/null); do c=$( { tr '\0' ' ' < $f; } 2>/dev/null); case "$c" in */vidinfo\ serve*|sh\ $D/dac71.sh*) p=${f#/proc/}; printf '[%s %s] ' ${p%/cmdline} "$c";; esac; done)"

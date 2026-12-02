@@ -37,7 +37,7 @@ XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
 # image library (open, size, decode, close), surfaces and image templates on them, WGL's default proc and focus,
 # a_amb_pause_app, Setup's text widgets and frames with their own proc, what WGL makes of a text's size bits and of an
 # icon's foreground / background images, Setup's key messages, the graphics engine's stretch, flush and surface
-# lock, the PNG decoder's option
+# lock, the PNG decoder's option, WGL's canvas list and the media centre's canvas mode
 FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea707bb462c
 0x7384cc:4:8f8864c066528789a4678b5e9b1c5cc9 0x7382f0:4:964b9281e740bbf5bb9145d1fc2dd711
 0x7383c8:4:9655881e40ea182bd58d3ab3532ed5fb 0x7384d0:4:0c13236aaac518a395f048427147d4cc
@@ -89,7 +89,8 @@ FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea
 0x81c186:112:7a3c4baeb1b2df6886341396ab406f70 0x4e15f0:64:981e9ad0d5b632904133ba1e4a231550
 0x4d3944:64:cefdba444c7a0a9a2e4c4cdee0c6b36b 0x4d64d4:64:c8c514de70704f42a4e5b4af5344649a
 0x4d66bc:64:9704c3c486bc3623d1b95901160bbc6c 0x4d4dfc:128:ea0f93f8c37c5b4af219be7c5b64490b
-0x5047c8:48:cd8b122ef4a20bd39578a4f382a49e17"
+0x5047c8:48:cd8b122ef4a20bd39578a4f382a49e17 0x6af9a0:100:6efbfdaa838b78f72b5c53f534c0391f
+0x956dfa:26:37039ba2896e80f252c5d47806873884"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 case "$CMD" in

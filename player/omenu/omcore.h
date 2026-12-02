@@ -377,6 +377,7 @@ static i32 fix_win(i32 sel) { return sel == HM_COLS - 1 ? 1 : sel >= 0 && sel < 
 #define TV_TXT 64
 #define TV_ITEM 64
 #define TV_TEXT 200
+#define TV_PROBE 8
 struct sc_img { u8 on; i32 x, y, w, h, sx, sy, sw, sh; char file[40]; };
 struct sc_box { u8 on, bar; i32 x, y, w, h; u32 col; };
 struct sc_txt { u8 on, font, align, timed; i32 x, y, w, h; u32 col; char text[TV_TEXT]; };
@@ -387,6 +388,10 @@ struct scene {
     u32 hlfill;                   // "hlfill": the colour of the fill under a focused item of style f (default 40ffffff)
     u32 pngopt;                   // "pngopt": the PNG decoder's option (info[8]), 1 by default
     u8 pngmap[4];                 // "pngorder": byte i of a decoded PNG pixel goes to byte pngmap[i]; pngmap[0] 0xff: as is
+    u32 hlround;                  // "hlround": the corner radius of style f's fill (min(h / 2, hlround)), 0 square
+    i32 hlring;                   // "hlring": the outer corner radius of the frame around an item without style; -1: hlround
+    u32 nprobe;                   // "probe <slot> <x> <y>": pixels read back after decoding (probe.txt in the run folder)
+    struct { u32 slot, x, y; } probe[TV_PROBE];
     struct sc_img img[TV_IMG];
     struct sc_box box[TV_BOX];
     struct sc_txt txt[TV_TXT];
@@ -456,6 +461,7 @@ static int is_png(const char *f)                 // the file name ends in .png (
 static void scene_clear(struct scene *s)
 {
     memset(s, 0, sizeof(*s)); s->hlcol = 0xffffffff; s->hlw = 4; s->hlfill = 0x40ffffff; s->pngopt = 1; s->pngmap[0] = 0xff;
+    s->hlring = -1;
 }
 static int parse_scene(const char *buf, struct scene *s)
 {
@@ -511,6 +517,11 @@ static int parse_scene(const char *buf, struct scene *s)
             else if (!scmp(t[0], "hl")) { s->hlcol = hex32(t[1]); s->hlw = atou(t[2]); if (s->hlw < 1 || s->hlw > 16) s->hlw = 4; }
             else if (!scmp(t[0], "pngopt") && t[1][0] >= '0' && t[1][0] <= '2' && !t[1][1]) s->pngopt = (u32)(t[1][0] - '0');
             else if (!scmp(t[0], "pngorder") && png_order(t[1], s->pngmap)) s->pngmap[0] = 0xff;
+            else if (!scmp(t[0], "hlround") && t[1][0]) { s->hlround = atou(t[1]); if (s->hlround > 540) s->hlround = 540; }
+            else if (!scmp(t[0], "hlring") && t[1][0]) { s->hlring = (i32)atou(t[1]); if (s->hlring > 540) s->hlring = 540; }
+            else if (!scmp(t[0], "probe") && t[3][0] && s->nprobe < TV_PROBE && n < TV_IMG) {
+                s->probe[s->nprobe].slot = n; s->probe[s->nprobe].x = atou(t[2]); s->probe[s->nprobe].y = atou(t[3]); s->nprobe++;
+            }
         }
         p = *e ? e + 1 : e;
     }
@@ -609,3 +620,78 @@ static const char *tv_keyword(u32 k)
 }
 // an image error for H.tv_img_err: -(slot * 1000 + step * 100 + the image library's own code, 0..99)
 static i32 tv_img_code(u32 slot, u32 step, i32 r) { u32 c = r < 0 && r > -100 ? (u32)-r : r ? 99 : 0; return -(i32)(slot * 1000 + step * 100 + c); }
+
+// ---- the rounded focus shapes (style f's pill, the ring around a cover) ---------------------------------------------
+// Drawn into a template filled with the colour, by scaling each pixel's alpha with the shape's coverage (0..255);
+// edges antialiased over one pixel (the distance to the corner circle, in 1/16 pixel).
+static u32 isqrt(u32 v) { u32 r = 0, b = 1u << 30; while (b > v) b >>= 2; while (b) { if (v >= r + b) { v -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return r; }
+// coverage of pixel (x, y) by a w x h rectangle with corners of radius r (at most half its sides), 0..255
+static u32 rr_cov(i32 x, i32 y, i32 w, i32 h, i32 r)
+{
+    if (x < 0 || y < 0 || x >= w || y >= h) return 0;
+    if (r > w / 2) r = w / 2;
+    if (r > h / 2) r = h / 2;
+    if (r <= 0) return 255;
+    i32 cx = x < r ? r : x >= w - r ? w - r : -1, cy = y < r ? r : y >= h - r ? h - r : -1;
+    if (cx < 0 || cy < 0) return 255;                 // not in a corner square
+    i32 dx = cx * 16 - (x * 16 + 8), dy = cy * 16 - (y * 16 + 8);
+    i32 d = (i32)isqrt((u32)(dx * dx + dy * dy)), c = r * 16 + 8 - d;
+    return c <= 0 ? 0 : c >= 16 ? 255 : (u32)(c * 255) >> 4;
+}
+// style f's pill: the item's w x h, radius min(h / 2, round); the ring: (w + 2t) x (h + 2t), outer radius ro, inner
+// (the item's rectangle) radius ro - t, transparent inside
+static u32 pill_cov(i32 x, i32 y, i32 w, i32 h, i32 round) { return rr_cov(x, y, w, h, round); }
+static u32 ring_cov(i32 x, i32 y, i32 w, i32 h, i32 t, i32 ro)
+{
+    u32 o = rr_cov(x, y, w + 2 * t, h + 2 * t, ro), i = rr_cov(x - t, y - t, w, h, ro - t > 0 ? ro - t : 0);
+    return (o * (255 - i) + 127) / 255;
+}
+// the surface's pixel layout, from a probe: a surface filled with a = 0x12 r = 0x34 g = 0x56 b = 0x78 and read back as
+// a little-endian word. Returns the alpha byte's index (0..3, -1 if not one byte), *premul 1 when the colour bytes are
+// the colour times alpha (all three under 0x12) rather than the colour itself (0x34 0x56 0x78)
+static int gl_layout(u32 word, int *premul)
+{
+    int a = -1, n = 0, small = 0, plain = 0;
+    for (int i = 0; i < 4; i++) {
+        u32 b = word >> (8 * i) & 0xff;
+        if (b == 0x12) { a = i; n++; }
+        else if (b < 0x12) small++;
+        else if (b == 0x34 || b == 0x56 || b == 0x78) plain++;
+    }
+    if (n != 1 || (small != 3 && plain != 3)) return -1;
+    *premul = small == 3;
+    return a;
+}
+// a pixel with its alpha (byte ab) scaled by cov (0..255); premultiplied: the colour bytes too
+static u32 px_scale(u32 v, int ab, int premul, u32 cov)
+{
+    if (cov >= 255) return v;
+    u32 r = 0;
+    for (int i = 0; i < 4; i++) {
+        u32 b = v >> (8 * i) & 0xff;
+        if (i == ab || premul) b = (b * cov + 127) / 255;
+        r |= b << (8 * i);
+    }
+    return r;
+}
+// the shape put on a w x h template's pixels (pitch in words): kind 0 the pill of radius r, 1 the ring of width t and
+// outer radius r; only the corners (and a ring's inside) are touched, every other pixel is whole
+static void shape_apply(u32 *px0, u32 pitch, i32 w, i32 h, int kind, i32 r, i32 t, int ab, int premul)
+{
+    i32 iw = w - 2 * t, ih = h - 2 * t, rr = r;
+    if (rr > w / 2) rr = w / 2;
+    if (rr > h / 2) rr = h / 2;
+    for (i32 y = 0; y < h; y++) {
+        u32 *px = px0 + (u32)y * pitch;
+        i32 corner = y < rr + 1 || y >= h - rr - 1;
+        if (!corner && (!kind || y < t || y >= h - t)) continue;      // a whole row (a ring's top and bottom bands)
+        for (i32 x = 0; x < w; x++) {
+            u32 cov;
+            if (!kind) { if (x > rr && x < w - rr - 1) continue; cov = pill_cov(x, y, w, h, rr); }
+            else if (!corner) { if (x < t || x >= w - t) continue; cov = 0; }   // a ring's sides, and its inside
+            else cov = ring_cov(x, y, iw, ih, t, rr);
+            px[x] = px_scale(px[x], ab, premul, cov);
+        }
+    }
+}
+static void hex8(char *d, u32 v) { for (int i = 0; i < 8; i++) { u32 c = v >> (28 - 4 * i) & 15; d[i] = (char)(c < 10 ? '0' + c : 'a' + c - 10); } }

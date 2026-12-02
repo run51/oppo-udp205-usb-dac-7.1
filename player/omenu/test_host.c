@@ -322,6 +322,52 @@ static void test_tv(void)
     parse_scene("pngorder rgbb\n", &sc); CHECK(sc.pngmap[0] == 0xff);
     parse_scene("pngorder abgrx\n", &sc); CHECK(sc.pngmap[0] == 0xff);
     CHECK(is_png("a.png") && is_png("B.PNG") && !is_png(".png") && !is_png("a.jpg") && !is_png("apng"));
+    // the rounded focus: scene lines, coverage, the surface layout probe, the shapes on a pixel buffer
+    parse_scene("hlround 40\nprobe 0 10 20\nprobe 3 1919 5\nprobe 30 1 1\n", &sc);
+    CHECK(sc.hlround == 40 && sc.hlring == -1 && sc.nprobe == 2 && sc.probe[1].slot == 3 && sc.probe[1].x == 1919);
+    parse_scene("hlround 900\nhlring 12\n", &sc); CHECK(sc.hlround == 540 && sc.hlring == 12 && sc.nprobe == 0);
+    parse_scene("", &sc); CHECK(sc.hlround == 0 && sc.hlring == -1);
+    CHECK(isqrt(0) == 0 && isqrt(15) == 3 && isqrt(16) == 4 && isqrt(1000000) == 1000 && isqrt(0xffffffffu) == 65535);
+    CHECK(rr_cov(0, 0, 100, 40, 0) == 255 && rr_cov(-1, 0, 100, 40, 0) == 0 && rr_cov(100, 0, 100, 40, 8) == 0);
+    CHECK(rr_cov(0, 0, 100, 40, 20) == 0 && rr_cov(50, 0, 100, 40, 20) == 255 && rr_cov(20, 20, 100, 40, 20) == 255);
+    CHECK(rr_cov(0, 20, 100, 40, 20) == 255 && rr_cov(99, 39, 100, 40, 20) == 0 && rr_cov(5, 5, 100, 40, 20) == 0);
+    { u32 c = rr_cov(6, 5, 100, 40, 20); CHECK(c > 0 && c < 255); }             // on the curve: partly covered
+    CHECK(rr_cov(0, 0, 100, 40, 500) == 0 && rr_cov(0, 20, 100, 40, 500) == 255);   // radius clamped to h / 2
+    // symmetric corners
+    for (int y = 0; y < 40; y++) for (int x = 0; x < 100; x++)
+        if (rr_cov(x, y, 100, 40, 17) != rr_cov(99 - x, 39 - y, 100, 40, 17)) { CHECK(0); y = 40; break; }
+    // the ring: outside the item only (transparent over it), whole on its sides
+    CHECK(ring_cov(50, 50, 100, 100, 4, 12) == 0 && ring_cov(1, 50, 100, 100, 4, 12) == 255 && ring_cov(50, 1, 100, 100, 4, 12) == 255);
+    CHECK(ring_cov(0, 0, 100, 100, 4, 12) == 0 && ring_cov(105, 50, 100, 100, 4, 12) == 255 && ring_cov(103, 50, 100, 100, 4, 12) == 0);
+    { int pm = 9; CHECK(gl_layout(0x12345678u, &pm) == 3 && pm == 0); }        // ARGB8888, colour as is
+    { int pm = 9; CHECK(gl_layout(0x78563412u, &pm) == 0 && pm == 0); }        // alpha first
+    { int pm = 9; CHECK(gl_layout(0x12040608u, &pm) == 3 && pm == 1); }        // premultiplied
+    { int pm = 9; CHECK(gl_layout(0x34345678u, &pm) == -1 && gl_layout(0u, &pm) == -1 && gl_layout(0x12121212u, &pm) == -1); }
+    CHECK(px_scale(0x80ffffffu, 3, 0, 255) == 0x80ffffffu && px_scale(0x80ffffffu, 3, 0, 0) == 0x00ffffffu);
+    CHECK(px_scale(0x80ffffffu, 3, 0, 128) == 0x40ffffffu && px_scale(0x80804020u, 3, 1, 128) == 0x40402010u);
+    {   // shape_apply touches exactly what the coverage says (pill and ring, odd sizes, radius above half a side)
+        static u32 buf[60 * 64];
+        const int K[3][5] = { { 0, 57, 23, 30, 0 }, { 1, 60, 41, 9, 4 }, { 1, 33, 64, 2, 5 } };
+        for (int c = 0; c < 3; c++) {
+            int kind = K[c][0], w = K[c][1], h = K[c][2], r = K[c][3], t = K[c][4], bad = 0;
+            for (int i = 0; i < 60 * 64; i++) buf[i] = 0xc0102030u;
+            shape_apply(buf, 60, w, h, kind, r, t, 3, 0);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                u32 cov = kind ? ring_cov(x, y, w - 2 * t, h - 2 * t, t, r) : pill_cov(x, y, w, h, r);
+                if (buf[y * 60 + x] != px_scale(0xc0102030u, 3, 0, cov)) bad++;
+            }
+            CHECK(bad == 0);
+        }
+    }
+    { char b8[9] = { 0 }; hex8(b8, 0x0a1b2c3du); CHECK(!strcmp(b8, "0a1b2c3d")); }
+    // the banding and rounded-focus TV scenes
+    readfile("tvsample/t14-levels.txt", b, sizeof(b));
+    CHECK(parse_scene(b, &sc) > 16 && sc.box[15].on && sc.box[15].col == 0xff2f2f2fu && !sc.img[0].on);
+    readfile("tvsample/t15-ramp-png.txt", b, sizeof(b));
+    CHECK(parse_scene(b, &sc) > 9 && sc.nprobe == 8 && sc.probe[7].x == 1919 && sc.probe[7].y == 800 && sc.img[0].w == 1920);
+    readfile("tvsample/t16-ramp-jpg.txt", b, sizeof(b)); CHECK(parse_scene(b, &sc) > 9 && sc.nprobe == 8);
+    readfile("tvsample/t17-round.txt", b, sizeof(b));
+    CHECK(parse_scene(b, &sc) > 9 && sc.hlround == 40 && sc.hlring == 12 && sc.nitems == 5 && sc.item[0].style == 'f' && !sc.item[3].style);
     // items, focus, the arrows; slots out of range, paths out of the folder, a cut UTF-8 sequence, return server
     parse_scene("scene 2\nreturn server\nitem 100 100 200 200 a1\nitem 400 100 200 200 a2\nitem 700 100 200 200 a3\n"
                 "item 100 400 200 200 b1\nitem 400 400 200 200 b2\nfocus a2\nhl ff00ff00 6\n"

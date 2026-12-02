@@ -99,7 +99,8 @@ highlight widgets, made the first time the page opens (from the top down: on scr
 container is on top, so the focus frame is made first and the image slots last); Setup's own frames are hidden while it
 shows. Images and solid colours are image templates set as the icons' foreground image; an image file is decoded
 whole, at its own size, into a scratch surface, then cropped and scaled into its slot by the graphics engine; texts
-have room for 512 characters. The keys
+have room for 512 characters. The focus's rounded shapes (`hlround`, `hlring`) are templates filled with the colour
+whose pixels outside the shape get their alpha scaled down by the CPU (the alpha byte found once by a probe fill). The keys
 are taken in Setup's message handler, before Setup (it passes only a few keys on to the focused widget): the arrows,
 OK, RETURN, the transport and colour keys; every other key is Setup's as before.
 The menu's region is 128 KiB (it was 64).
@@ -120,7 +121,7 @@ runs (at most until 240 s of uptime).
 ## What it changes in the player's memory
 
 All of it is in the running player program only, and every place is checked against the program first
-(`omenu.sh`: 103 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
+(`omenu.sh`: 105 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
 
 | Where | What |
 |---|---|
@@ -210,7 +211,7 @@ the highlight and the row go, the row-position check). `fp.py make|check <progra
 fingerprints (run it with `python3 -I`: the program file is not ours).
 
 Checked so far, without changing anything on a player:
-- all 103 fingerprints against the RU 65-0131 jailbreak program, the 97 of patch 1.5's first build also against
+- all 105 fingerprints against the RU 65-0131 jailbreak program, the 97 of patch 1.5's first build also against
   the program running on a UDP-205 (jb_overlay's copy, the same file), and every value the menu relies on before it acts (the `nanosleep` slot,
   the free `.bss` tail and region, Setup's record, Extras's header, the list's window, the free menu ids, the
   application manager's app on top);

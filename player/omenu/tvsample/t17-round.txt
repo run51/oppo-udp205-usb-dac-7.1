@@ -1,0 +1,20 @@
+scene t17-round-1
+return close
+get q-172.jpg /api/tv/img/q-172.jpg
+hlround 40
+hlring 12
+hlfill 40ffffff
+box 0 0 100 1920 980 ff303040
+img 0 1200 300 172 172 q-172.jpg
+img 1 1450 300 172 172 q-172.jpg
+txt 0 80 40 1760 50 d1 ffffffff l t17: rounded focus: rows are pills (hlround 40), covers get a ring (hlring 12); move with the arrows
+item 100 300 800 80 row1 f
+item 100 400 800 80 row2 f
+item 100 520 300 60 btn f
+txt 1 120 300 760 80 d1 ffffffff l Row one (pill)
+txt 2 120 400 760 80 d1 ffffffff l Row two (pill)
+txt 3 100 520 300 60 d1 ffffffff c Button
+item 1200 300 172 172 cover1
+item 1450 300 172 172 cover2
+focus row1
+hl ffffffff 4

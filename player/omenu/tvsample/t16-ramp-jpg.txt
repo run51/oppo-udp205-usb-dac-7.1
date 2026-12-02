@@ -1,0 +1,19 @@
+scene t16-ramp-jpg-1
+return close
+get ramp-1920.jpg /api/tv/img/ramp-1920.jpg
+img 0 0 0 1920 1080 ramp-1920.jpg
+probe 0 0 200
+probe 0 8 200
+probe 0 960 200
+probe 0 1919 200
+probe 0 0 800
+probe 0 500 800
+probe 0 1000 800
+probe 0 1919 800
+txt 0 80 40 1760 50 d1 ffffffff l t16: the same ramps as JPEG (quality 95, no chroma subsampling); probe.txt
+item 80 900 300 80 a
+item 500 900 300 80 b
+txt 1 80 900 300 80 d1 ffffffff c item a
+txt 2 500 900 300 80 d1 ffffffff c item b
+focus a
+hl ffffff00 4

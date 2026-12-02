@@ -80,6 +80,9 @@ PLACES = [
     (0x4de4d4, 64, "x_glib_surface_lock"), (0x4de6bc, 64, "x_glib_surface_unlock"),
     (0x4dcdfc, 0x80, "surface lock info (mode, -, planes, then address, CPU address, -, -, pitch)"),
     (0x50c7c8, 0x30, "PNG decoder: info[0] & 8 -> info[8] (0 / 1 / 2) to the driver"),
+    # probes: WGL's canvas list and fields; the media centre's resume setting the canvas to ARGB8888 1920 x 1080
+    (0x6b79a0, 0x64, "_new_canvas: the canvas list (0x12b152c, next +0x1c), size +0x24 / +0x28, colour mode +0x2c"),
+    (0x95edfa, 0x1a, "media centre's resume: x_wgl_set_canvas_colormode(canvas, plane, 0xc, 0, 1920, 1080)"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)
