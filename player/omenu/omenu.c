@@ -1115,10 +1115,14 @@ static int tv_read(void)                         // the scene file into SC; 1 if
     for (u32 k = 0; k < sizeof(tv_seq); k++) tv_seq[k] = SC.seq[k];
     return 1;
 }
+static u32 tv_age;                               // seconds since the scene in SC came (the server sends a scene again
+                                                 // only when something else changed: its "time" stays what it was then)
 static void tv_sync(int force)                  // the clock from the scene: at once, or when it is 2 s off
 {
-    i32 d = (i32)SC.el - (i32)tv_el;
-    if (force || d > 2 || d < -2 || SC.play != tv_play || SC.du != tv_du) { tv_el = SC.el; tv_du = SC.du; tv_play = SC.play; }
+    u32 want = SC.el + (SC.play ? tv_age : 0);   // where the scene's clock is now (seen on the TV: compared with the
+    if (SC.du && want > SC.du) want = SC.du;     // scene's own, the clock went back to it every 2 s)
+    i32 d = (i32)want - (i32)tv_el;
+    if (force || d > 2 || d < -2 || SC.play != tv_play || SC.du != tv_du) { tv_el = want; tv_du = SC.du; tv_play = SC.play; }
 }
 static u32 tv_q;                                 // quarter seconds
 static void tv_tick(void)                        // Setup's thread, 4 times a second while the page is shown
@@ -1128,8 +1132,9 @@ static void tv_tick(void)                        // Setup's thread, 4 times a se
         tv_q = 0;
         if (++tv_alive >= 10) { tv_alive = 0; tv_req("on", lang() == 2 ? "fr" : "en"); }
         if (tv_play && (!tv_du || tv_el < tv_du)) { tv_el++; ch = 1; }
+        tv_age++;
     }
-    if (tv_read()) { tv_apply(); tv_sync(1); ch = 1; }
+    if (tv_read()) { tv_age = 0; tv_apply(); tv_sync(1); ch = 1; }
     else if (sec) { u32 e = tv_el; tv_sync(0); ch |= e != tv_el; }
     if (!ch) return;
     tv_clock();
@@ -1147,7 +1152,7 @@ static int tv_open(int from_tile)
     SETVIS(tv_frame, 0);
     SETFOCUS(tv_frame, 0);
     if (tv_read()) tv_apply();
-    tv_sync(1); tv_clock();
+    tv_age = 0; tv_sync(1); tv_clock();
     REPAINT(GW(0x18), 0, 0);
     tick_stop(); tick_start();                   // 4 times a second while the page is on
     H.tv_opens++;
