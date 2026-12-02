@@ -21,6 +21,7 @@ static const u16 *const T_LABEL[NOPT][NLANG] = {
     L2(u"Patch Version", u"Version du patch"),
     L2(u"USB DAC Firmware", u"Firmware de l’USB DAC"),
     L2(u"Update Server", u"Serveur des mises à jour"),   /* app=music: T_SRV_MUSIC */
+    L2(u"Now Playing", u"En cours"),
 };
 static const u16 *const T_SRV_MUSIC[NLANG] = L2(u"OPPO Music Server", u"Serveur OPPO Music");
 static const u16 *const T_HELP[NOPT][NLANG] = {
@@ -40,7 +41,10 @@ static const u16 *const T_HELP[NOPT][NLANG] = {
        u"Récepteur XMOS de l’USB DAC (3.x : multicanal)"),
     L2(u"Server this patch updates from",
        u"Serveur d’où viennent les mises à jour du patch"),
+    L2(u"What OPPO Music plays, full screen (Return: back)",
+       u"Ce que joue OPPO Music, en plein écran (Retour : revenir)"),
 };
+static const u16 *const T_OPEN[NLANG] = L2(u"Open", u"Ouvrir");
 // the vidinfo row when oppo-dv-mkv's vidinfo serves port 8436: ours never starts then, so the row is read-only
 static const u16 *const T_VIDDV[NLANG] = L2(u"Provided by oppo-dv-mkv: nothing to set here",
                                             u"Fourni par oppo-dv-mkv : rien à régler ici");

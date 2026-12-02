@@ -114,6 +114,29 @@ typedef int i32;
 #define WGL_CMD   0x10bu                                         /* c_wgl_do_cmd: proc(h, 0x10b, cmd, {p1, p2}) */
 #define KEY_OK    0x4f000u
 
+// ---- the TV page (in Setup's thread): widgets, images decoded from files ------------------------------------------------
+#define DEFPROC   ((int (*)(u32, u32, u32, u32))0x007401dc)     /* c_wgl_default_msg_proc, ARM */
+#define GETFOCUS  ((int (*)(u32 *))0x007402d8)                  /* c_wgl_get_focus(&widget), ARM */
+#define AMB_PAUSE ((int (*)(const char *))0x007aa5e1)           /* a_amb_pause_app: Setup's Exit row does this */
+#define GL_CTX    (*(volatile u32 *)0x012b1530)                 /* the graphics context the fills use */
+#define SURF_NEW  ((int (*)(const u32 *, u32 *, const char *, u32))0x006fd568)   /* surface (desc: w, h, mode) */
+#define SURF_FILL ((int (*)(u32, u32, const u32 *, u32))0x006fe858)  /* fill a surface with a colour (ctx, surf, &c, 1) */
+#define OBJ_FREE  ((int (*)(u32))0x006fcb4c)                    /* c_gl_obj_free */
+#define TPL_SURF_NEW ((int (*)(u32, u32, u32 *))0x006aee84)     /* image template on a surface (4, surf, &tpl) */
+#define TPL_SURF  ((int (*)(u32, u32 *))0x006aec74)             /* the template's surface */
+#define TPL_FREE  ((int (*)(u32))0x006af05c)                    /* c_wgl_img_tpl_destroy */
+#define IMG_OPEN  ((int (*)(const char *, u32, u32, u32, u32 *))0x004fe440)   /* x_img_fopen(path, 1, 0, 0, &img) */
+#define IMG_DIM   ((int (*)(u32, u32, u32 *, u32 *))0x004ffe58) /* x_img_get_dimension(img, 1, &w, &h) */
+#define IMG_LOAD  ((int (*)(u32, u32, u32 *, u32, u32, u32, u32, u32, u32, u32, u32, u32, u32))0x005000b0)
+                                                                /* x_img_sync_load(img, 1, info, 0, sx, sy, sw, sh,
+                                                                   dx, dy, dw, dh, surface): decoded and scaled */
+#define IMG_CLOSE ((int (*)(u32))0x004fe338)                    /* x_img_close */
+#define CMD_FONT  0x1007fc04u                                   /* text: font (WGL font info) */
+#define CMD_COLOR 0x1007fc02u                                   /* text: colours (2, {1, normal, disabled, highlighted}) */
+#define CMD_ALIGN 0x400f1400u                                   /* text: alignment (0x12 left, 0x22 centre, 0x32 right) */
+#define CMD_NOTE  0x10000803u                                   /* as Setup sends after creating a text */
+#define WGL_KEY_UP 0x104u
+
 #define CMD_SETTEXT  0x400f1402u   /* text widget */
 #define CMD_ICON_IMG 0x1007fc06u   /* icon: (1, {1, image template x 3}) */
 #define MC_ITEM_TEXT 0x10003002u   /* menu: (row << 16 | column), text */
@@ -219,14 +242,22 @@ struct ohdr {
     volatile u32 gotos;            // +192 Setup put on our row after it
     volatile u32 fixes;            // +196 Home window set right after Oppo's code moved the column by itself
     volatile u32 icon;             // +200 1 our tile.png, 2 OPPO's Music icon (no usable tile.png)
+    volatile u32 tv;               // +204 the TV page: 0 not built yet, 1 built, 3 failed
+    volatile i32 tv_err;           // +208 which step failed, or 0
+    volatile u32 tv_opens;         // +212 times opened
+    volatile u32 tv_scenes;        // +216 scenes applied (seq changes)
+    volatile u32 tv_imgs;          // +220 images decoded
+    volatile i32 tv_img_err;       // +224 last image error (-1 open, -2 template, -3 decode), or 0
+    volatile u32 tv_keys;          // +228 keys handled on the page
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
                __builtin_offsetof(struct ohdr, tile) == 172 && __builtin_offsetof(struct ohdr, prev_mc) == 180 &&
-               __builtin_offsetof(struct ohdr, prev_resume) == 184 && sizeof(struct ohdr) == 204, "omenu.sh, asm");
+               __builtin_offsetof(struct ohdr, prev_resume) == 184 && __builtin_offsetof(struct ohdr, tv) == 204 &&
+               sizeof(struct ohdr) == 232, "omenu.sh, asm");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
-    0x554e4d4f, 2, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
-    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    0x554e4d4f, 3, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -306,14 +337,14 @@ static void texts(void)         // every row's value in the current language
     u32 l = lang();
     struct words w = { STR(1553), STR(1554), T_REQ[l], T_RUNNING[l], T_ACTIVE[l], T_INACTIVE[l],
                        T_UNSUP[l], T_PATCH[l], T_STOPPED[l], T_OTHER[l], T_NONE[l],
-                       T_UPTODATE[l], T_UPDATED[l], T_NOANSWER[l], T_FAILED[l], T_DONE[l] };
+                       T_UPTODATE[l], T_UPDATED[l], T_NOANSWER[l], T_FAILED[l], T_DONE[l], T_OPEN[l] };
     for (int i = 0; i < NOPT; i++) {
         value_text(&S, i, &w, vbuf[i], 64);
         pcol[i][2] = T_LABEL[i][l]; pcol[i][4] = vbuf[i];
         if (KIND[i] == K_TOGGLE) {
             ocol[i][0][2] = STR(1553);
             ocol[i][1][2] = STR(1554);
-        } else ocol[i][0][2] = KIND[i] == K_ACTION ? T_START[l] : vbuf[i];
+        } else ocol[i][0][2] = i == R_TV ? T_OPEN[l] : KIND[i] == K_ACTION ? T_START[l] : vbuf[i];
     }
     pcol[R_SRV][2] = C.music ? T_SRV_MUSIC[l] : T_LABEL[R_SRV][l];
     catlabel[0] = 0;
@@ -343,6 +374,7 @@ static void page_values(u32 h)
 // started by our callbacks (our category row or page shown, a request) and stopped when another row is highlighted,
 // when the page is no longer visible, or when Setup is not on top.
 static volatile u32 tick_on, tick_queued;
+static volatile u32 tv_on;      // the TV page is on screen (only Setup's thread changes it)
 static u32 quiet;
 static u16 prev[NOPT][64];
 static int setup_on_top(void)   // memory only: the application manager's app on top is "SETUP"
@@ -366,7 +398,7 @@ static void tick_start(void)    // Setup's thread
     if (tick_on) return;
     if (!H.timer) { u32 t = 0; if (TM_CREATE(&t) || !t) return; H.timer = t; }
     quiet = 0;
-    if (TM_START(H.timer, 1000, 2, tick_cb, 0) == 0) tick_on = 1;
+    if (TM_START(H.timer, tv_on ? 250 : 1000, 2, tick_cb, 0) == 0) tick_on = 1;
 }
 static void tick_stop(void) { if (tick_on) { tick_on = 0; TM_STOP(H.timer); } }
 static int shown(u32 h) { u32 st = 0; return h && GETSTATE(h, &st) == 0 && (st & 2); }
@@ -380,9 +412,14 @@ static int update_values(void)  // menu.status read again; the values that chang
         if (!wsame(prev[MAP[k]], vbuf[MAP[k]])) { DO_CMD(page_h, MC_ITEM_TEXT, k << 16 | 4, (u32)vbuf[MAP[k]]); n = 1; }
     return n;
 }
+static void tv_tick(void);
+static int tv_open(int from_tile);
+static int hook_resume(void);
+int om_tvproc(u32 h, u32 msg, u32 key, u32 p2);
 static void tick(void)          // Setup's thread: OM_MSG | 2
 {
     tick_queued = 0;
+    if (tv_on) { if (!setup_on_top()) { tick_stop(); return; } if (!tick_on) tick_start(); tv_tick(); return; }
     if (!inserted || !setup_on_top() || !shown(GW(0x20)) || !shown(page_h)) { tick_stop(); return; }
     if (!tick_on) tick_start();
     if (!tick_due(&quiet, any_pending(&S))) return;
@@ -652,6 +689,11 @@ static int op_sel(u32 *c, u16 *p)
         if (r) H.set_err = r;
         request(i);
         DO_CMD(c[2], MC_CHECK, S.cur[i], 1);
+    } else if (i == R_TV && p[0] == 0) {           // "Now Playing": the TV page over Setup
+        SETVIS(c[2], 2);
+        SETFOCUS(c[1], 0);
+        tv_open(0);
+        return 0;
     } else if (KIND[i] == K_ACTION && p[0] == 0) request(i);
     if (page_h && PIDX[i] >= 0) {
         texts();
@@ -693,6 +735,285 @@ static int op_foc(u32 *c)
 }
 static int op_lose(u32 *c) { SETVIS(c[2], 2); return 0; }
 
+// ---- the TV page: a full-screen page over Setup, drawn from the helper's scene ---------------------------------------
+// One frame (child of Setup's root frame G+0x18, our proc: it takes the keys while focused) over Setup's own frames
+// (G+0x1c hidden while it is shown), with pools of widgets made once: TV_IMG icons for images, TV_BOX icons for
+// solid rectangles and bars, TV_TXT texts, 4 icons for the highlight frame. The scene file (omcore.h) says what each
+// slot shows; it is read at every timer tick (once a second) and applied when its seq changes; the clock, the texts
+// that show it and the bars are counted on here between scenes. Images: decoded by the player's image library
+// (x_img_*, as the media centre's now-playing cover) into image templates of the slot's size; solid colours:
+// templates filled with the colour. Requests to the helper: "tv on <lang>" (again every 10 s), "tv off",
+// "tv key <key> [<item>]" (keys: scene.md). The scene is read 4 times a second (a key's answer shows quickly), the
+// clock counted on every 4th tick.
+static struct scene SC;
+static char tvbuf[16384];
+static u32 tv_frame, tv_wimg[TV_IMG], tv_wbox[TV_BOX], tv_wtxt[TV_TXT], tv_whl[4];
+static struct { u32 tpl, w, h; char file[40]; } tv_ai[TV_IMG];
+static struct { u32 tpl, w, h, col; } tv_ab[TV_BOX];
+static struct { u32 font, col, align; } tv_at[TV_TXT];
+static u32 tv_hltpl[2], tv_hlcol, tv_from, tv_prevfocus, tv_alive, tv_el, tv_du, tv_play;
+static int tv_cur = -1;
+static char tv_seq[40], tv_focus[24];
+static u16 tv_w16[TV_TEXT + 32];
+static const char *const FONTS[3] = { "fnt_Small", "fnt_Default", "fnt_DefaultBig" };
+
+static u32 tv_tpl(u32 w, u32 h, u32 argb)        // an image template of w x h on a new surface, filled with a colour
+{
+    u32 desc[10] = { 0 }, surf = 0, tpl = 0, c = gl_colour(argb);
+    desc[0] = w; desc[1] = h; desc[2] = 0xc;
+    if (SURF_NEW(desc, &surf, "omenu", 0) || !surf) return 0;
+    SURF_FILL(GL_CTX, surf, &c, 1);
+    if (TPL_SURF_NEW(4, surf, &tpl)) tpl = 0;
+    OBJ_FREE(surf);
+    return tpl;
+}
+static void tv_icon(u32 w, u32 tpl) { u32 v[4] = { 1, tpl, tpl, tpl }; DO_CMD(w, CMD_ICON_IMG, 1, (u32)v); }
+static void tv_move(u32 w, i32 x, i32 y, i32 cx, i32 cy) { int r[4] = { x, y, x + cx, y + cy }; WMOVE(w, r, 0); }
+static void tv_font(u32 w, u32 f)
+{
+    struct { u32 size, style, cmap; char name[32]; u8 custom, pad[3]; } fi;
+    _Static_assert(sizeof(fi) == 0x30, "WGL font info");
+    __aeabi_memclr(&fi, sizeof(fi));
+    u32 face = f >= 6 ? 2 : f >= 3 ? 1 : 0;
+    fi.size = f - face * 3; fi.style = 1; fi.cmap = 0x756e6963;   /* 'unic' */
+    for (u32 k = 0; FONTS[face][k]; k++) fi.name[k] = FONTS[face][k];
+    DO_CMD(w, CMD_FONT, (u32)&fi, 0);
+}
+static void tv_colour(u32 w, u32 argb) { u32 c = gl_colour(argb), v[4] = { 1, c, c, c }; DO_CMD(w, CMD_COLOR, 2, (u32)v); }
+static void tv_req(const char *a, const char *b)  // "tv <a> [<b>]" for the helper
+{
+    char line[64];
+    u32 k = 0;
+    for (const char *p = "tv "; *p; ) line[k++] = *p++;
+    for (; *a && k < 40; ) line[k++] = *a++;
+    if (b && *b) { line[k++] = ' '; for (; *b && k < 63; b++) line[k++] = *b; }
+    line[k] = 0;
+    write_req(H.run, ++S.seq, line);
+}
+static int tv_build(void)
+{
+    static const int R0[4] = { 0, 0, 1920, 1080 }, Z[4] = { 0, 0, 1, 1 };
+    u32 root = GW(0x18);
+    if (!root || CREATE(root, 0x3c3, 1, 1, R0, (void *)om_tvproc, 0xff, 3, 0, &tv_frame) || !tv_frame) return -1;
+    SETVIS(tv_frame, 2);
+    for (int i = 0; i < TV_IMG; i++) {
+        if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &tv_wimg[i]) || !tv_wimg[i]) return -2;
+        SETVIS(tv_wimg[i], 2);
+    }
+    for (int i = 0; i < TV_BOX; i++) {
+        if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &tv_wbox[i]) || !tv_wbox[i]) return -3;
+        SETVIS(tv_wbox[i], 2);
+    }
+    for (int i = 0; i < TV_TXT; i++) {
+        if (CREATE(tv_frame, 0x3c5, 0x401, 1, Z, 0, 0xff, 0x820003, 0, &tv_wtxt[i]) || !tv_wtxt[i]) return -4;
+        SETVIS(tv_wtxt[i], 2);
+        tv_at[i].font = 0xff;
+    }
+    for (int i = 0; i < 4; i++) {
+        if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &tv_whl[i]) || !tv_whl[i]) return -5;
+        SETVIS(tv_whl[i], 2);
+    }
+    return 0;
+}
+static void tv_hl(void)                          // the highlight frame around the focused item
+{
+    if (tv_cur < 0 || (u32)tv_cur >= SC.nitems) { for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 2); return; }
+    if (!tv_hltpl[0] || tv_hlcol != SC.hlcol) {
+        for (int i = 0; i < 2; i++) if (tv_hltpl[i]) TPL_FREE(tv_hltpl[i]);
+        tv_hltpl[0] = tv_tpl(1920, 16, SC.hlcol); tv_hltpl[1] = tv_tpl(16, 1080, SC.hlcol); tv_hlcol = SC.hlcol;
+        tv_icon(tv_whl[0], tv_hltpl[0]); tv_icon(tv_whl[1], tv_hltpl[0]); tv_icon(tv_whl[2], tv_hltpl[1]); tv_icon(tv_whl[3], tv_hltpl[1]);
+    }
+    const struct sc_item *it = &SC.item[tv_cur];
+    i32 t = (i32)SC.hlw;
+    tv_move(tv_whl[0], it->x - t, it->y - t, it->w + 2 * t, t);
+    tv_move(tv_whl[1], it->x - t, it->y + it->h, it->w + 2 * t, t);
+    tv_move(tv_whl[2], it->x - t, it->y, t, it->h);
+    tv_move(tv_whl[3], it->x + it->w, it->y, t, it->h);
+    for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 0);
+    for (u32 k = 0; k < sizeof(tv_focus); k++) tv_focus[k] = it->name[k];
+}
+static int tv_img(int n)                         // slot n's image file decoded into its template
+{
+    struct sc_img *x = &SC.img[n];
+    char p[128];
+    u32 himg = 0, w = 0, h = 0, surf = 0, info[24] = { 0 };
+    if (!tv_ai[n].tpl || tv_ai[n].w != (u32)x->w || tv_ai[n].h != (u32)x->h) {
+        if (tv_ai[n].tpl) TPL_FREE(tv_ai[n].tpl);
+        tv_ai[n].tpl = tv_tpl((u32)x->w, (u32)x->h, 0);
+        tv_ai[n].w = (u32)x->w; tv_ai[n].h = (u32)x->h;
+        if (!tv_ai[n].tpl) return -2;
+        tv_icon(tv_wimg[n], tv_ai[n].tpl);
+    }
+    if (pjoin(p, sizeof(p), H.run, "tv") || slen(p) + 1 + slen(x->file) + 1 > sizeof(p)) return -1;
+    { char q[128]; for (u32 k = 0; k < sizeof(q); k++) q[k] = p[k]; if (pjoin(p, sizeof(p), q, x->file)) return -1; }
+    if (IMG_OPEN(p, 1, 0, 0, &himg) || !himg) return -1;
+    if (IMG_DIM(himg, 1, &w, &h) || !w || !h || TPL_SURF(tv_ai[n].tpl, &surf) || !surf) { IMG_CLOSE(himg); return -3; }
+    u32 zero = 0;
+    SURF_FILL(GL_CTX, surf, &zero, 1);
+    u32 sx = 0, sy = 0, sw = w, sh = h;
+    if (x->sw > 0 && x->sh > 0 && (u32)(x->sx + x->sw) <= w && (u32)(x->sy + x->sh) <= h && x->sx >= 0 && x->sy >= 0) {
+        sx = (u32)x->sx; sy = (u32)x->sy; sw = (u32)x->sw; sh = (u32)x->sh;
+    }
+    info[0] = 8;
+    i32 r = IMG_LOAD(himg, 1, info, 0, sx, sy, sw, sh, 0, 0, (u32)x->w, (u32)x->h, surf);
+    IMG_CLOSE(himg);
+    tv_icon(tv_wimg[n], tv_ai[n].tpl);
+    H.tv_imgs++;
+    return r < 0 ? -3 : 0;
+}
+static void tv_clock(void)                       // the texts that show the clock, and the bars
+{
+    for (int i = 0; i < TV_TXT; i++) if (SC.txt[i].on && SC.txt[i].timed) {
+        tv_text(tv_w16, TV_TEXT + 32, SC.txt[i].text, tv_el, tv_du);
+        DO_CMD(tv_wtxt[i], CMD_SETTEXT, (u32)tv_w16, wlen(tv_w16));
+    }
+    for (int i = 0; i < TV_BOX; i++) if (SC.box[i].on && SC.box[i].bar) {
+        i32 w = bar_w(SC.box[i].w, tv_el, tv_du);
+        if (w > 0) { tv_move(tv_wbox[i], SC.box[i].x, SC.box[i].y, w, SC.box[i].h); SETVIS(tv_wbox[i], 0); }
+        else SETVIS(tv_wbox[i], 2);
+    }
+}
+static void tv_apply(void)                       // a new scene: every slot as it says
+{
+    for (int i = 0; i < TV_IMG; i++) {
+        struct sc_img *x = &SC.img[i];
+        if (!x->on) { SETVIS(tv_wimg[i], 2); continue; }
+        if (scmp(x->file, tv_ai[i].file) || tv_ai[i].w != (u32)x->w || tv_ai[i].h != (u32)x->h) {
+            i32 r = tv_img(i);
+            if (r) H.tv_img_err = r;
+            for (u32 k = 0; k < 40; k++) tv_ai[i].file[k] = x->file[k];
+        }
+        tv_move(tv_wimg[i], x->x, x->y, x->w, x->h);
+        SETVIS(tv_wimg[i], tv_ai[i].tpl ? 0 : 2);
+    }
+    for (int i = 0; i < TV_BOX; i++) {
+        struct sc_box *x = &SC.box[i];
+        if (!x->on) { SETVIS(tv_wbox[i], 2); continue; }
+        if (!tv_ab[i].tpl || tv_ab[i].w != (u32)x->w || tv_ab[i].h != (u32)x->h || tv_ab[i].col != x->col) {
+            if (tv_ab[i].tpl) TPL_FREE(tv_ab[i].tpl);
+            tv_ab[i].tpl = tv_tpl((u32)x->w, (u32)x->h, x->col);
+            tv_ab[i].w = (u32)x->w; tv_ab[i].h = (u32)x->h; tv_ab[i].col = x->col;
+            tv_icon(tv_wbox[i], tv_ab[i].tpl);
+        }
+        tv_move(tv_wbox[i], x->x, x->y, x->w, x->h);
+        SETVIS(tv_wbox[i], tv_ab[i].tpl && !x->bar ? 0 : 2);
+    }
+    for (int i = 0; i < TV_TXT; i++) {
+        struct sc_txt *x = &SC.txt[i];
+        u32 w = tv_wtxt[i];
+        if (!x->on) { SETVIS(w, 2); continue; }
+        if (tv_at[i].font != x->font) { tv_font(w, x->font); tv_at[i].font = x->font; }
+        if (tv_at[i].col != x->col || tv_at[i].font == 0xff) { tv_colour(w, x->col); tv_at[i].col = x->col; }
+        if (tv_at[i].align != (u32)x->align + 1) {
+            DO_CMD(w, CMD_ALIGN, x->align == 1 ? 0x22 : x->align == 2 ? 0x32 : 0x12, 0);
+            DO_CMD(w, CMD_NOTE, 0, 0);
+            tv_at[i].align = (u32)x->align + 1;
+        }
+        tv_move(w, x->x, x->y, x->w, x->h);
+        tv_text(tv_w16, TV_TEXT + 32, x->text, SC.el, SC.du);
+        DO_CMD(w, CMD_SETTEXT, (u32)tv_w16, wlen(tv_w16));
+        SETVIS(w, 0);
+    }
+    tv_cur = -1;                                 // the focused item stays focused if the new scene has it
+    for (u32 k = 0; tv_focus[0] && k < SC.nitems; k++) if (!scmp(SC.item[k].name, tv_focus)) tv_cur = (int)k;
+    if (tv_cur < 0) tv_cur = item_find(&SC, SC.focus);
+    tv_hl();
+    H.tv_scenes++;
+}
+static int tv_read(void)                         // the scene file into SC; 1 if its seq changed
+{
+    char p[96];
+    if (pjoin(p, sizeof(p), H.run, "tv/scene.txt")) return 0;
+    readfile(p, tvbuf, sizeof(tvbuf));
+    parse_scene(tvbuf, &SC);
+    if (!scmp(SC.seq, tv_seq) && SC.seq[0]) return 0;
+    for (u32 k = 0; k < sizeof(tv_seq); k++) tv_seq[k] = SC.seq[k];
+    return 1;
+}
+static void tv_sync(int force)                  // the clock from the scene: at once, or when it is 2 s off
+{
+    i32 d = (i32)SC.el - (i32)tv_el;
+    if (force || d > 2 || d < -2 || SC.play != tv_play || SC.du != tv_du) { tv_el = SC.el; tv_du = SC.du; tv_play = SC.play; }
+}
+static u32 tv_q;                                 // quarter seconds
+static void tv_tick(void)                        // Setup's thread, 4 times a second while the page is shown
+{
+    int sec = ++tv_q >= 4, ch = 0;
+    if (sec) {
+        tv_q = 0;
+        if (++tv_alive >= 10) { tv_alive = 0; tv_req("on", lang() == 2 ? "fr" : "en"); }
+        if (tv_play && (!tv_du || tv_el < tv_du)) { tv_el++; ch = 1; }
+    }
+    if (tv_read()) { tv_apply(); tv_sync(1); ch = 1; }
+    else if (sec) { u32 e = tv_el; tv_sync(0); ch |= e != tv_el; }
+    if (!ch) return;
+    tv_clock();
+    REPAINT(tv_frame, 0, 0);
+}
+static int tv_open(int from_tile)
+{
+    if (tv_on) return 0;
+    if (H.tv == 3) return H.tv_err;
+    if (!H.tv) { i32 r = tv_build(); if (r) { H.tv = 3; H.tv_err = r; return r; } H.tv = 1; }
+    tv_prevfocus = 0; GETFOCUS(&tv_prevfocus);
+    tv_from = (u32)from_tile; tv_on = 1; tv_alive = 0; tv_seq[0] = 0;
+    tv_req("on", lang() == 2 ? "fr" : "en");
+    SETVIS(GW(0x1c), 2);
+    SETVIS(tv_frame, 0);
+    SETFOCUS(tv_frame, 0);
+    if (tv_read()) tv_apply();
+    tv_sync(1); tv_clock();
+    REPAINT(GW(0x18), 0, 0);
+    tick_stop(); tick_start();                   // 4 times a second while the page is on
+    H.tv_opens++;
+    return 0;
+}
+static void tv_close(int how)                    // 0 Setup was resumed (just hide), 1 RETURN
+{
+    if (!tv_on) return;
+    tv_on = 0;
+    tick_stop();
+    tv_req("off", 0);
+    SETVIS(tv_frame, 2);
+    SETVIS(GW(0x1c), 0);
+    if (how && tv_from) AMB_PAUSE("SETUP");      // opened by the Home tile: back to the Home menu, as Setup's Exit
+    else if (how && tv_prevfocus) SETFOCUS(tv_prevfocus, 0);
+    REPAINT(GW(0x18), 0, 0);
+}
+static const char *const KEYN[4] = { "left", "right", "up", "down" };
+static void tv_key2(const char *k)               // "tv key <k> <focused item>"
+{
+    char b[48];
+    u32 n = 0;
+    for (; *k && n < 16; ) b[n++] = *k++;
+    if (tv_cur >= 0 && (u32)tv_cur < SC.nitems) { b[n++] = ' '; for (const char *p = SC.item[tv_cur].name; *p && n < 47; ) b[n++] = *p++; }
+    b[n] = 0;
+    tv_req("key", b);
+}
+int om_tvproc(u32 h, u32 msg, u32 key, u32 p2)  // the page's frame: every key while it is focused
+{
+    if (msg != WGL_KEY_A && msg != WGL_KEY_B && msg != WGL_KEY_UP) return DEFPROC(h, msg, key, p2);
+    if (msg != WGL_KEY_A || !tv_on) return 0;
+    H.tv_keys++;
+    if (key == 0x4f001) { if (SC.ret_server) tv_req("key", "back"); else tv_close(1); return 0; }   // RETURN
+    if (key >= 0x3f000 && key <= 0x3f003) {
+        int d = (int)(key - 0x3f000), n = item_next(&SC, tv_cur, d);
+        if (n >= 0) { tv_cur = n; tv_hl(); REPAINT(tv_frame, 0, 0); tv_key2("focus"); }
+        else tv_key2(KEYN[d]);
+        return 0;
+    }
+    if (key == KEY_OK) { tv_key2("ok"); return 0; }
+    if (key == 0x9f000 || key == 0x9f001 || key == 0x9f00d) tv_req("key", "toggle");
+    else if (key == 0x9f005) tv_req("key", "next");
+    else if (key == 0x9f006) tv_req("key", "prev");
+    else if (key == 0x9f002) tv_req("key", "stop");
+    else if (key == 0xbf000) tv_req("key", "red");
+    else if (key == 0xbf001) tv_req("key", "green");
+    else if (key == 0xbf002) tv_req("key", "yellow");
+    else if (key == 0xbf003) tv_req("key", "blue");
+    return 0;
+}
+
 // ---- descriptors and callbacks --------------------------------------------------------------------------------------
 static void build(void)
 {
@@ -709,7 +1030,7 @@ static void build(void)
         pcol[i][3] = BULLET;
         PIDX[i] = -1;
     }
-    NP = page_rows(S.srv[0] != 0, MAP);
+    NP = page_rows(S.srv[0] != 0, C.music, MAP);
     for (u32 k = 0; k < NP; k++) { pitem[k].cols = pcol[MAP[k]]; pitem[k].sub = &odesc[MAP[k]]; PIDX[MAP[k]] = (int)k; }
     pdesc.id = ID_PAGE; pdesc.style = 0x10208002; pdesc.ctype = CT_PAGE;
     pdesc.h = 0x48; pdesc.w = 0x3be; pdesc.dist = 6; pdesc.count = (u16)NP; pdesc.items = pitem;
@@ -821,7 +1142,7 @@ int om_op(u32 op)
     u32 root = GW(0x2c);
     H.msgs++;
     if (op == 2) { tick(); return 0; }
-    if (op == 3) { goto_row(); return 0; }
+    if (op == 3) { if (tv_open(1)) goto_row(); return 0; }   // the Home tile's OK: the TV page (else our row)
     if (op != 1 || inserted || H.status != 1) return 0;
     if (!root) { fail(-11); return 0; }
     struct env e;
@@ -864,6 +1185,7 @@ int om_op(u32 op)
         if ((r = window8(root)) != 0) H.err = -70 + r;
         make_line();
     }
+    if (C.music) hook_resume();                           // the TV page: put away when Setup is resumed
     REPAINT(GW(0x20), 0, 0);                              // Setup may be on screen
     H.status = 2;
     return 0;
@@ -986,6 +1308,16 @@ static u32 load_icon(void)                       // tile.png as an image templat
     png_res(&tile_res, 66, 66, (u32)n, (u32)png);
     return TPL_CREATE(4, (u32)&tile_res, &tpl) == 0 ? tpl : 0;
 }
+static int hook_resume(void)                     // Setup's resume (+0xcc) -> om_resume, once (either thread)
+{
+    u32 srec = 0;
+    if (HGET_OBJ(H_SETUP, &srec) || !srec) return -1;
+    volatile u32 *f = (volatile u32 *)(srec + 0xcc);
+    if (*f == (u32)om_resume) return 0;
+    if (*f != SETUP_RESUME) return -2;
+    *f = (u32)om_resume;
+    return 0;
+}
 static i32 tile_install(void)
 {
     u32 num = MW(0x45c), icon = MW(0xd40), text = MW(0xd60), on = 0, oi = 0, ot = 0, srec = 0;
@@ -998,7 +1330,8 @@ static i32 tile_install(void)
         return -14;
     if (!MW(0x205c) || !MW(0x2028) || !MW(0x2060) || !MW(0x430) || !MW(0xd14) || !MW(0x42c)) return -15;
     if (WIN != 0 || SEL < 0 || SEL > 6) return -16;
-    if (HGET_OBJ(H_SETUP, &srec) || !srec || *(volatile u32 *)(srec + 0xcc) != SETUP_RESUME) return -17;
+    if (HGET_OBJ(H_SETUP, &srec) || !srec || (*(volatile u32 *)(srec + 0xcc) != SETUP_RESUME &&
+                                             *(volatile u32 *)(srec + 0xcc) != (u32)om_resume)) return -17;
     i32 r = patch_nav();
     if (r) return -20 + r;
     u32 tpl = load_icon();
@@ -1012,7 +1345,7 @@ static i32 tile_install(void)
     DO_CMD(text, CMD_SETTEXT, (u32)T_TILE, wlen(T_TILE));
     prev_tile = (int (*)(u32, u32, u32, u32))*(volatile u32 *)(on + 0x74);
     *(volatile u32 *)(on + 0x74) = (u32)om_tile;
-    *(volatile u32 *)(srec + 0xcc) = (u32)om_resume;   // Setup's resume hands want_row to Setup's thread
+    hook_resume();                               // Setup's resume hands want_row to Setup's thread
     REPAINT(MW(0x42c), 0, 1);
     return 0;
 }
@@ -1026,6 +1359,7 @@ int om_mcop(u32 op)                              // the media centre's thread: O
 // Setup's thread, after its resume: the tile asked for our row -> OM_MSG | 3 to Setup (after what the resume posted)
 void resume_after(void)
 {
+    if (tv_on) tv_close(0);                     // Setup left with the page on (HOME...): it starts again without it
     if (!want_row) return;
     want_row = 0;
     if (inserted && H.status == 2) APP_SEND(H_SETUP, OM_MSG | 3, 0, 0, 0, 0);
@@ -1093,7 +1427,7 @@ static void tile_init(void)
     if (!H_MC || HGET_OBJ(H_MC, &rec) || !rec) { tile_fail(-1); return; }
     volatile u32 *m = (volatile u32 *)(rec + 0xc0);
     if (m[0] != MC_INIT || m[2] != MC_PAUSE || m[3] != MC_RESUME || m[4] != MC_MSG) { tile_fail(-2); return; }
-    H.prev_mc = m[4]; H.prev_resume = SETUP_RESUME;
+    H.prev_mc = m[4];
     m[4] = (u32)om_mcmsg;
     int r = APP_SEND(H_MC, OM_MSG | 0x10, 0, 0, 0, 0);
     if (r) { m[4] = H.prev_mc; tile_fail(-300 + r); }
@@ -1124,6 +1458,7 @@ int om_init(u32 arg)
     f[4] = (u32)om_msg;
     int r = APP_SEND(H_SETUP, OM_MSG | 1, 0, 0, 0, 0);
     if (r) { f[4] = prev; fail(-300 + r); return H.err; }
+    H.prev_resume = SETUP_RESUME;               // om_resume's way on (hooked later, with the tile or the TV page)
     tile_init();                                // the Home tile (app=music, no tile.off): its own status, H.tile
     return 0;                                   // H.status becomes 2 once the Setup thread has put the row in
 }

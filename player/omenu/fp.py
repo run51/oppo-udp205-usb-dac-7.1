@@ -57,6 +57,17 @@ PLACES = [
     (0x823580, 0x30, "Setup's resume: its show at the end"), (0x840044, 0x60, "Setup's show: the row bytes reset"),
     (0x840508, 0x5c, "Setup's show: row 0 highlighted, the list focused"),
     (0x66bd10, 0x160, "wgl_menu: set highlight (the old preview destroyed, the new row's built)"),
+    # the TV page: the image library (open, size, decode scaled into a surface, close), surfaces and templates on them,
+    # their fill and destroy, as the media centre's now-playing cover does (0x7fa9a0, 0x99b0da); WGL's default proc and
+    # focus; a_amb_pause_app (Setup's Exit); Setup's text widgets (font, colours, alignment) and a frame with its own proc
+    (0x4fe440, 64, "x_img_fopen"), (0x4ffe58, 64, "x_img_get_dimension"), (0x5000b0, 64, "x_img_sync_load"),
+    (0x4fe338, 64, "x_img_close"), (0x6fd568, 64, "surface create (w, h, mode)"), (0x6fe858, 64, "surface fill"),
+    (0x6fcb4c, 32, "c_gl_obj_free"), (0x6aee84, 64, "image template on a surface"), (0x6aec74, 64, "a template's surface"),
+    (0x6af05c, 64, "c_wgl_img_tpl_destroy"), (0x7fa9a0, 0x84, "now-playing cover template (the model)"),
+    (0x99b0da, 0x1c0, "media centre's cover decode (the model)"), (0x7401dc, 4, "c_wgl_default_msg_proc"),
+    (0x7402d8, 4, "c_wgl_get_focus"), (0x7aa5e0, 0x30, "a_amb_pause_app"),
+    (0x82ab7e, 0x1a0, "Setup: a text widget (create, colours, font, note)"), (0x8361c4, 0x40, "Setup: a frame with its own proc"),
+    (0x88bc68, 0x20, "Setup: a frame proc (keys as 0x103)"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)

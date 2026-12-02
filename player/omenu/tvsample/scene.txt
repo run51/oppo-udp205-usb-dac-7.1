@@ -1,0 +1,63 @@
+scene s1-0001
+section home
+return close
+get bg-s1.png /api/tv/img/bg-s1.png
+get c-1-220.png /api/tv/img/c-1-220.png
+get c-1-172.png /api/tv/img/c-1-172.png
+get c-2-172.png /api/tv/img/c-2-172.png
+get c-3-172.png /api/tv/img/c-3-172.png
+get c-4-172.png /api/tv/img/c-4-172.png
+get c-5-172.png /api/tv/img/c-5-172.png
+get c-6-172.png /api/tv/img/c-6-172.png
+img 0 0 0 1920 1080 bg-s1.png
+img 1 1500 190 220 220 c-1-220.png
+img 2 80 230 172 172 c-1-172.png
+img 3 285 230 172 172 c-2-172.png
+img 4 490 230 172 172 c-3-172.png
+img 5 695 230 172 172 c-4-172.png
+img 6 900 230 172 172 c-5-172.png
+img 7 1105 230 172 172 c-6-172.png
+box 0 1400 640 480 6 40ffffff
+bar 1 1400 640 480 6 ffffffff
+txt 0 80 50 280 60 b1 ffffffff l OPPO Music
+txt 1 360 50 900 60 d1 c0ffffff l Accueil · Bibliothèque · Tidal · Radios · Recherche
+txt 2 1600 50 260 60 d1 ffffffff r 14:32
+txt 3 80 170 900 44 d2 ffffffff l Écoutés récemment
+txt 4 1100 170 180 44 s1 a0ffffff r 1–3 / 7
+txt 5 80 410 172 30 s0 ffffffff l Kind of Blue
+txt 6 285 410 172 30 s0 ffffffff l Abbey Road
+txt 7 490 410 172 30 s0 ffffffff l Thriller
+txt 8 695 410 172 30 s0 ffffffff l Rumours
+txt 9 900 410 172 30 s0 ffffffff l Blue Train
+txt 10 1105 410 172 30 s0 ffffffff l Aja
+txt 11 1380 430 480 40 s1 c0ffffff l EN COURS · PISTE 2 / 5
+txt 12 1380 470 480 60 b1 ffffffff l Freddie Freeloader
+txt 13 1380 530 480 40 d1 ffffffff l Miles Davis
+txt 14 1380 570 480 40 s1 d0ffffff l SACD · DSD64 · 5.1
+txt 15 1400 655 200 36 s1 ffffffff l {e}
+txt 16 1680 655 200 36 s1 ffffffff r {r}
+txt 17 1380 710 480 40 d1 ffffffff l À suivre
+txt 18 1380 755 480 40 s0 d0ffffff l Blue in Green
+txt 19 1380 799 480 40 s0 d0ffffff l All Blues
+txt 20 1380 843 480 40 s0 d0ffffff l Flamenco Sketches
+txt 21 96 966 280 26 s0 a0c8e6ff l SOURCE
+txt 22 96 994 280 32 d0 ffffffff l SACD DSD64 5.1
+txt 23 428 966 280 26 s0 a0c8e6ff l LECTEUR USB
+txt 24 428 994 280 32 d0 ffffffff l MPD
+txt 25 760 966 280 26 s0 a0c8e6ff l USB DAC
+txt 26 760 994 280 32 d0 ffffffff l XMOS 3.40
+txt 27 1092 966 280 26 s0 a0c8e6ff l DAC
+txt 28 1092 994 280 32 d0 ffffffff l ES9038PRO 7.1
+txt 29 1424 966 280 26 s0 a0c8e6ff l AMPLI
+txt 30 1424 994 280 32 d0 ffffffff l Denon −32 dB
+txt 31 1748 980 140 40 s1 ff60e080 l ● NATIF
+txt 32 80 1044 1760 30 s0 a0ffffff l ▶❚❚ Lecture/Pause · ◀◀ ▶▶ Morceau · Couleurs : sections · Retour
+time 134 562 1
+item 80 230 172 172 alb-1
+item 285 230 172 172 alb-2
+item 490 230 172 172 alb-3
+item 695 230 172 172 alb-4
+item 900 230 172 172 alb-5
+item 1105 230 172 172 alb-6
+focus alb-1
+hl ffffffff 6

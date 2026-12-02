@@ -6,20 +6,23 @@
 #define O_WRCT 01101            /* O_WRONLY | O_CREAT | O_TRUNC (ARM and x86 Linux alike) */
 
 // ---- the page's rows --------------------------------------------------------------------------------------------
-#define NOPT 8
-enum { R_MCH, R_VID, R_UPD, R_UPDNOW, R_RESTART, R_VER, R_DAC, R_SRV };
+#define NOPT 9
+enum { R_MCH, R_VID, R_UPD, R_UPDNOW, R_RESTART, R_VER, R_DAC, R_SRV, R_TV };
 enum { K_TOGGLE, K_ACTION, K_INFO };
-static const u8 KIND[NOPT] = { K_TOGGLE, K_TOGGLE, K_TOGGLE, K_ACTION, K_ACTION, K_INFO, K_INFO, K_INFO };
+static const u8 KIND[NOPT] = { K_TOGGLE, K_TOGGLE, K_TOGGLE, K_ACTION, K_ACTION, K_INFO, K_INFO, K_INFO, K_ACTION };
 // toggles: the flag file that switches the row off (0 = on / auto); actions and toggles: the request for the helper
-static const char *const FLAG[NOPT] = { "mch.off", "vidinfo.off", "update.off", 0, 0, 0, 0, 0 };
-static const char *const VERB[NOPT] = { "mch", "vidinfo", 0, "update", "restart", 0, 0, 0 };
+// (R_TV, "Now Playing", opens the TV page instead)
+static const char *const FLAG[NOPT] = { "mch.off", "vidinfo.off", "update.off", 0, 0, 0, 0, 0, 0 };
+static const char *const VERB[NOPT] = { "mch", "vidinfo", 0, "update", "restart", 0, 0, 0, 0 };
 static u32 nvals(int i) { return KIND[i] == K_TOGGLE ? 2 : 1; }   // entries in the row's option list
-// the rows the page has: the update rows and the server only when the patch has a server to update from
-// (server.conf); map[k] = the row shown on line k of the page; returns the number of lines
-static u32 page_rows(int has_server, u8 *map)
+// the rows the page has: "Now Playing" first when OPPO USB Music installed the patch (app=music); the update rows
+// and the server only when the patch has a server to update from (server.conf); map[k] = the row shown on line k of
+// the page; returns the number of lines
+static u32 page_rows(int has_server, int music, u8 *map)
 {
     u32 n = 0;
-    for (int i = 0; i < NOPT; i++) {
+    if (music) map[n++] = R_TV;
+    for (int i = 0; i < R_TV; i++) {
         if (i == R_VID) continue;               // vidinfo is automatic (ours starts only when no other one serves the
                                                 // port): nothing for the owner to set, so no row (vidinfo.off still works)
         if (!has_server && (i == R_UPD || i == R_UPDNOW || i == R_SRV)) continue;
@@ -140,7 +143,7 @@ static void first_line(const char *buf, char *out, u32 n)
 
 // the value a row shows (page column) in language l; on / off are Oppo's own strings for that language
 struct words { const u16 *on, *off, *req, *running, *active, *inactive, *unsup, *patch, *stopped, *other, *none,
-               *uptodate, *updated, *noanswer, *failed, *done; };
+               *uptodate, *updated, *noanswer, *failed, *done, *open; };
 static int vid_dv(const struct ostate *o) { return !scmp(o->vid, "oppo-dv-mkv"); }   // vidinfo row read-only
 static void value_text(const struct ostate *o, int i, const struct words *w, u16 *d, u32 n)
 {
@@ -183,6 +186,7 @@ static void value_text(const struct ostate *o, int i, const struct words *w, u16
     case R_VER: acat(d, n, o->ver[0] ? o->ver : "?"); break;
     case R_DAC: acat(d, n, o->dac[0] ? o->dac : "?"); break;
     case R_SRV: if (o->srv[0]) acat(d, n, o->srv); else wcat(d, n, w->none); break;
+    case R_TV: wcat(d, n, w->open); break;
     }
 }
 
@@ -206,7 +210,7 @@ static int wsame(const u16 *a, const u16 *b) { while (*a && *a == *b) { a++; b++
 // run/req.NNNNNN holds one verb; written to a .tmp name, then renamed (the helper never sees half a file).
 static int write_req(const char *run, u32 seq, const char *verb)
 {
-    char name[16], tmp[96], dst[96], line[24];
+    char name[16], tmp[96], dst[96], line[72];
     u32 k = 0;
     const char *pre = "req.";
     while (*pre) name[k++] = *pre++;
@@ -364,3 +368,185 @@ static int win_ok(i32 sel, i32 win, i32 hl_x)
 // when it is not: the window to put back (0 for columns 0..6, as Oppo's code expects; 1 for column 7, the only one
 // it can be seen in), or -1 (a column we do not know: left alone). The highlight then goes on screen column sel - win.
 static i32 fix_win(i32 sel) { return sel == HM_COLS - 1 ? 1 : sel >= 0 && sel < HM_COLS - 1 ? 0 : -1; }
+
+// ---- the TV page: a scene drawn by the player's own widgets -----------------------------------------------------------
+// The page does not know any layout: it shows the scene OPPO USB Music renders and the patch's helper writes
+// (/tmp/oppo-dac71/tv/scene.txt). The format, its limits and the transport: scene.md (next to this file).
+#define TV_IMG 24
+#define TV_BOX 16
+#define TV_TXT 64
+#define TV_ITEM 64
+#define TV_TEXT 200
+struct sc_img { u8 on; i32 x, y, w, h, sx, sy, sw, sh; char file[40]; };
+struct sc_box { u8 on, bar; i32 x, y, w, h; u32 col; };
+struct sc_txt { u8 on, font, align, timed; i32 x, y, w, h; u32 col; char text[TV_TEXT]; };
+struct sc_item { i32 x, y, w, h; char name[24]; };
+struct scene {
+    char seq[40], focus[24];      // seq: the "scene" line (the version)
+    u32 el, du, play, hlcol, hlw, nitems, lines, ret_server;
+    struct sc_img img[TV_IMG];
+    struct sc_box box[TV_BOX];
+    struct sc_txt txt[TV_TXT];
+    struct sc_item item[TV_ITEM];
+};
+// one token of a line: copied (printable, no space) into out; returns the position after it
+static const char *tok(const char *p, const char *e, char *out, u32 n)
+{
+    u32 k = 0;
+    while (p < e && (*p == ' ' || *p == '\t')) p++;
+    while (p < e && *p != ' ' && *p != '\t') { if (k + 1 < n && (u8)*p > 0x20 && (u8)*p != 0x7f) out[k++] = *p; p++; }
+    if (n) out[k] = 0;
+    return p;
+}
+static i32 atoi_s(const char *s) { i32 g = 1; if (*s == '-') { g = -1; s++; } return g * (i32)atou(s); }
+static u32 hex32(const char *s)
+{
+    u32 v = 0;
+    for (; *s; s++) {
+        u32 c = (u8)*s;
+        if (c >= '0' && c <= '9') c -= '0'; else if (c >= 'a' && c <= 'f') c -= 'a' - 10; else if (c >= 'A' && c <= 'F') c -= 'A' - 10;
+        else break;
+        v = v << 4 | c;
+    }
+    return v;
+}
+// aarrggbb -> OPPO's GL colour word (bytes a, r, g, b)
+static u32 gl_colour(u32 argb) { return (argb >> 24) | ((argb >> 16) & 0xff) << 8 | ((argb >> 8) & 0xff) << 16 | (argb & 0xff) << 24; }
+// font token: face s / d / b, size 0..2 -> 0..8 (face * 3 + size); bad -> d1
+static u8 font_of(const char *t)
+{
+    u32 f = t[0] == 's' ? 0 : t[0] == 'b' ? 2 : 1, z = t[1] >= '0' && t[1] <= '2' ? (u32)(t[1] - '0') : 1;
+    if (t[0] != 's' && t[0] != 'd' && t[0] != 'b') z = 1;
+    return (u8)(f * 3 + z);
+}
+static int has_clock(const char *s)
+{
+    for (; *s; s++) if (s[0] == '{' && (s[1] == 'e' || s[1] == 'r' || s[1] == 'd') && s[2] == '}') return 1;
+    return 0;
+}
+static void scene_clear(struct scene *s) { memset(s, 0, sizeof(*s)); s->hlcol = 0xffffffff; s->hlw = 4; }
+static int parse_scene(const char *buf, struct scene *s)
+{
+    char t[13][40];
+    scene_clear(s);
+    for (const char *p = buf; *p; ) {
+        const char *e = p;
+        while (*e && *e != '\n') e++;
+        const char *q = p;
+        u32 nt = 0;
+        q = tok(q, e, t[0], sizeof(t[0]));
+        if (t[0][0]) s->lines++;
+        if (!scmp(t[0], "txt")) {
+            for (nt = 1; nt < 9; nt++) q = tok(q, e, t[nt], sizeof(t[nt]));
+            u32 n = atou(t[1]);
+            if (n < TV_TXT && t[8][0]) {
+                struct sc_txt *x = &s->txt[n];
+                x->on = 1; x->x = atoi_s(t[2]); x->y = atoi_s(t[3]); x->w = atoi_s(t[4]); x->h = atoi_s(t[5]);
+                x->font = font_of(t[6]); x->col = hex32(t[7]); x->align = t[8][0] == 'c' ? 1 : t[8][0] == 'r' ? 2 : 0;
+                while (q < e && (*q == ' ' || *q == '\t')) q++;
+                u32 k = 0;
+                for (; q < e && k + 1 < TV_TEXT; q++) if ((u8)*q >= 0x20 && (u8)*q != 0x7f) x->text[k++] = *q;
+                while (k && (u8)x->text[k - 1] >= 0x80 && ((u8)x->text[k - 1] & 0xc0) == 0xc0) k--;   // a cut sequence
+                x->text[k] = 0;
+                x->timed = (u8)has_clock(x->text);
+            }
+        } else {
+            for (nt = 1; nt < 13; nt++) q = tok(q, e, t[nt], sizeof(t[nt]));
+            u32 n = atou(t[1]);
+            if (!scmp(t[0], "scene")) { for (u32 k = 0; k < sizeof(s->seq); k++) s->seq[k] = t[1][k]; }
+            else if (!scmp(t[0], "return")) s->ret_server = !scmp(t[1], "server");
+            else if (!scmp(t[0], "img") && n < TV_IMG && t[6][0]) {
+                struct sc_img *x = &s->img[n];
+                x->on = 1; x->x = atoi_s(t[2]); x->y = atoi_s(t[3]); x->w = atoi_s(t[4]); x->h = atoi_s(t[5]);
+                for (u32 k = 0; k < sizeof(x->file); k++) x->file[k] = t[6][k];
+                x->sx = atoi_s(t[7]); x->sy = atoi_s(t[8]); x->sw = atoi_s(t[9]); x->sh = atoi_s(t[10]);
+                for (const char *c = x->file; *c; c++) if (*c == '/' || (c[0] == '.' && c[1] == '.')) x->on = 0;   // the tv folder only
+                if (x->w <= 0 || x->h <= 0 || x->w > 1920 || x->h > 1080) x->on = 0;
+            } else if ((!scmp(t[0], "box") || !scmp(t[0], "bar")) && n < TV_BOX && t[6][0]) {
+                struct sc_box *x = &s->box[n];
+                x->on = 1; x->bar = t[0][1] == 'a'; x->x = atoi_s(t[2]); x->y = atoi_s(t[3]); x->w = atoi_s(t[4]); x->h = atoi_s(t[5]);
+                x->col = hex32(t[6]);
+                if (x->w <= 0 || x->h <= 0 || x->w > 1920 || x->h > 1080) x->on = 0;
+            } else if (!scmp(t[0], "time")) { s->el = atou(t[1]); s->du = atou(t[2]); s->play = t[3][0] == '1'; }
+            else if (!scmp(t[0], "item") && s->nitems < TV_ITEM && t[5][0]) {
+                struct sc_item *x = &s->item[s->nitems++];
+                x->x = atoi_s(t[1]); x->y = atoi_s(t[2]); x->w = atoi_s(t[3]); x->h = atoi_s(t[4]);
+                for (u32 k = 0; k < sizeof(x->name); k++) x->name[k] = t[5][k];
+                x->name[sizeof(x->name) - 1] = 0;
+            } else if (!scmp(t[0], "focus")) { for (u32 k = 0; k < sizeof(s->focus); k++) s->focus[k] = t[1][k]; s->focus[sizeof(s->focus) - 1] = 0; }
+            else if (!scmp(t[0], "hl")) { s->hlcol = hex32(t[1]); s->hlw = atou(t[2]); if (s->hlw < 1 || s->hlw > 16) s->hlw = 4; }
+        }
+        p = *e ? e + 1 : e;
+    }
+    return (int)s->lines;
+}
+// no divide instruction on the Cortex-A9
+static u32 udiv(u32 a, u32 b)
+{
+    u32 q = 0, bit = 1;
+    if (!b) return 0;
+    while (b < a && !(b & 0x80000000)) { b <<= 1; bit <<= 1; }
+    while (bit) { if (a >= b) { a -= b; q |= bit; } b >>= 1; bit >>= 1; }
+    return q;
+}
+// "m:ss" or "h:mm:ss" (neg: with a minus sign, U+2212) appended to an UTF-16 buffer
+static void wtime(u16 *d, u32 n, u32 sec, int neg)
+{
+    u16 b[16]; u32 k = 0, h = udiv(sec, 3600), m = udiv(sec - h * 3600, 60), s = sec - h * 3600 - m * 60;
+    u32 h10 = udiv(h, 10), m10 = udiv(m, 10), s10 = udiv(s, 10);
+    if (neg) b[k++] = 0x2212;
+    if (h) {
+        if (h10) b[k++] = (u16)('0' + h10 - udiv(h10, 10) * 10);
+        b[k++] = (u16)('0' + h - h10 * 10); b[k++] = ':'; b[k++] = (u16)('0' + m10);
+    } else if (m10) b[k++] = (u16)('0' + m10);
+    b[k++] = (u16)('0' + m - m10 * 10); b[k++] = ':'; b[k++] = (u16)('0' + s10); b[k++] = (u16)('0' + s - s10 * 10); b[k] = 0;
+    wcat(d, n, b);
+}
+// UTF-8 -> UTF-16 (BMP; anything else U+FFFD), with {e} {r} {d} replaced by the clock
+static void tv_text(u16 *d, u32 n, const char *s, u32 el, u32 du)
+{
+    u32 k = 0;
+    d[0] = 0;
+    while (*s && k + 1 < n) {
+        u32 c = (u8)*s;
+        if (c == '{' && (s[1] == 'e' || s[1] == 'r' || s[1] == 'd') && s[2] == '}') {
+            d[k] = 0;
+            if (s[1] == 'e') wtime(d, n, el, 0); else if (s[1] == 'd') wtime(d, n, du, 0); else wtime(d, n, du > el ? du - el : 0, 1);
+            k = wlen(d); s += 3; continue;
+        }
+        s++;
+        if (c >= 0xf0) { c = 0xfffd; while (((u8)*s & 0xc0) == 0x80) s++; }
+        else if (c >= 0xe0) { if (((u8)s[0] & 0xc0) == 0x80 && ((u8)s[1] & 0xc0) == 0x80) { c = (c & 0x0f) << 12 | ((u8)s[0] & 0x3fu) << 6 | ((u8)s[1] & 0x3fu); s += 2; } else c = 0xfffd; }
+        else if (c >= 0xc0) { if (((u8)s[0] & 0xc0) == 0x80) { c = (c & 0x1f) << 6 | ((u8)s[0] & 0x3fu); s++; } else c = 0xfffd; }
+        else if (c >= 0x80) c = 0xfffd;
+        d[k++] = (u16)c;
+    }
+    d[k] = 0;
+}
+// the bar's filled width
+static i32 bar_w(i32 w, u32 el, u32 du) { if (!du) return 0; if (el > du) el = du; return (i32)udiv((u32)w * el, du); }
+// the item the highlight goes to from item cur with an arrow (0 left, 1 right, 2 up, 3 down): the nearest one whose
+// centre lies in that direction (distance along it, plus twice the distance across it); -1 if none
+static int item_next(const struct scene *s, int cur, int dir)
+{
+    if (cur < 0 || (u32)cur >= s->nitems) return s->nitems ? 0 : -1;
+    const struct sc_item *a = &s->item[cur];
+    i32 ax = a->x + a->w / 2, ay = a->y + a->h / 2, best = -1, bd = 0x7fffffff;
+    for (u32 i = 0; i < s->nitems; i++) {
+        if ((int)i == cur) continue;
+        const struct sc_item *b = &s->item[i];
+        i32 dx = b->x + b->w / 2 - ax, dy = b->y + b->h / 2 - ay, along, across;
+        if (dir == 0) { along = -dx; across = dy; } else if (dir == 1) { along = dx; across = dy; }
+        else if (dir == 2) { along = -dy; across = dx; } else { along = dy; across = dx; }
+        if (along <= 0) continue;
+        if (across < 0) across = -across;
+        i32 d = along + 2 * across;
+        if (d < bd) { bd = d; best = (i32)i; }
+    }
+    return best;
+}
+static int item_find(const struct scene *s, const char *name)
+{
+    for (u32 i = 0; i < s->nitems; i++) if (name[0] && !scmp(s->item[i].name, name)) return (int)i;
+    return s->nitems ? 0 : -1;
+}

@@ -1,0 +1,39 @@
+scene cal-1
+return close
+get bg-s1.png /api/tv/img/bg-s1.png
+get c-1-172.png /api/tv/img/c-1-172.png
+img 0 0 0 1920 1080 bg-s1.png
+img 1 1600 100 172 172 c-1-172.png
+img 2 1600 300 172 172 c-1-172.png 0 0 86 86
+txt 0 80 60 1400 90 s0 ffffffff l s0 fnt_Small size 0 — ÀÉÈÇ àéèç 0123456789 ▶❚❚■◀→·−
+txt 1 80 160 1400 90 s1 ffffffff l s1 fnt_Small size 1 — ÀÉÈÇ àéèç 0123456789 ▶❚❚■◀→·−
+txt 2 80 260 1400 90 s2 ffffffff l s2 fnt_Small size 2 — ÀÉÈÇ àéèç 0123456789 ▶❚❚■◀→·−
+txt 3 80 360 1400 90 d0 ffffffff l d0 fnt_Default size 0 — ÀÉÈÇ àéèç 0123456789 ▶❚❚■◀→·−
+txt 4 80 460 1400 90 d1 ffffffff l d1 fnt_Default size 1 — ÀÉÈÇ àéèç 0123456789 ▶❚❚■◀→·−
+txt 5 80 560 1400 90 d2 ffffffff l d2 fnt_Default size 2 — ÀÉÈÇ àéèç 0123456789 ▶❚❚■◀→·−
+txt 6 80 660 1400 90 b0 ffffffff l b0 fnt_DefaultBig size 0 — ÀÉÈÇ àéèç 0123456789 ▶❚❚■◀→·−
+txt 7 80 760 1400 90 b1 ffffffff l b1 fnt_DefaultBig size 1 — ÀÉÈÇ àéèç 0123456789 ▶❚❚■◀→·−
+txt 8 80 860 1400 90 b2 ffffffff l b2 fnt_DefaultBig size 2 — ÀÉÈÇ àéèç 0123456789 ▶❚❚■◀→·−
+box 0 0 1040 2 40 ffffffff
+box 1 100 1040 2 40 ffffffff
+box 2 200 1040 2 40 ffffffff
+box 3 300 1040 2 40 ffffffff
+box 4 400 1040 2 40 ffffffff
+box 5 500 1040 2 40 ffffffff
+box 6 600 1040 2 40 ffffffff
+box 7 700 1040 2 40 ffffffff
+box 8 800 1040 2 40 ffffffff
+box 9 900 1040 2 40 ffffffff
+box 10 1000 1040 2 40 ffffffff
+box 11 1100 1040 2 40 ffffffff
+box 12 1200 1040 2 40 ffffffff
+box 13 1300 1040 2 40 ffffffff
+bar 15 1600 520 300 10 ffffffff
+time 30 60 1
+txt 9 1600 540 300 40 d1 ffffffff c {e} / {d} / {r}
+box 14 1600 600 100 100 ffff0000
+txt 10 1600 720 300 40 d1 ff00ff00 c green 00ff00
+txt 11 1600 770 300 40 d1 80ffffff r alpha 80 right
+item 1600 100 172 172 a
+item 1600 300 172 172 b
+hl ffffff00 4

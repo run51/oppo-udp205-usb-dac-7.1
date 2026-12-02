@@ -11,7 +11,7 @@
 #   tile on | tile off   the Home tile from the next start on, or not (removes / creates tile.off)
 # How: a 172-byte loader stub goes to the unused end of the player program's .bss page (0x1b0ec00); while a request is
 # pending, the program's nanosleep import (GOT 0x11d8b44, called only by x_thread_delay) points at it, and the first
-# thread that comes through maps 64 KiB RWX at 0x1b40000 and runs the menu's init; the slot is put back right after.
+# thread that comes through maps 128 KiB RWX at 0x1b40000 and runs the menu's init; the slot is put back right after.
 # The init only hooks Setup's message handler and sends Setup a message: the row goes in in Setup's own thread
 # (with the Home tile: also the media centre's message handler and a message to it, for the tile in its thread).
 # With oppo-dv-mkv's Setup > Extras page installed, the menu waits for it first and goes after it (Extras's own code
@@ -22,7 +22,7 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
 case "$0" in */*) D=${0%/*} ;; *) D=. ;; esac; D=$(cd "$D" && pwd)
 CMD=$1; PROC=${OMENU_PROC:-/proc}; UB=${OMENU_UBI:-/mnt/ubi_boot}; LIMIT=${OMENU_WAIT:-240}
 LBIN=${OMENU_LBIN:-$D/omload.bin}; MBIN=${OMENU_MBIN:-$D/omenu.bin}
-XL=$((0x1b0ec00)); XLEND=$((0x1b0f000)); XM=$((0x1b40000)); XMLEN=$((0x10000)); GOT=$((0x11d8b44))
+XL=$((0x1b0ec00)); XLEND=$((0x1b0f000)); XM=$((0x1b40000)); XMLEN=$((0x20000)); GOT=$((0x11d8b44))
 XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
 # fingerprints (file offset:length:md5 of the running program; player/omenu/fp.py): the ELF and program headers
 # (the .bss end), the WGL / app calls used, the menu library, Setup's category list (creation, descriptor, callbacks
@@ -33,7 +33,9 @@ XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
 # Home LEFT / RIGHT and its key proc, layout, animations, images by column and reset, the local tiles' proc, the tile
 # image / text updates, c_wgl_do_cmd's message, the text / icon procs, image templates from a PNG, a tile's OK and
 # the Config tile's action, a_amb_resume_app, the media centre's registration, message handler and pause (its input
-# switch-back), the media-in source byte, Setup's resume and show, the menu's set-highlight
+# switch-back), the media-in source byte, Setup's resume and show, the menu's set-highlight; for the TV page: the
+# image library (open, size, decode, close), surfaces and image templates on them, WGL's default proc and focus,
+# a_amb_pause_app, Setup's text widgets and frames with their own proc
 FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea707bb462c
 0x7384cc:4:8f8864c066528789a4678b5e9b1c5cc9 0x7382f0:4:964b9281e740bbf5bb9145d1fc2dd711
 0x7383c8:4:9655881e40ea182bd58d3ab3532ed5fb 0x7384d0:4:0c13236aaac518a395f048427147d4cc
@@ -70,7 +72,16 @@ FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea
 0x9504cc:176:3a19e213d31690deeab3f53ebf370c33 0x8dd17c:416:289c7de912dd4c3e388c768a4ae499a2
 0x8d3c20:48:c1f17cd056c7fd3b8a1d8db792949297 0x81b580:48:524eb42be146173005e2a1e470f2cfa6
 0x838044:96:fc366ce341d75d0be48cc0c5a8843f0b 0x838508:92:cb7b0c597db5e21527e933d2c5eb308b
-0x663d10:352:815860a6e1660acdb21ad57e694cdc95"
+0x663d10:352:815860a6e1660acdb21ad57e694cdc95 0x4f6440:64:eace0980119842cad468b32d4b3d7bd7
+0x4f7e58:64:aa6d3c999238a39fc2b84f75ccfaa497 0x4f80b0:64:37842219bc9c381eef6086ae5a3cceee
+0x4f6338:64:8d57332a83e9b44c0c2ef21df1bab735 0x6f5568:64:1d26f490a0c60913369f871efec314fd
+0x6f6858:64:c72f62cae538123d187abbfd9f2a0e6b 0x6f4b4c:32:cb46349de17c4440b23138f49ece133f
+0x6a6e84:64:3ac7632793904c9586b077382f2786cd 0x6a6c74:64:ff40a3b8e2c9c38d9e46d9d753b6d3ff
+0x6a705c:64:9dad6d9b06dde3ec3f47ef6c7c1d8943 0x7f29a0:132:8e3db921533d94b2b1b3a44836f070ad
+0x9930da:448:99e3bb899f8e65405bab02534012cc12 0x7381dc:4:b01a52837381e9b4417139df26f13618
+0x7382d8:4:918b509989b9b89eea374d419e945360 0x7a25e0:48:431c4578aface368400106a38000c57d
+0x822b7e:416:cf3834be24b22d83c1013b56d0bf13cf 0x82e1c4:64:22bc0bfa21560ec8175dba416a827c0a
+0x883c68:32:630d9c9602b085bc4ddab664f13aeef0"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 case "$CMD" in
@@ -115,7 +126,10 @@ st(){ loaded || { echo "not loaded"; return; }
        "ticks $(rd32 $((XM + 160))) repaints $(rd32 $((XM + 164)))$(tst)"; }
 tst(){ [ "$(rd32 $((XM + 4)))" -ge 2 ] || return 0      # the Home tile's fields (header version 2)
   echo " tile $(rd32 $((XM + 172))) err $(sgn $(rd32 $((XM + 176)))) icon $(rd32 $((XM + 200))) opens $(rd32 $((XM + 188)))" \
-       "gotos $(rd32 $((XM + 192))) fixes $(rd32 $((XM + 196)))"; }
+       "gotos $(rd32 $((XM + 192))) fixes $(rd32 $((XM + 196)))$(tvst)"; }
+tvst(){ [ "$(rd32 $((XM + 4)))" -ge 3 ] || return 0      # the TV page (header version 3)
+  echo " tv $(rd32 $((XM + 204))) err $(sgn $(rd32 $((XM + 208)))) opens $(rd32 $((XM + 212))) scenes $(rd32 $((XM + 216)))" \
+       "images $(rd32 $((XM + 220)))/$(sgn $(rd32 $((XM + 224)))) keys $(rd32 $((XM + 228)))"; }
 uptime_s(){ cut -d. -f1 /proc/uptime; }
 opt(){ [ -f $DV/options.txt ] && tr -d '\r' < $DV/options.txt | grep -v '^[[:space:]]*#' \
   | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z; }

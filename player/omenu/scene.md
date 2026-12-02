@@ -1,0 +1,68 @@
+# The TV page's scene format (player patch ↔ OPPO USB Music)
+
+The player's TV page (player patch, `player/omenu`) is a generic renderer: OPPO USB Music renders the whole page as a
+**scene** (text, one element per line), the patch's helper fetches it and its images into `/tmp/oppo-dac71/tv/`,
+and the page draws it with the player's own widgets. The page moves the focus frame between the scene's items by
+itself; every other key goes to the server, which answers with a new scene.
+
+Sample used by the host tests on both sides: `player/omenu/tvsample/scene.txt` and its images `tvsample/*.png` (made by `tvsample/mksample.py`; the test server serves them as `/api/tv/img/<file>`); `player/omenu/tvtest.sh` plays the server for the helper.
+
+## Transport (helper ↔ server)
+
+- `GET $SERVER/api/tv/scene?lang=fr|en&scene=<version>` every second while the page is open, and at once after a
+  key. `<version>` is the `scene` line of the last scene the helper has (empty at first).
+  - `200`, `text/plain; charset=utf-8`: a new scene.
+  - `204`: unchanged (the helper keeps its scene).
+- `POST $SERVER/api/tv/key`, JSON `{"key": "<key>", "item": "<item or empty>", "section": "<section line or empty>"}`.
+  The body of the answer is ignored; the helper fetches the scene right after it.
+  Keys: `up down left right` (only when no item lies that way: the page moves between items itself), `ok`, `focus`
+  (the page moved the focus frame to `item`; nothing to do unless the server wants to, e.g. a new background),
+  `back` (RETURN, when the scene says `return server`), `red green yellow blue`, `toggle next prev stop`.
+- Images: `get` lines (below). The helper downloads each file it does not have yet, then writes `scene.txt` last
+  (tmp + rename), and deletes the files of the tv folder that the new scene does not name.
+- The page asks the helper for all this with request files (`tv on <lang>` every 10 s while open, `tv off`,
+  `tv key <key> [<item>]`); the helper stops polling by itself 30 s after the last `tv on`.
+
+## Lines
+
+Fields are separated by one or more spaces; a line that does not parse is ignored; unknown first words are ignored
+(room for later). Coordinates: the TV's 1920 x 1080, top left 0,0. Colours: 8 hex digits `aarrggbb` (alpha 00
+transparent .. ff opaque). Text: UTF-8, the rest of the line, at most 199 bytes.
+
+| Line | Fields | Meaning |
+|---|---|---|
+| `scene <version>` | token, ≤ 39 chars | the scene's version: the helper sends it back as `scene=`; the page redraws everything when it changes |
+| `section <name>` | token | passed back with every key (`section` in the JSON) |
+| `get <file> <url>` | file ≤ 39 chars of `A-Za-z0-9._-`; url: a path on `$SERVER` (`/api/...`) or a full `http://` URL | an image the scene uses: downloaded once to `/tmp/oppo-dac71/tv/<file>`. **Name files by content** (e.g. `c-<id>-172.jpg`, `bg-<hash>.jpg`): a new picture must have a new file name, the page decodes a slot again only when its file name changes |
+| `img <n> <x> <y> <w> <h> <file> [<sx> <sy> <sw> <sh>]` | slot 0..23 | image slot n: the file decoded and scaled to w x h (≤ 1920 x 1080) at x, y; with a source rectangle, only that part of the file (one cover out of a strip) |
+| `box <n> <x> <y> <w> <h> <colour>` | slot 0..15 | a solid rectangle |
+| `bar <n> <x> <y> <w> <h> <colour>` | slot 0..15 (the same slots as box) | a progress bar: the clock's elapsed / duration of w, from x |
+| `txt <n> <x> <y> <w> <h> <font> <colour> <align> <text>` | slot 0..63; font `s0 s1 s2 d0 d1 d2 b0 b1 b2`; align `l c r` | one line of text in the box x, y, w, h (vertically centred). Fonts: OPPO's `fnt_Small` (s), `fnt_Default` (d), `fnt_DefaultBig` (b), each in its three sizes 0 / 1 / 2 (pixel sizes to be measured on the TV: see the calibration scene). Text longer than the box is cut by the box: shorten it on the server. In the text, `{e}` is the clock's elapsed time, `{r}` the remaining time ("−3:22"), `{d}` the duration ("m:ss" or "h:mm:ss") |
+| `time <elapsed> <duration> <play>` | seconds, seconds, 0/1 | the clock: counted on by the page every second while play is 1 (resynchronised when a scene says more than 2 s otherwise) |
+| `item <x> <y> <w> <h> <name>` | ≤ 64 items; name ≤ 23 chars of `A-Za-z0-9._-` | a place the focus frame can go to; arrows go to the nearest item in that direction (its centre), OK sends `ok` with its name |
+| `focus <name>` | | the focused item when this scene comes; if absent, the item focused before (same name) stays, else the first |
+| `hl <colour> <width>` | width 1..16 px | the focus frame (default `ffffffff 4`), drawn outside the item's rectangle |
+| `return close` / `return server` | | RETURN closes the page (default), or goes to the server as `back` |
+
+Drawing order: images, then boxes and bars, then texts, then the focus frame; within a kind, by slot number. A slot
+that the scene does not name is hidden.
+
+## Limits and costs (UDP-205, measured where marked)
+
+- Slots: 24 images, 16 boxes / bars, 64 texts, 64 items; scene file ≤ 16 KB.
+- Images: JPEG (baseline) or PNG (alpha is kept: badges, rounded corners and glass can be PNG overlays). Each image
+  slot holds a decoded copy of w x h x 4 bytes in the driver's memory pool (245 MB, of which the player maps ~108 MB
+  today, measured): keep the page's slots under about 32 MB in total (a 1920 x 1080 background is 8.3 MB, a 172 px
+  cover 118 KB). Decoding is synchronous in Setup's thread, a few tens of ms per cover: about 20 new covers per
+  scene change is fine, not per key press.
+- A 960 x 540 file in a 1920 x 1080 slot asks the decoder to scale up: not verified yet, send 1920 x 1080 to be sure.
+- Boxes are plain rectangles (no rounded corners, no blur): draw the glass panels, chips and pills into the
+  background image and put only what changes as text, boxes and small images.
+- The page reads `scene.txt` 4 times a second while it is open; a key reaches the server within ~0.2 s (helper
+  request poll) and its scene is on screen ~0.3 s after the server answers.
+
+## Calibration scene (for the first TV session)
+
+`tvsample/calibration.txt`: the nine fonts with their names, a ruler every 100 px, colour samples, an image with a
+source rectangle, a bar; photographed on the TV it gives the fonts' pixel heights and widths for the server's
+layout.

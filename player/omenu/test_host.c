@@ -72,7 +72,7 @@ static const struct words *W(int l)
     static struct words w;
     struct words t = { u"On", u"Off", T_REQ[l], T_RUNNING[l], T_ACTIVE[l], T_INACTIVE[l], T_UNSUP[l], T_PATCH[l],
                        T_STOPPED[l], T_OTHER[l], T_NONE[l], T_UPTODATE[l], T_UPDATED[l], T_NOANSWER[l], T_FAILED[l],
-                       T_DONE[l] };
+                       T_DONE[l], T_OPEN[l] };
     w = t;
     return &w;
 }
@@ -104,6 +104,7 @@ static void test_values(void)
     strcpy(o.ver, "1.2"); value_text(&o, R_VER, W(0), v, 64); CHECK(weq(v, "1.2"));
     value_text(&o, R_DAC, W(0), v, 64); CHECK(weq(v, "?"));
     value_text(&o, R_SRV, W(2), v, 64); CHECK(weq(v, "aucun"));
+    value_text(&o, R_TV, W(2), v, 64); CHECK(weq(v, "Ouvrir"));
     // every text of every language: set and not longer than the page / help line take
     for (int l = 0; l < NLANG; l++) {
         CHECK(T_CAT_MUSIC[l] && wlen(T_CAT_MUSIC[l]) <= 23 && T_CAT_DAC[l] && wlen(T_CAT_DAC[l]) <= 23);
@@ -143,8 +144,10 @@ static void test_conf(void)
     parse_menuconf("", &c); CHECK(c.music == 0 && c.label[0] == 0);          // no menu.conf: the DAC app's
     parse_menuconf("app=Music\nlabel=A very long label that is cut\n", &c); CHECK(c.music == 0 && strlen(c.label) == 23);
     u8 map[NOPT];
-    CHECK(page_rows(1, map) == 7 && map[0] == R_MCH && map[1] == R_UPD && map[6] == R_SRV);
-    u32 n = page_rows(0, map);
+    CHECK(page_rows(1, 0, map) == 7 && map[0] == R_MCH && map[1] == R_UPD && map[6] == R_SRV);
+    CHECK(page_rows(1, 1, map) == 8 && map[0] == R_TV && map[1] == R_MCH && map[7] == R_SRV);   // app=music
+    CHECK(page_rows(0, 1, map) == 5 && map[0] == R_TV && map[1] == R_MCH);
+    u32 n = page_rows(0, 0, map);
     CHECK(n == 4 && map[0] == R_MCH && map[1] == R_RESTART && map[2] == R_VER && map[3] == R_DAC);
 }
 static void test_refresh(void)
@@ -250,9 +253,55 @@ static void test_tile(void)
     CHECK(fix_win(0) == 0 && fix_win(6) == 0 && fix_win(7) == 1 && fix_win(8) == -1 && fix_win(-1) == -1);
     CHECK(!win_ok(7, 1, 1869) && fix_win(7) == 1);                     // column 7, highlight put for window 0
 }
+
+// the TV page: the sample scene (tvsample/scene.txt, the one OPPO USB Music's tests use too), and the edge cases
+static void test_tv(void)
+{
+    static struct scene sc;
+    static char b[16384];
+    readfile("tvsample/scene.txt", b, sizeof(b));
+    CHECK(parse_scene(b, &sc) > 50 && !strcmp(sc.seq, "s1-0001") && !sc.ret_server);
+    CHECK(sc.img[0].on && sc.img[0].w == 1920 && sc.img[0].h == 1080 && !strcmp(sc.img[0].file, "bg-s1.png") && sc.img[0].sw == 0);
+    CHECK(sc.img[1].on && sc.img[1].x == 1500 && sc.img[1].w == 220 && !strcmp(sc.img[1].file, "c-1-220.png"));
+    CHECK(sc.img[7].on && sc.img[7].x == 80 + 205 * 5 && !sc.img[8].on);
+    CHECK(sc.txt[0].on && !strcmp(sc.txt[0].text, "OPPO Music") && sc.txt[0].font == 7 && sc.txt[0].col == 0xffffffff);
+    CHECK(sc.txt[2].align == 2 && sc.txt[0].align == 0 && !strcmp(sc.txt[3].text, "Écoutés récemment"));
+    CHECK(sc.txt[15].timed && sc.txt[16].timed && !sc.txt[14].timed);
+    CHECK(sc.box[0].on && !sc.box[0].bar && sc.box[1].on && sc.box[1].bar && sc.box[1].w == 480 && sc.box[0].col == 0x40ffffff);
+    CHECK(sc.el == 134 && sc.du == 562 && sc.play == 1 && sc.nitems == 6 && item_find(&sc, sc.focus) == 0);
+    CHECK(sc.hlcol == 0xffffffff && sc.hlw == 6);
+    CHECK(item_next(&sc, 0, 1) == 1 && item_next(&sc, 0, 0) == -1 && item_next(&sc, 5, 1) == -1 && item_next(&sc, 3, 3) == -1);
+    u16 w[256];
+    tv_text(w, 256, sc.txt[3].text, 0, 0); CHECK(weq(w, "Écoutés récemment"));
+    tv_text(w, 256, sc.txt[15].text, 134, 562); CHECK(weq(w, "2:14"));
+    tv_text(w, 256, sc.txt[16].text, 134, 562); CHECK(w[0] == 0x2212 && weq(w + 1, "7:08"));
+    tv_text(w, 256, "{e}/{d}", 3725, 7322); CHECK(weq(w, "1:02:05/2:02:02"));
+    tv_text(w, 256, "{r}", 400, 300); CHECK(w[0] == 0x2212 && weq(w + 1, "0:00"));
+    tv_text(w, 256, "a\xf0\x9f\x8e\xb5" "b\xc3" "c", 0, 0); CHECK(w[0] == 'a' && w[1] == 0xfffd && w[2] == 'b' && w[3] == 0xfffd && w[4] == 'c');
+    tv_text(w, 8, "0123456789", 0, 0); CHECK(wlen(w) == 7);
+    CHECK(bar_w(480, 134, 562) == 114 && bar_w(660, 999, 336) == 660 && bar_w(660, 5, 0) == 0);
+    CHECK(udiv(100, 7) == 14 && udiv(7, 100) == 0 && udiv(0xffffffffu, 3) == 0x55555555u && udiv(5, 0) == 0);
+    CHECK(gl_colour(0x40ffffff) == 0xffffff40u && gl_colour(0xff102030) == 0x302010ffu);   // bytes a, r, g, b
+    CHECK(font_of("s0") == 0 && font_of("d1") == 4 && font_of("b2") == 8 && font_of("x9") == 4);
+    // the calibration scene: a source rectangle, every font
+    readfile("tvsample/calibration.txt", b, sizeof(b));
+    CHECK(parse_scene(b, &sc) > 30 && sc.img[2].on && sc.img[2].sw == 86 && sc.img[2].sh == 86 && sc.txt[8].font == 8);
+    // items, focus, the arrows; slots out of range, paths out of the folder, a cut UTF-8 sequence, return server
+    parse_scene("scene 2\nreturn server\nitem 100 100 200 200 a1\nitem 400 100 200 200 a2\nitem 700 100 200 200 a3\n"
+                "item 100 400 200 200 b1\nitem 400 400 200 200 b2\nfocus a2\nhl ff00ff00 6\n"
+                "img 30 0 0 10 10 x.jpg\nimg 2 0 0 10 10 ../etc/x\nimg 3 0 0 0 10 x.jpg\nbox 99 0 0 5 5 ffffffff\n"
+                "txt 64 0 0 5 5 d1 ffffffff l x\ntxt 5 0 0 5 5 d1 ffffffff l caf\xc3\nnewkind 1 2 3\n", &sc);
+    CHECK(sc.ret_server && sc.nitems == 5 && item_find(&sc, sc.focus) == 1 && sc.hlcol == 0xff00ff00 && sc.hlw == 6);
+    CHECK(item_next(&sc, 1, 1) == 2 && item_next(&sc, 1, 0) == 0 && item_next(&sc, 1, 3) == 4 && item_next(&sc, 1, 2) == -1);
+    CHECK(item_next(&sc, 2, 1) == -1 && item_next(&sc, 3, 1) == 4 && item_next(&sc, 4, 2) == 1 && item_next(&sc, -1, 0) == 0);
+    CHECK(item_find(&sc, "zz") == 0);
+    CHECK(!sc.img[2].on && !sc.img[3].on && !sc.box[15].on && !strcmp(sc.txt[5].text, "caf"));
+    for (int i = 0; i < TV_IMG; i++) CHECK(!sc.img[i].on);
+    parse_scene("", &sc); CHECK(sc.lines == 0 && sc.seq[0] == 0 && item_find(&sc, "a") == -1 && item_next(&sc, 0, 1) == -1);
+}
 int main(void)
 {
-    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile();
+    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile(); test_tv();
     printf("host tests: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

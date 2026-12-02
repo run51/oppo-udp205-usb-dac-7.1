@@ -7,8 +7,10 @@
 # OPPO Music or USB DAC 7.1 after menu.conf) unless menu.off is there, and runs the menu's helper.
 # Logs of the last start: /mnt/ubi_boot/oppo-dac71/last.log, menu.log; the helper's: /tmp/oppo-dac71/helper.log
 #   sh dac71.sh           at start (the boot wrapper)
-#   sh dac71.sh watch     the menu's helper: runs what the menu asks (/tmp/oppo-dac71/req.NNNNNN, one word each:
-#                         status, mch, vidinfo, update, restart) and writes what it shows (/tmp/oppo-dac71/menu.status)
+#   sh dac71.sh watch     the menu's helper: runs what the menu asks (/tmp/oppo-dac71/req.NNNNNN, one line each:
+#                         status, mch, vidinfo, update, restart; tv on <fr|en>, tv off, tv key <key> [<item>]) and
+#                         writes what it shows (/tmp/oppo-dac71/menu.status; the TV page's /tmp/oppo-dac71/tv/:
+#                         scene.txt and its images, player/omenu/scene.md)
 # Menu fail-safe: menu.pending counts the starts that loaded the menu and did not run 150 s after it; at 2, the menu
 # is skipped for one start (and the count starts again).
 D=${DAC71_D:-/mnt/ubi_boot/oppo-dac71}
@@ -30,6 +32,52 @@ vidinfo_start(){ [ -x $D/vidinfo ] || return; $D/vidinfo serve -p 8436 </dev/nul
 vidinfo_stop(){ for p in $(vidinfo_pids $D/vidinfo); do kill $p; done; }
 mch_apply(){ if [ -e $D/mch.off ]; then sh $D/mchfix.sh off 2>&1; else sh $D/mchfix.sh on 2>&1; fi; }
 clean(){ tr -cd '\40-\176' | cut -c1-46; }   # what the menu can show: printable ASCII, one value
+
+# ---- the TV page's data ------------------------------------------------------------------------------------------------
+# OPPO USB Music renders the page as a scene (player/omenu/scene.md). While the page is open it asks "tv on <lang>"
+# every 10 s; a poller asks the server for the scene every second (GET $SERVER/api/tv/scene?lang=..&scene=<version>,
+# 204 = unchanged) and at once after a key, downloads the images its "get" lines name that are not there yet, deletes
+# the ones no longer named, then writes scene.txt (tmp + rename), all in $RUN/tv/. It stops by itself 30 s after the
+# last "tv on", or at once with "tv off". Keys: POST $SERVER/api/tv/key {"key": .., "item": .., "section": ..}.
+TV=$RUN/tv
+up(){ cut -d. -f1 /proc/uptime; }
+tv_server(){ sed -n 's/^SERVER=//p' $D/server.conf 2>/dev/null | sed -n '$p' | tr -d '\r '; }
+tv_alive(){ a=$(cat $TV/alive 2>/dev/null); case "$a" in ''|*[!0-9]*) return 1;; esac; [ $(( $(up) - a )) -lt 30 ]; }
+tv_polling(){ [ -f $TV/poll.pid ] && kill -0 $(cat $TV/poll.pid) 2>/dev/null; }
+tv_fetch(){   # one scene: 0 new (written), 1 unchanged or failed
+  v=$(sed -n 's/^scene //p' $TV/scene.txt 2>/dev/null | sed -n 1p | tr -cd 'A-Za-z0-9._-')
+  c=$(curl -s -m 4 -o $TV/scene.new -w '%{http_code}' "$S/api/tv/scene?lang=$l&scene=$v") || return 1
+  [ "$c" = 200 ] && [ -s $TV/scene.new ] || return 1
+  keep=" scene.txt scene.new scene.tmp alive lang poll.pid kick "
+  while read w f u rest; do
+    [ "$w" = get ] || continue
+    f=$(echo "$f" | tr -cd 'A-Za-z0-9._-'); [ -n "$f" ] || continue; keep="$keep$f "
+    [ -f $TV/$f ] && continue
+    case "$u" in http://*) ;; /*) u="$S$u";; *) continue;; esac
+    curl -s -f -m 10 -o $TV/$f.tmp "$u" && mv -f $TV/$f.tmp $TV/$f
+  done < $TV/scene.new
+  for g in $TV/*; do n=${g##*/}; case "$keep" in *" $n "*) ;; *) rm -f "$g";; esac; done
+  mv -f $TV/scene.new $TV/scene.txt; return 0; }
+tv_poll(){
+  S=$(tv_server); [ -n "$S" ] || return 0
+  while tv_alive; do
+    l=$(cat $TV/lang 2>/dev/null); [ "$l" = fr ] || l=en
+    tv_fetch
+    n=0; while [ $n -lt 10 ] && [ ! -f $TV/kick ]; do sleep 0.1; n=$((n + 1)); done   # 1 s, or at once after a key
+    rm -f $TV/kick
+  done
+  rm -f $TV/poll.pid; }
+tv(){ case "$1" in
+  on) mkdir -p $TV; up > $TV/alive; [ "$2" = fr ] && echo fr > $TV/lang || echo en > $TV/lang
+      if tv_polling; then echo "tv: on"; else tv_poll </dev/null >/dev/null 2>&1 & echo $! > $TV/poll.pid; echo "tv: polling"; fi;;
+  off) rm -f $TV/alive; tv_polling && kill $(cat $TV/poll.pid); rm -f $TV/poll.pid; echo "tv: off";;
+  key) S=$(tv_server); k=$(echo "$2" | tr -cd 'a-z'); i=$(echo "$3" | tr -cd 'A-Za-z0-9._-')
+       sec=$(sed -n 's/^section //p' $TV/scene.txt 2>/dev/null | sed -n 1p | tr -cd 'A-Za-z0-9._-')
+       [ -n "$S" ] && [ -n "$k" ] && ( curl -s -m 5 -X POST -H 'Content-Type: application/json' \
+         -d "{\"key\":\"$k\",\"item\":\"$i\",\"section\":\"$sec\"}" "$S/api/tv/key" >/dev/null 2>&1; touch $TV/kick ) &
+       echo "tv: key $k $i";;
+  *) echo "tv: unknown request $*";;
+  esac; }
 
 # ---- the menu's helper --------------------------------------------------------------------------------------------
 SEQ=0; RESTART=
@@ -57,6 +105,7 @@ handle(){ case "$1" in
   update) if running_update; then echo "update: already running"
           else ( DAC71_UPDATE_TRIES=1 DAC71_UPDATE_NOW=1 sh $D/update.sh </dev/null >/dev/null 2>&1; rm -f $RUN/update.pid ) &
                echo $! > $RUN/update.pid; echo "update: asked"; fi;;
+  tv\ *) set -- $1; shift; tv "$@";;
   restart) m=$(mch_apply | sed -n 1p); vidinfo_stop; sleep 1
            [ ! -e $D/vidinfo.off ] && [ "$(vidinfo_who)" = stopped ] && { vidinfo_start; sleep 1; }
            case "$m" in on*|off*|already*) RESTART=ok;; *) RESTART=failed;; esac
@@ -69,13 +118,13 @@ watch(){
     n=0
     for f in $RUN/req.[0-9]*; do
       [ -f "$f" ] || continue
-      v=$(sed -n 1p "$f" | tr -cd 'a-z'); rm -f "$f"; SEQ=$((1${f##*.} - 1000000))
+      v=$(sed -n 1p "$f" | tr -cd 'A-Za-z0-9 ._-'); rm -f "$f"; SEQ=$((1${f##*.} - 1000000))
       printf '%s #%s %s: ' "$(cut -d' ' -f1 /proc/uptime)" $SEQ "$v"
       handle "$v"; n=1                       # not in $(...): what it starts must not hold a pipe, RESTART must stay
     done
     if running_update; then upd=1; elif [ $upd = 1 ]; then upd=0; n=1; fi   # an update's end changes the page
     [ $n = 1 ] && status
-    sleep 1
+    if [ -f $TV/alive ]; then sleep 0.1; else sleep 1; fi   # the TV page's keys: quicker
   done; }
 [ "$1" = watch ] && { mkdir -p $RUN; watch >> $RUN/helper.log 2>&1; exit 0; }
 

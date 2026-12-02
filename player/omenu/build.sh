@@ -32,4 +32,6 @@ echo "tile.png: $(wc -c < $OUT/tile.png) bytes, md5 $(md5sum < $OUT/tile.png | c
 if [ -z "$NOTEST" ]; then
   $Z cc -std=c11 -O1 -g -Wall -Wextra -Wno-unused-function -o build/test_host test_host.c
   ./build/test_host
+  # the helper's TV page data against a fake OPPO USB Music, when python3 and curl are there
+  if command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then sh tvtest.sh | sed -n '$p'; fi
 fi
