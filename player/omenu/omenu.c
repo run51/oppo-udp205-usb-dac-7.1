@@ -113,6 +113,7 @@ typedef int i32;
 #define WGL_KEY_B 0x105u
 #define WGL_CMD   0x10bu                                         /* c_wgl_do_cmd: proc(h, 0x10b, cmd, {p1, p2}) */
 #define KEY_OK    0x4f000u
+#define KEY_RETURN 0x9f003u                                     /* BTN_RETURN (0x6b5d88's key names; STOP is 0x9f002) */
 
 // ---- the TV page (in Setup's thread): widgets, images decoded from files ------------------------------------------------
 #define DEFPROC   ((int (*)(u32, u32, u32, u32))0x007401dc)     /* c_wgl_default_msg_proc, ARM */
@@ -1058,7 +1059,7 @@ static void tv_key2(const char *k)               // "tv key <k> <focused item>"
 static void tv_key(u32 key, const char *word)    // a key the page takes (tv_keyword), down or repeated
 {
     H.tv_keys++;
-    if (key == 0x4f001) { if (SC.ret_server) tv_req("key", "back"); else tv_close(1); return; }   // RETURN
+    if (key == KEY_RETURN) { if (SC.ret_server) tv_req("key", "back"); else tv_close(1); return; }   // RETURN
     if (key >= 0x3f000 && key <= 0x3f003) {
         int d = (int)(key - 0x3f000), n = item_next(&SC, tv_cur, d);
         if (n >= 0) { tv_cur = n; tv_hl(); REPAINT(tv_frame, 0, 0); tv_key2("focus"); }

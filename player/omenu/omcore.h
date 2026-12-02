@@ -592,7 +592,7 @@ static const char *tv_keyword(u32 k)
     if (k >= 0x3f000 && k <= 0x3f003) return "";            // left right up down
     switch (k) {
     case 0x4f000: return "ok";
-    case 0x4f001: return "";                                 // RETURN
+    case 0x9f003: return "";                                 // RETURN (BTN_RETURN: the key-name table at 0x6b5d88)
     case 0x9f000: case 0x9f001: case 0x9f00d: return "toggle";
     case 0x9f005: return "next";
     case 0x9f006: return "prev";
