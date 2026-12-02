@@ -373,9 +373,11 @@ static void styles(u32 h, int page)   // Oppo's pre-create for a page (Playback 
 }
 static void page_row(u16 row)
 {
-    help(T_HELP[MAP[row < NP ? row : 0]][lang()]);
+    int i = MAP[row < NP ? row : 0];
+    int ro = i == R_VID && vid_dv(&S);          // oppo-dv-mkv's vidinfo serves the port: nothing to set, no list
+    help(ro ? T_VIDDV[lang()] : T_HELP[i][lang()]);
     hints(0, 0, 0, 0);
-    F_NEXT = 1; F_25 = 0;
+    F_NEXT = ro ? 0 : 1; F_25 = 0;
 }
 // A list with more rows than are visible: Oppo's UP/DOWN layer (0x3f260 / 0x3f880) leaves the keys at its ends to the
 // menu, which wraps by itself; the bar's row (bytes 0x134756d page, 0x1347570 option list) and the row counter

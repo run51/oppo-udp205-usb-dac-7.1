@@ -24,7 +24,7 @@ The page (English and French; the other menu languages show English for now):
 | Row | Values | Kept in | Takes effect |
 |---|---|---|---|
 | USB DAC Multichannel (channels 3-8) | On / Off | `mch.off` (Off) | at once (`mchfix.sh on` / `off`); On only acts on the USB DAC input with the DAC 7.1 firmware, other sources are unchanged. If what mchfix reports differs from the setting, it says so, e.g. "On (not supported)" |
-| Signal info (vidinfo) | what runs on port 8436, kept short: "On" (this patch's), "On (dv-mkv)" (oppo-dv-mkv's), "Off", or "Stopped" when it is on but none runs | `vidinfo.off` | at once for the patch's own vidinfo (oppo-dv-mkv's is never touched) |
+| Signal info (vidinfo) | "On" / "Off" for this patch's vidinfo ("Stopped" when it is on but none runs); when oppo-dv-mkv's vidinfo serves port 8436 the row reads "oppo-dv-mkv" and is read-only (this patch's never starts then) | `vidinfo.off` | at once for the patch's own vidinfo (oppo-dv-mkv's is never touched) |
 | Automatic updates (*) | On / Off | `update.off` | at the next start |
 | Check for updates (*) | Start | | at once (one try); shows the result of the last `update.log` line: "Up to date (1.2)", "Updated (1.3)", "No answer", "Failed" |
 | Restart the patch | Start | | at once: channels 3-8 applied again, the patch's vidinfo restarted; "Done" or "Failed" |

@@ -39,6 +39,9 @@ static const u16 *const T_HELP[NOPT][NLANG] = {
     L2(u"Server this patch updates from",
        u"Serveur d’où viennent les mises à jour du patch"),
 };
+// the vidinfo row when oppo-dv-mkv's vidinfo serves port 8436: ours never starts then, so the row is read-only
+static const u16 *const T_VIDDV[NLANG] = L2(u"Provided by oppo-dv-mkv: nothing to set here",
+                                            u"Fourni par oppo-dv-mkv : rien à régler ici");
 static const u16 *const T_START[NLANG] = L2(u"Start", u"Lancer");
 static const u16 *const T_REQ[NLANG] = L2(u"requested...", u"demandé...");
 static const u16 *const T_RUNNING[NLANG] = L2(u"running...", u"en cours...");

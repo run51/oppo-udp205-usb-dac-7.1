@@ -139,6 +139,7 @@ static void first_line(const char *buf, char *out, u32 n)
 // the value a row shows (page column) in language l; on / off are Oppo's own strings for that language
 struct words { const u16 *on, *off, *req, *running, *active, *inactive, *unsup, *patch, *stopped, *other, *none,
                *uptodate, *updated, *noanswer, *failed, *done; };
+static int vid_dv(const struct ostate *o) { return !scmp(o->vid, "oppo-dv-mkv"); }   // vidinfo row read-only
 static void value_text(const struct ostate *o, int i, const struct words *w, u16 *d, u32 n)
 {
     d[0] = 0;
@@ -153,10 +154,11 @@ static void value_text(const struct ostate *o, int i, const struct words *w, u16
         }
         break;
     case R_VID:
-        // what runs, kept short for the value column: ours (On), oppo-dv-mkv's, none (Off, or Stopped when it is on)
+        // what runs, kept short for the value column: ours (On), oppo-dv-mkv's (the row is read-only then: ours never
+        // starts while it serves the port), none (Off, or Stopped when it is on)
         if (!o->vid[0]) wcat(d, n, o->cur[i] ? w->off : w->on);
         else if (!scmp(o->vid, "patch")) wcat(d, n, w->on);
-        else if (!scmp(o->vid, "oppo-dv-mkv")) { wcat(d, n, w->on); acat(d, n, " (dv-mkv)"); }
+        else if (!scmp(o->vid, "oppo-dv-mkv")) acat(d, n, "oppo-dv-mkv");
         else if (!scmp(o->vid, "stopped")) wcat(d, n, o->cur[i] ? w->off : w->stopped);
         else { wcat(d, n, w->on); wcat(d, n, u" ("); wcat(d, n, w->other); wcat(d, n, u")"); }
         break;

@@ -86,7 +86,9 @@ static void test_values(void)
     o.cur[R_MCH] = 1; value_text(&o, R_MCH, W(2), v, 64); CHECK(weq(v, "Off"));
     strcpy(o.mch, "unexpected bytes"); value_text(&o, R_MCH, W(2), v, 64); CHECK(weq(v, "Off (non pris en charge)"));
     strcpy(o.vid, "patch"); value_text(&o, R_VID, W(0), v, 64); CHECK(weq(v, "On"));
-    strcpy(o.vid, "oppo-dv-mkv"); o.cur[R_VID] = 1; value_text(&o, R_VID, W(2), v, 64); CHECK(weq(v, "On (dv-mkv)"));
+    strcpy(o.vid, "oppo-dv-mkv"); o.cur[R_VID] = 1; value_text(&o, R_VID, W(2), v, 64); CHECK(weq(v, "oppo-dv-mkv"));
+    CHECK(vid_dv(&o));
+    for (int l = 0; l < NLANG; l++) CHECK(T_VIDDV[l] && wlen(T_VIDDV[l]) <= 64);
     strcpy(o.vid, "stopped"); value_text(&o, R_VID, W(2), v, 64); CHECK(weq(v, "Off"));
     o.cur[R_VID] = 0; value_text(&o, R_VID, W(2), v, 64); CHECK(weq(v, "Arrêté"));
     strcpy(o.upd, "ok 1.2"); value_text(&o, R_UPDNOW, W(2), v, 64); CHECK(weq(v, "À jour (1.2)"));
