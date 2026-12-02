@@ -780,7 +780,7 @@ static u32 tv_frame, tv_wimg[TV_IMG], tv_wbox[TV_BOX], tv_wtxt[TV_TXT], tv_whl[4
 // without style; each its template and what it was made for (size, colour, radius, ring width)
 static struct { u32 tpl, w, h, col, r, t; } tv_hf[2];
 static struct { u32 tpl, w, h; char file[40]; } tv_ai[TV_IMG];
-static struct { u32 tpl, w, h, col; } tv_ab[TV_BOX];
+static struct { u32 tpl, w, h, col, r; } tv_ab[TV_BOX];
 static struct { u32 font, col, align; } tv_at[TV_TXT];
 static u32 tv_hltpl[2], tv_hlcol, tv_from, tv_prevfocus, tv_alive, tv_el, tv_du, tv_play, tv_downkey;
 static int tv_cur = -1;
@@ -1041,8 +1041,15 @@ static void tv_clock(void)                       // the texts that show the cloc
         DO_CMD(tv_wtxt[i], CMD_SETTEXT, (u32)tv_w16, wlen(tv_w16));
     }
     for (int i = 0; i < TV_BOX; i++) if (SC.box[i].on && SC.box[i].bar) {
-        i32 w = bar_w(SC.box[i].w, tv_el, tv_du);
-        if (w > 0) { tv_move(tv_wbox[i], SC.box[i].x, SC.box[i].y, w, SC.box[i].h); SETVIS(tv_wbox[i], 0); }
+        struct sc_box *x = &SC.box[i];
+        i32 w = bar_w(x->w, tv_el, tv_du);
+        if (w > 0 && x->r && (tv_ab[i].w != (u32)w || tv_ab[i].h != (u32)x->h || tv_ab[i].col != x->col || tv_ab[i].r != x->r)) {
+            if (tv_ab[i].tpl) TPL_FREE(tv_ab[i].tpl);   // a rounded bar: its template at the bar's width now, both ends round
+            tv_ab[i].tpl = tv_shape((u32)w, (u32)x->h, x->col, 0, (i32)x->r, 0);
+            tv_ab[i].w = (u32)w; tv_ab[i].h = (u32)x->h; tv_ab[i].col = x->col; tv_ab[i].r = x->r;
+            tv_icon(tv_wbox[i], tv_ab[i].tpl);
+        }
+        if (w > 0 && tv_ab[i].tpl) { tv_move(tv_wbox[i], x->x, x->y, w, x->h); SETVIS(tv_wbox[i], 0); }
         else SETVIS(tv_wbox[i], 2);
     }
 }
@@ -1074,10 +1081,11 @@ static void tv_apply(void)                       // a new scene: every slot as i
     for (int i = 0; i < TV_BOX; i++) {
         struct sc_box *x = &SC.box[i];
         if (!x->on) { SETVIS(tv_wbox[i], 2); continue; }
-        if (!tv_ab[i].tpl || tv_ab[i].w != (u32)x->w || tv_ab[i].h != (u32)x->h || tv_ab[i].col != x->col) {
+        if (x->bar && x->r) { SETVIS(tv_wbox[i], 2); continue; }   // a rounded bar: made at its width by tv_clock
+        if (!tv_ab[i].tpl || tv_ab[i].w != (u32)x->w || tv_ab[i].h != (u32)x->h || tv_ab[i].col != x->col || tv_ab[i].r != x->r) {
             if (tv_ab[i].tpl) TPL_FREE(tv_ab[i].tpl);
-            tv_ab[i].tpl = tv_tpl((u32)x->w, (u32)x->h, x->col);
-            tv_ab[i].w = (u32)x->w; tv_ab[i].h = (u32)x->h; tv_ab[i].col = x->col;
+            tv_ab[i].tpl = x->r ? tv_shape((u32)x->w, (u32)x->h, x->col, 0, (i32)x->r, 0) : tv_tpl((u32)x->w, (u32)x->h, x->col);
+            tv_ab[i].w = (u32)x->w; tv_ab[i].h = (u32)x->h; tv_ab[i].col = x->col; tv_ab[i].r = x->r;
             tv_icon(tv_wbox[i], tv_ab[i].tpl);
         }
         tv_move(tv_wbox[i], x->x, x->y, x->w, x->h);

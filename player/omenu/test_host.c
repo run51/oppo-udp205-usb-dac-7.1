@@ -319,6 +319,8 @@ static void test_tv(void)
     CHECK(sc.nitems == 4 && sc.item[0].style == 0 && sc.item[1].style == 'f' && sc.item[2].style == 'n' && sc.item[3].style == 0);
     CHECK(sc.hlfill == 0x40ffffffu);
     parse_scene("hlfill 30ffffff\n", &sc); CHECK(sc.hlfill == 0x30ffffffu);
+    parse_scene("bar 2 10 20 300 8 ffffffff 4\nbox 3 1 2 3 4 ff000000\nbox 4 1 2 3 4 ff000000 9999\n", &sc);
+    CHECK(sc.box[2].on && sc.box[2].bar && sc.box[2].r == 4 && sc.box[3].on && sc.box[3].r == 0 && sc.box[4].r == 540);
     parse_scene("pngorder rgbb\n", &sc); CHECK(sc.pngmap[0] == 0xff);
     parse_scene("pngorder abgrx\n", &sc); CHECK(sc.pngmap[0] == 0xff);
     CHECK(is_png("a.png") && is_png("B.PNG") && !is_png(".png") && !is_png("a.jpg") && !is_png("apng"));

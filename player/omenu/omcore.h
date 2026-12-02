@@ -379,7 +379,7 @@ static i32 fix_win(i32 sel) { return sel == HM_COLS - 1 ? 1 : sel >= 0 && sel < 
 #define TV_TEXT 200
 #define TV_PROBE 8
 struct sc_img { u8 on; i32 x, y, w, h, sx, sy, sw, sh; char file[40]; };
-struct sc_box { u8 on, bar; i32 x, y, w, h; u32 col; };
+struct sc_box { u8 on, bar; i32 x, y, w, h; u32 col; u32 r; };   // r: corner radius (optional 8th field, patch 1.5)
 struct sc_txt { u8 on, font, align, timed; i32 x, y, w, h; u32 col; char text[TV_TEXT]; };
 struct sc_item { i32 x, y, w, h; char name[24]; u8 style; };   // style: 0 the frame, 'f' a fill behind its texts, 'n' none
 struct scene {
@@ -503,7 +503,8 @@ static int parse_scene(const char *buf, struct scene *s)
             } else if ((!scmp(t[0], "box") || !scmp(t[0], "bar")) && n < TV_BOX && t[6][0]) {
                 struct sc_box *x = &s->box[n];
                 x->on = 1; x->bar = t[0][1] == 'a'; x->x = atoi_s(t[2]); x->y = atoi_s(t[3]); x->w = atoi_s(t[4]); x->h = atoi_s(t[5]);
-                x->col = hex32(t[6]);
+                x->col = hex32(t[6]); x->r = t[7][0] ? atou(t[7]) : 0;
+                if (x->r > 540) x->r = 540;
                 if (x->w <= 0 || x->h <= 0 || x->w > 1920 || x->h > 1080) x->on = 0;
             } else if (!scmp(t[0], "time")) { s->el = atou(t[1]); s->du = atou(t[2]); s->play = t[3][0] == '1'; }
             else if (!scmp(t[0], "item") && s->nitems < TV_ITEM && t[5][0]) {
