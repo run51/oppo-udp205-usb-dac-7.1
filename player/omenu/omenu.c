@@ -1,0 +1,761 @@
+// The player patch's own category in the player's Setup menu (RAM only): "OPPO Music" when OPPO USB Music installed the
+// patch, "USB DAC 7.1" when the OPPO DAC 7.1 app did (menu.conf, written by the installing app). Loaded by
+// omenu.sh into a 64 KiB RWX region (0x1b40000) and started once through the loader stub (omload.c). It adds one
+// row to Setup's category list and builds the page behind it with the Setup menu's own widget library (wgl_menu):
+// the same descriptors, columns, option lists and callbacks as Oppo's pages.
+//
+// Derived from oppo-dv-mkv's Setup > Extras page (src/setupmenu/xtmenu.c v2.4.3, MIT, see LICENSE-oppo-dv-mkv), made
+// a second, independent component that lives next to it:
+// - its own places (loader in the .bss page's tail, the nanosleep import, region 0x1b40000), menu ids (0x300...) and
+//   message type ("OM");
+// - everything that touches widgets or the callback registry runs in Setup's own thread;
+// - with Extras in (8 rows), ours goes before Exit and Exit below the 8 visible rows; Extras's callbacks and message
+//   handler are chained, nothing of its patches changes. Without Extras, ours goes before Exit as Extras does.
+// Settings are flag files of the patch (mch.off, vidinfo.off, update.off); what takes effect at once is handed to the
+// patch's helper (dac71.sh watch) as small request files, and its menu.status is shown.
+// Addresses: RU 65-0131 player program and its jailbreak copies (RU, USA); omenu.sh checks every place it uses.
+typedef unsigned u32;
+typedef unsigned short u16;
+typedef unsigned char u8;
+typedef int i32;
+
+// ---- player program -------------------------------------------------------------------------------------------
+#define DO_CMD    ((int (*)(u32, u32, u32, u32))0x00740230)     /* c_wgl_do_cmd, ARM */
+#define SETVIS    ((int (*)(u32, u32))0x007404cc)               /* c_wgl_set_visibility: 0 shown, 2 hidden */
+#define WMOVE     ((int (*)(u32, const void *, u32))0x007402f0)  /* c_wgl_move */
+#define REPAINT   ((int (*)(u32, u32, u32))0x007403c8)          /* c_wgl_repaint */
+#define WSHOW     ((int (*)(u32, u32))0x007404d0)               /* c_wgl_show */
+#define SETFOCUS  ((int (*)(u32, u32))0x007404c0)               /* c_wgl_set_focus */
+#define CREATE    ((int (*)(u32, u32, u32, u32, const int *, void *, u32, u32, void *, u32 *))0x007400d8) /* c_wgl_create_widget */
+#define W2SLEN    ((u32 (*)(const u16 *))0x00635de8)            /* c_uc_w2s_strlen */
+#define MENU_REG  ((int (*)(const void *, u32))0x0066e08c)      /* menu_reg_cb_entries(table, n): ARM */
+#define HIDE_ALL  ((int (*)(void))0x0083f01d)                   /* Setup: hide the page decorations (Thumb) */
+#define LINE      ((int (*)(u32, u32, u32, u32, u32))0x0083f78d) /* Setup: show a category line (level, row, row) */
+#define FRONT_TXT ((void (*)(u32))0x0088adad)                   /* Setup: text for the front display (Thumb) */
+#define APP_SEND  ((int (*)(u32, u32, const void *, u32, void *, void *))0x00b6b6ec)   /* c_app_send_msg */
+#define HGET_OBJ  ((int (*)(u32, void *))0x00784c48)            /* handle_get_obj */
+#define HTYPE_OBJ ((int (*)(u32, u16 *, u32 *))0x00784ccc)      /* handle_get_type_obj */
+#define TPL_CREATE ((int (*)(u32, u32, u32 *))0x006aecb4)       /* c_wgl_img_tpl_create(segment type, image, &tpl) */
+#define GET_RECT  ((int (*)(u32, u32, int *))0x006bbfd0)        /* widget rect (handle, 1, rect) */
+#define BAR_POST  ((int (*)(const u32 *))0x00823cf9)            /* Setup: post a private message (Thumb) */
+#define BAR_MOVE  ((int (*)(u32, u32, u32))0x008240bd)          /* Setup: move the highlight bar (menu, row, bar) */
+#define XU216_VER ((int (*)(char *))0x007b896d)                 /* i4GetXu216FwVersion: "USB-xxxx" (Setup's firmware page) */
+#define H_SETUP   (*(volatile u32 *)0x01345120)                 /* Setup's app handle */
+#define SG        0x0134512cu                                   /* Setup globals: +0x14 language, +0x2c category list */
+#define GW(o)     (*(volatile u32 *)(SG + (o)))
+#define STRTAB    ((u16 *const *)0x01a55cd4)                    /* osdmsg.bin strings: [id * 12 + language] */
+#define STR(id)   (STRTAB[(id) * 12 + GW(0x14)])
+#define F_NEXT    (*(volatile u8 *)(0x0123886c + 0xc))          /* the highlighted row opens something */
+#define F_25      (*(volatile u8 *)(0x013464c4 + 0x25))
+#define F_FOCUS   (*(volatile u8 *)(0x013464c4 + 0x26))          /* a page just got the focus */
+#define ROW_BYTE  (*(volatile u8 *)0x0134756f)                   /* Oppo's own copy of the category row (0x3f260) */
+#define BAR_RECT  ((const void *)0x012388ec)
+#define ROOT_DESC ((struct desc *)0x0126aed4)                    /* the category list's descriptor */
+#define CBG       ((volatile u32 *)0x012a6a68)                   /* registered menu callbacks: count, -, array */
+#define PAGE_COLS ((const void *)0x0126ad58)                     /* Playback Setup's 5 columns */
+#define OPT_COLS  ((const void *)0x012692d8)                     /* Auto Play Mode's option-list columns */
+#define BULLET    ((const void *)0x019aae7c)                     /* the dot before a value */
+#define RADIO     ((const void *)0x019aae9c)                     /* the mark in an option list */
+#define CT_PAGE   0x019aaf10u                                    /* content-type words of those descriptors */
+#define CT_OPT    0x019ab4a4u
+#define BOX_IMG   (*(volatile u32 *)(0x01342ee4 + 0x1ac))        /* Setup image 107: the category box, 484 x 632 */
+#define COLOR_A   (*(const u32 *)0x00fee308)
+#define COLOR_B   (*(const u32 *)0x00fee304)
+#define COLOR_C   (*(const u32 *)0x00fee30c)
+#define PAGE_C2   ((const u32 *)0x0134634c)
+#define XT_HDR    ((volatile u32 *)0x01b80000)                   /* oppo-dv-mkv's Extras page header (when mapped) */
+
+#define CMD_SETTEXT  0x400f1402u   /* text widget */
+#define CMD_ICON_IMG 0x1007fc06u   /* icon: (1, {1, image template x 3}) */
+#define MC_ITEM_TEXT 0x10003002u   /* menu: (row << 16 | column), text */
+#define MC_GET_SUB   0x10003010u   /* menu: the option list now open, or 0 */
+#define MC_GET_HLT   0x1000301du   /* menu: highlighted row */
+#define MC_CHECK     0x10003021u   /* menu: mark row (row, 1) */
+#define MC_INSERT    0x10003030u   /* menu: insert item (row, item) */
+#define MC_GET_TOP   0x10003033u   /* menu: first visible row */
+
+// ---- menu descriptors (wgl_menu) --------------------------------------------------------------------------------
+struct item { u8 flags, p1, p2, p3; u32 r4; const void *const *cols; struct desc *sub; u32 r10; };
+struct desc {
+    u32 parent, r04, id, style, ctype;
+    u16 h, w, dist, count;     /* item height, width; gap between items; items */
+    struct item *items;
+    u32 ncols;
+    const void *cols;
+    u16 r28, per_page;
+    u32 r2c, r30;
+    void *rt;
+};
+_Static_assert(sizeof(struct item) == 0x14, "item");
+_Static_assert(sizeof(struct desc) == 0x38, "desc");
+
+// ---- system calls (no libc) ----------------------------------------------------------------------------------------
+static u32 sc3(u32 n, u32 a, u32 b, u32 c)
+{
+    register u32 r0 __asm__("r0") = a;
+    register u32 r1 __asm__("r1") = b;
+    register u32 r2 __asm__("r2") = c;
+    register u32 r7 __asm__("r7") = n;
+    __asm__ volatile("svc 0" : "+r"(r0) : "r"(r1), "r"(r2), "r"(r7) : "memory");
+    return r0;
+}
+#define SYS_READ 3
+#define SYS_WRITE 4
+#define SYS_OPEN 5
+#define SYS_CLOSE 6
+#define SYS_UNLINK 10
+#define SYS_ACCESS 33
+#define SYS_SYNC 36
+#define SYS_RENAME 38
+#define SYS_MKDIR 39
+#define SYS_MPROTECT 125
+#define SYS_CACHEFLUSH 0x0f0002
+static i32 sys_open(const char *p, int f, int m) { return (i32)sc3(SYS_OPEN, (u32)p, (u32)f, (u32)m); }
+static i32 sys_read(i32 fd, void *b, u32 n) { return (i32)sc3(SYS_READ, (u32)fd, (u32)b, n); }
+static i32 sys_write(i32 fd, const void *b, u32 n) { return (i32)sc3(SYS_WRITE, (u32)fd, (u32)b, n); }
+static i32 sys_close(i32 fd) { return (i32)sc3(SYS_CLOSE, (u32)fd, 0, 0); }
+static i32 sys_rename(const char *a, const char *b) { return (i32)sc3(SYS_RENAME, (u32)a, (u32)b, 0); }
+static i32 sys_unlink(const char *p) { return (i32)sc3(SYS_UNLINK, (u32)p, 0, 0); }
+static i32 sys_access(const char *p, int m) { return (i32)sc3(SYS_ACCESS, (u32)p, (u32)m, 0); }
+static i32 sys_mkdir(const char *p, int m) { return (i32)sc3(SYS_MKDIR, (u32)p, (u32)m, 0); }
+static void sys_sync(void) { sc3(SYS_SYNC, 0, 0, 0); }
+
+// ---- compiler runtime (no libc) ----------------------------------------------------------------------------------
+void __aeabi_memclr(void *d, u32 n) { u8 *p = d; while (n--) *p++ = 0; }
+void __aeabi_memclr4(void *d, u32 n) { __aeabi_memclr(d, n); }
+void __aeabi_memclr8(void *d, u32 n) { __aeabi_memclr(d, n); }
+void __aeabi_memcpy(void *d, const void *s, u32 n) { u8 *p = d; const u8 *q = s; while (n--) *p++ = *q++; }
+void __aeabi_memcpy4(void *d, const void *s, u32 n) { __aeabi_memcpy(d, s, n); }
+void __aeabi_memcpy8(void *d, const void *s, u32 n) { __aeabi_memcpy(d, s, n); }
+void *memset(void *d, int c, u32 n) { u8 *p = d; while (n--) *p++ = (u8)c; return d; }
+void *memcpy(void *d, const void *s, u32 n) { __aeabi_memcpy(d, s, n); return d; }
+
+#include "omcore.h"
+#include "omtext.h"
+
+// ---- header (written and read by omenu.sh; public, so that other mods can see us) ---------------------------------
+#define ID_PAGE 0x300              /* menu ids nobody uses (Setup 1..0xf8, Extras 0x1f0..0x1f8, others from 0x5dd) */
+#define ID_OPT0 0x301
+int om_init(u32 a);
+struct ohdr {
+    u32 magic;                     // +0   "OMNU"
+    u32 version;                   // +4   1
+    int (*init)(u32);              // +8
+    volatile u32 status;           // +12  0 not started, 1 waiting for the Setup thread, 2 on, 3 failed
+    volatile i32 err;              // +16  which step failed (negative), or 0
+    volatile u32 mode;             // +20  1 before Exit (Setup as Oppo made it), 2 after Extras (Exit below the 8 rows)
+    volatile u32 row;              // +24  our row in the category list
+    volatile u32 msgs;             // +28  our messages handled in the Setup thread
+    volatile u32 reqs;             // +32  requests written
+    volatile i32 req_err;          // +36  last request error
+    volatile u32 sets;             // +40  settings changed
+    volatile i32 set_err;          // +44  last settings error
+    u32 first_id, nids;            // +48  our menu ids
+    u32 prev_msg;                  // +56  Setup's message handler before ours
+    u32 prev_cb[3];                // +60  the category list's callbacks before ours (select, highlight, focus)
+    u32 xt_mapped;                 // +72  set by omenu.sh: oppo-dv-mkv's region 0x1b80000 is mapped
+    volatile u32 line;             // +76  our category line (mode 2), 0 = none
+    char dir[48];                  // +80  the patch's folder
+    char run[32];                  // +128 the helper's folder
+};
+_Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
+               __builtin_offsetof(struct ohdr, run) == 128 && sizeof(struct ohdr) == 160, "omenu.sh");
+__attribute__((section(".hdr"), used)) struct ohdr H = {
+    0x554e4d4f, 1, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71" };
+
+// ---- state --------------------------------------------------------------------------------------------------------
+static struct ostate S;
+static struct mconf C;                           // menu.conf: which app installed the patch, the category's name
+static u16 vbuf[NOPT][64];                       // page values (also the text of the info rows' one entry)
+static u16 catlabel[24], cathelp[72];            // our category row: its name and help line
+static u8 MAP[NOPT];                             // MAP[k]: the row on line k of the page
+static u32 NP;                                   // lines of the page
+static int PIDX[NOPT];                           // the line a row is on, or -1
+static const void *rcol[5];                      // our row in the category list
+static struct item ritem;
+static const void *pcol[NOPT][5];                // page rows: -, -, label, bullet, value
+static struct item pitem[NOPT];
+static struct desc pdesc;
+static const void *ocol[NOPT][2][5];             // option rows: -, mark, text, -, -
+static struct item oitem[NOPT][2];
+static struct desc odesc[NOPT];
+static struct { u32 key; const void *fn; } cbt[7 * (NOPT + 1)];
+static u32 page_h;                               // our page's widget, once created
+static volatile u32 inserted;                    // our row is in (only the Setup thread sets it)
+static u32 R;                                    // our row (om_op sets it)
+static int (*prev_sel)(u32 *, void *, u32, u32);
+static int (*prev_hlt)(u32 *, u32, u32, u32);
+static int (*prev_foc)(u32 *, u32, u32, u32);
+static char fbuf[1024];
+
+// ---- small helpers ------------------------------------------------------------------------------------------------
+static u32 lang(void) { u32 l = GW(0x14); return l < NLANG ? l : 0; }   // Setup's language (osdmsg.bin order)
+static void help(const u16 *s) { if (s) DO_CMD(GW(0x70), CMD_SETTEXT, (u32)s, W2SLEN(s) & 0xffff); }
+static void hints(u32 v58, u32 v5c, u32 v60, u32 v64)
+{
+    SETVIS(GW(0x74), 2); SETVIS(GW(0x58), v58); SETVIS(GW(0x5c), v5c); SETVIS(GW(0x60), v60); SETVIS(GW(0x64), v64);
+}
+static int opt_of(u32 id) { return id >= ID_OPT0 && id < ID_OPT0 + NOPT ? (int)(id - ID_OPT0) : -1; }
+static u16 top_row(u32 h)      // first visible row (the menu fills in more than one halfword)
+{
+    u16 t[8] = { 0 };
+    DO_CMD(h, MC_GET_TOP, (u32)t, 0);
+    return t[0];
+}
+static void hide_line(void) { if (H.line) SETVIS(H.line, 2); }
+// the line under our category: Oppo's own for row 6 (it takes the page's first visible row off the row it is
+// given); for row 7 (mode 2) our copy of it, one row lower
+static void cat_line(void)
+{
+    if (H.mode == 2) { if (H.line) SETVIS(H.line, 0); return; }
+    LINE(GW(0x2c), 0, 0, R + (page_h ? top_row(page_h) : 0), 0);
+}
+static void page_frame(void) { SETVIS(GW(0x3c), 0); cat_line(); }
+
+// ---- what the rows show ------------------------------------------------------------------------------------------
+static void load(void)          // settings, version, server, menu.conf (at the start and when the page is built)
+{
+    char p[96];
+    for (int i = 0; i < NOPT; i++) if (FLAG[i]) S.cur[i] = (u8)flag_is(H.dir, FLAG[i]);
+    if (!pjoin(p, sizeof(p), H.dir, "menu.conf")) { readfile(p, fbuf, sizeof(fbuf)); parse_menuconf(fbuf, &C); }
+    if (!pjoin(p, sizeof(p), H.dir, "version")) { readfile(p, fbuf, sizeof(fbuf)); first_line(fbuf, S.ver, sizeof(S.ver)); }
+    if (!pjoin(p, sizeof(p), H.dir, "server.conf")) { readfile(p, fbuf, sizeof(fbuf)); parse_server(fbuf, S.srv, sizeof(S.srv)); }
+}
+static void refresh(void)       // the helper's menu.status
+{
+    char p[96];
+    if (!pjoin(p, sizeof(p), H.run, "menu.status")) { readfile(p, fbuf, sizeof(fbuf)); parse_status(&S, fbuf); }
+}
+static void dac_version(void)   // the XMOS receiver's firmware, as Setup's own firmware page asks the driver for it
+{
+    char b[32];
+    for (u32 i = 0; i < sizeof(b); i++) b[i] = 0;
+    if (XU216_VER(b) && b[0] == 'U') {
+        u32 k = 0;
+        while (b[k] && k + 1 < sizeof(S.dac)) { S.dac[k] = b[k]; k++; }
+        S.dac[k] = 0;
+    }
+}
+static void texts(void)         // every row's value in the current language
+{
+    u32 l = lang();
+    struct words w = { STR(1553), STR(1554), T_REQ[l], T_RUNNING[l], T_ACTIVE[l], T_INACTIVE[l],
+                       T_UNSUP[l], T_PATCH[l], T_STOPPED[l], T_OTHER[l], T_NONE[l] };
+    for (int i = 0; i < NOPT; i++) {
+        value_text(&S, i, &w, vbuf[i], 64);
+        pcol[i][2] = T_LABEL[i][l]; pcol[i][4] = vbuf[i];
+        if (KIND[i] == K_TOGGLE) {
+            ocol[i][0][2] = STR(1553);
+            ocol[i][1][2] = STR(1554);
+        } else ocol[i][0][2] = KIND[i] == K_ACTION ? T_START[l] : vbuf[i];
+    }
+    pcol[R_SRV][2] = C.music ? T_SRV_MUSIC[l] : T_LABEL[R_SRV][l];
+    catlabel[0] = 0;
+    if (C.label[0]) acat(catlabel, 24, C.label);
+    else wcat(catlabel, 24, C.music ? T_CAT_MUSIC[l] : T_CAT_DAC[l]);
+    cathelp[0] = 0;
+    wcat(cathelp, 72, catlabel);
+    wcat(cathelp, 72, T_CATHELP[l]);
+    acat(cathelp, 72, S.ver);
+    rcol[2] = catlabel;
+}
+static void page_values(u32 h)
+{
+    refresh();
+    texts();
+    for (u32 k = 0; k < NP; k++) {
+        DO_CMD(h, MC_ITEM_TEXT, k << 16 | 2, (u32)pcol[MAP[k]][2]);
+        DO_CMD(h, MC_ITEM_TEXT, k << 16 | 4, (u32)vbuf[MAP[k]]);
+    }
+}
+static void request(int i)      // hand a row's change or action to the helper
+{
+    if (!VERB[i]) return;
+    int r = write_req(H.run, ++S.seq, VERB[i]);
+    H.reqs++;
+    if (r) H.req_err = r;
+    else if (KIND[i] == K_ACTION) S.pend[i] = S.seq;
+}
+
+// ---- category list (id_menu_setup): our row R, Exit after it ------------------------------------------------------
+#define S_EXIT 1481
+static void root_row(u16 row)   // what Oppo's highlight / get-focus do for a row, for our row and Exit
+{
+    if (row == R) {
+        help(cathelp);
+        hints(0, 0, 2, 0);
+        F_NEXT = 1; F_25 = 0;
+    } else {                    // Exit
+        help(STR(1883));
+        hints(0, 0, 2, 2);
+        F_NEXT = 0; F_25 = 0;
+        FRONT_TXT(0x5c9);
+    }
+}
+// After a change of the player's language Setup writes its own category texts into rows 0..6 (row 6 = its Exit text),
+// and Extras puts its own back into rows 6 and 7 at every highlight or focus: ours and Exit's are put back each time.
+static void root_texts(u32 h)
+{
+    texts();
+    DO_CMD(h, MC_ITEM_TEXT, R << 16 | 2, (u32)rcol[2]);
+    DO_CMD(h, MC_ITEM_TEXT, (R + 1) << 16 | 2, (u32)STR(S_EXIT));
+}
+static int root_sel(u32 *c, u16 *p, u32 a, u32 b)
+{
+    if (!inserted) return prev_sel(c, p, a, b);
+    if (p[0] == R) return 0;
+    if (p[0] > R) { u16 q[2] = { (u16)(p[0] - 1), p[1] }; return prev_sel(c, q, a, b); }   // Exit, as numbered before
+    return prev_sel(c, p, a, b);
+}
+static int root_hlt(u32 *c, u32 a, u32 b, u32 d)
+{
+    u16 row = 0;
+    if (!inserted) return prev_hlt(c, a, b, d);
+    root_texts(c[2]);
+    DO_CMD(c[2], MC_GET_HLT, (u32)&row, 0);
+    if (row < R) {
+        hide_line();
+        int r = prev_hlt(c, a, b, d);
+        if (H.mode == 2) { root_texts(c[2]); REPAINT(c[2], 0, 0); }   // Extras wrote "Exit" into our row
+        return r;
+    }
+    u32 v[4] = { 1, 0, 0, 0 };
+    v[1] = v[2] = v[3] = (*(volatile u8 *)(0x013450d4 + 0x1c) == 0 || *(volatile u8 *)0x0134512a == 0)
+                         ? *(volatile u32 *)(0x0134642c + 0xc) : 0;
+    DO_CMD(GW(0x20), CMD_ICON_IMG, 1, (u32)v);
+    hide_line();
+    root_row(row);
+    REPAINT(GW(0x20), 0, 0);
+    return 0;
+}
+static int root_foc(u32 *c, u32 a, u32 b, u32 d)
+{
+    u16 row = 0;
+    if (!inserted) return prev_foc(c, a, b, d);
+    root_texts(c[2]);
+    DO_CMD(c[2], MC_GET_HLT, (u32)&row, 0);
+    hide_line();
+    if (row < R) {
+        int r = prev_foc(c, a, b, d);
+        if (H.mode == 2) { root_texts(c[2]); REPAINT(c[2], 0, 0); }
+        return r;
+    }
+    u32 sub = 0;
+    DO_CMD(c[2], MC_GET_SUB, (u32)&sub, 0);
+    if (!sub) return 0;
+    HIDE_ALL();
+    SETVIS(GW(0x30), 0);        // the category box back
+    WMOVE(GW(0x28), BAR_RECT, 0);
+    root_row(row);
+    WSHOW(GW(0x20), 0);
+    return 0;
+}
+
+// ---- our page -------------------------------------------------------------------------------------------------------
+static void styles(u32 h, int page)   // Oppo's pre-create for a page (Playback Setup) or an option list (Auto Play)
+{
+    u32 z[7] = { 0 }, col[7];
+    DO_CMD(h, 0x40600475, (u32)z, 0);
+    DO_CMD(h, 0x40600495, (u32)z, 0);
+    col[0] = COLOR_A; col[1] = COLOR_B; col[2] = COLOR_C; col[3] = COLOR_A; col[4] = COLOR_A;
+    col[5] = page ? COLOR_B : COLOR_A; col[6] = COLOR_C;
+    DO_CMD(h, 0x4060047e, 0x20002, (u32)col);
+    if (!page) return;
+    u32 m[4] = { 0x1e, 0, 0, 0 };
+    DO_CMD(h, 0x4060047a, 2, (u32)m);
+    m[0] = 0; m[1] = 0x12;
+    DO_CMD(h, 0x4060047a, 3, (u32)m);
+    DO_CMD(h, 0x4060047e, 0x40002, (u32)col);
+    u32 r[4] = { 0, 0, PAGE_C2[1], PAGE_C2[2] };
+    DO_CMD(h, 0x40600471, (u32)r, 0);
+}
+static void page_row(u16 row)
+{
+    help(T_HELP[MAP[row < NP ? row : 0]][lang()]);
+    hints(0, 0, 0, 0);
+    F_NEXT = 1; F_25 = 0;
+}
+// A list with more rows than are visible: Oppo's UP/DOWN layer (0x3f260 / 0x3f880) leaves the keys at its ends to the
+// menu, which wraps by itself; the bar's row (bytes 0x134756d page, 0x1347570 option list) and the row counter
+// (0x1347576, 0x1347578) are then the highlight callback's job (Oppo's: 0x841c78 page, 0x856620 option list).
+// (oppo-dv-mkv v2.4.3)
+static u16 hlt_row(u32 h, u32 n, int page)
+{
+    volatile u8 *bar = (volatile u8 *)(page ? 0x0134756d : 0x01347570);
+    volatile u16 *cnt = (volatile u16 *)(page ? 0x01347576 : 0x01347578);
+    u16 row = 0, top;
+    u32 to = 0;
+    DO_CMD(h, MC_GET_HLT, (u32)&row, 0);
+    if (n <= 7 || row >= n) return row;
+    if ((*bar && row == 0) || (*bar != 6 && row == n - 1)) {
+        to = row ? 6 : 0;
+        *bar = (u8)to; *cnt = row;
+        *(volatile u8 *)0x01345128 = 1; *(volatile u8 *)0x0134756b = 1;
+        *(volatile u8 *)0x0134799f = page ? 0xd : 0xe;
+        if (page) { u32 m[4] = { 8, h, to, GW(0x28) }; BAR_POST(m); }
+        else BAR_MOVE(h, to, GW(0x28));
+    }
+    top = top_row(h);
+    if (row - top != *bar) row = (u16)(*bar + top);
+    *cnt = row;
+    return row;
+}
+static int pg_pre(u32 *c)
+{
+    page_h = c[2];
+    load();
+    if (!S.dac[0]) dac_version();               // asked again each time the page is entered (pg_foc)
+    styles(c[2], 1);
+    page_values(c[2]);
+    return 0;
+}
+static int pg_sel(void) { return 0; }
+static int pg_hlt(u32 *c)
+{
+    u16 row = 0;
+    if (!F_FOCUS) {
+        row = hlt_row(c[2], NP, 1);
+        page_values(c[2]);                     // the helper may have answered since
+        page_row(row);
+        REPAINT(c[2], 0, 0);
+        REPAINT(GW(0x70), 0, 0); REPAINT(GW(0x74), 0, 0);
+        return 0;
+    }
+    F_FOCUS = 0;
+    HIDE_ALL();
+    DO_CMD(c[2], MC_GET_HLT, (u32)&row, 0);
+    page_row(row);
+    page_frame();
+    WMOVE(GW(0x28), BAR_RECT, 0);
+    WSHOW(GW(0x20), 0);
+    return 0;
+}
+static int pg_foc(u32 *c)
+{
+    u16 row = 0; u32 sub = 0;
+    page_h = c[2];
+    DO_CMD(c[2], MC_GET_HLT, (u32)&row, 0);
+    DO_CMD(c[2], MC_GET_SUB, (u32)&sub, 0);
+    if (!sub) {                                // the page is entered: the helper says again what runs
+        write_req(H.run, ++S.seq, "status");
+        dac_version();
+        F_FOCUS = 1;
+        return 0;
+    }
+    WMOVE(GW(0x28), BAR_RECT, 0);
+    F_FOCUS = 0;
+    HIDE_ALL();
+    page_row(row);
+    page_frame();
+    page_values(c[2]);
+    DO_CMD(c[2], 0x4060049d, 5, 0);
+    u32 r[4] = { 0, 0, PAGE_C2[1], PAGE_C2[2] };
+    DO_CMD(c[2], 0x40600471, (u32)r, 0);
+    WSHOW(GW(0x20), 0);
+    return 0;
+}
+static int pg_lose(u32 *c)
+{
+    u32 sub = 0;
+    DO_CMD(GW(0x2c), MC_GET_SUB, (u32)&sub, 0);   // a_get_current_optionmenu_handle, first level
+    if (!sub) {
+        page_values(c[2]);
+        DO_CMD(c[2], 0x4060049d, 5, 0);
+    } else if (*(volatile u8 *)0x0134799f != 0xc) {
+        DO_CMD(c[2], 0x4060049d, 3, 0);
+        u32 r[4] = { 0, 0, *(volatile u32 *)(0x0134630c + 0x10), *(volatile u32 *)(0x0134630c + 0x14) };
+        DO_CMD(c[2], 0x40600471, (u32)r, 0);
+    }
+    SETVIS(GW(0x74), 2);
+    F_NEXT = 0; F_25 = 0;
+    return 0;
+}
+static int nop(void) { return 0; }
+
+// ---- option lists ---------------------------------------------------------------------------------------------------
+// Only the mark, never a highlight, as Oppo's Auto Play list: the page creates the option list of its highlighted row
+// at once (hidden), also while it just gets the focus; a highlight here would run op_hlt with F_FOCUS still set.
+static void op_mark(u32 h, int i) { if (KIND[i] == K_TOGGLE) DO_CMD(h, MC_CHECK, S.cur[i], 1); }
+static int op_pre(u32 *c)
+{
+    int i = opt_of(c[3]);
+    styles(c[2], 0);
+    if (i < 0) return 0;
+    texts();
+    for (u32 v = 0; v < nvals(i); v++) DO_CMD(c[2], MC_ITEM_TEXT, v << 16 | 2, (u32)ocol[i][v][2]);
+    op_mark(c[2], i);
+    return 0;
+}
+static int op_sel(u32 *c, u16 *p)
+{
+    int i = opt_of(c[3]);
+    if (i < 0 || !(p[1] & 0xff)) return 0;
+    if (KIND[i] == K_TOGGLE && p[0] < 2 && p[0] != S.cur[i]) {
+        S.cur[i] = (u8)p[0];
+        int r = flag_set(H.dir, FLAG[i], S.cur[i]);
+        H.sets++;
+        if (r) H.set_err = r;
+        request(i);
+        DO_CMD(c[2], MC_CHECK, S.cur[i], 1);
+    } else if (KIND[i] == K_ACTION && p[0] == 0) request(i);
+    if (page_h && PIDX[i] >= 0) {
+        texts();
+        DO_CMD(page_h, MC_ITEM_TEXT, (u32)PIDX[i] << 16 | 4, (u32)vbuf[i]);
+        REPAINT(page_h, 0, 0);
+    }
+    SETVIS(c[2], 2);
+    SETFOCUS(c[1], 0);
+    return 0;
+}
+static int op_hlt(u32 *c)
+{
+    int i = opt_of(c[3]);
+    const u16 *h = i >= 0 ? T_HELP[i][lang()] : 0;
+    if (F_FOCUS) {
+        F_FOCUS = 0;
+        HIDE_ALL();
+        help(h);
+        SETVIS(GW(0x58), 0); SETVIS(GW(0x5c), 0); SETVIS(GW(0x60), 0); SETVIS(GW(0x64), 2);
+        SETVIS(GW(0x40), 0);
+        cat_line();                           // Oppo has no line of its own for our row into an option list
+        WSHOW(GW(0x20), 0);
+        F_25 = 0; F_NEXT = 0;
+        return 0;
+    }
+    if (i >= 0) hlt_row(c[2], nvals(i), 0);
+    help(h);
+    SETVIS(GW(0x58), 0); SETVIS(GW(0x5c), 0); SETVIS(GW(0x60), 0); SETVIS(GW(0x64), 2);
+    REPAINT(GW(0x70), 0, 0); REPAINT(GW(0x4c), 0, 0);
+    return 0;
+}
+static int op_foc(u32 *c)
+{
+    int i = opt_of(c[3]);
+    F_FOCUS = 1;
+    WMOVE(GW(0x28), BAR_RECT, 0);
+    if (i >= 0) op_mark(c[2], i);
+    return 0;
+}
+static int op_lose(u32 *c) { SETVIS(c[2], 2); return 0; }
+
+// ---- descriptors and callbacks --------------------------------------------------------------------------------------
+static void build(void)
+{
+    texts();
+    for (int i = 0; i < NOPT; i++) {
+        struct desc *d = &odesc[i];
+        for (u32 v = 0; v < nvals(i); v++) {
+            ocol[i][v][1] = RADIO;               // shown only on the marked entry (toggles)
+            oitem[i][v].cols = ocol[i][v];
+        }
+        d->id = ID_OPT0 + (u32)i; d->style = 0x00208002; d->ctype = CT_OPT;
+        d->h = 0x48; d->w = 0x1c2; d->dist = 6; d->count = (u16)nvals(i); d->items = oitem[i];
+        d->ncols = 5; d->cols = OPT_COLS; d->r28 = 1; d->per_page = 7; d->r2c = 0x01000203;
+        pcol[i][3] = BULLET;
+        PIDX[i] = -1;
+    }
+    NP = page_rows(S.srv[0] != 0, MAP);
+    for (u32 k = 0; k < NP; k++) { pitem[k].cols = pcol[MAP[k]]; pitem[k].sub = &odesc[MAP[k]]; PIDX[MAP[k]] = (int)k; }
+    pdesc.id = ID_PAGE; pdesc.style = 0x10208002; pdesc.ctype = CT_PAGE;
+    pdesc.h = 0x48; pdesc.w = 0x3be; pdesc.dist = 6; pdesc.count = (u16)NP; pdesc.items = pitem;
+    pdesc.ncols = 5; pdesc.cols = PAGE_COLS; pdesc.r28 = 1; pdesc.per_page = 7; pdesc.r2c = 0x01000203; pdesc.r30 = 0xfe3e;
+    ritem.cols = rcol; ritem.sub = &pdesc;
+    static const void *const pf[7] = { pg_sel, pg_pre, pg_hlt, pg_foc, pg_lose, nop, nop };
+    static const void *const of[7] = { op_sel, op_pre, op_hlt, op_foc, op_lose, nop, nop };
+    int k = 0;
+    for (int e = 0; e < 7; e++) { cbt[k].key = ID_PAGE << 8 | (u32)e; cbt[k++].fn = pf[e]; }
+    for (int i = 0; i < NOPT; i++)
+        for (int e = 0; e < 7; e++) { cbt[k].key = (ID_OPT0 + (u32)i) << 8 | (u32)e; cbt[k++].fn = of[e]; }
+}
+static int cb_has(u32 key)
+{
+    u32 n = CBG[0], *a = (u32 *)CBG[2];
+    for (u32 i = 0; a && i < n; i++) if (a[2 * i] == key) return 1;
+    return 0;
+}
+static volatile u32 *cb_slot(u32 key)
+{
+    u32 n = CBG[0], *a = (u32 *)CBG[2];
+    for (u32 i = 0; a && i < n; i++) if (a[2 * i] == key) return &a[2 * i + 1];
+    return 0;
+}
+
+// ---- in the Setup thread ----------------------------------------------------------------------------------------------
+// Mode 1 (Setup as Oppo made it): what Extras does. Oppo's own UP/DOWN handling for the category list (0x3f260 /
+// 0x3f880) keeps the row in a byte and wraps after row 6: 6 -> 7 with our row in. Setup's show routine puts the
+// category box back to 848 (0x840516): 926 instead. The code pages are made writable for the halfwords, then
+// read/execute again; caches flushed.
+#define DOWN_CMP ((volatile u16 *)0x0003f2b2)   /* 2905 cmp r1, #5 -> 2906 */
+#define UP_MOV   ((volatile u16 *)0x0003f8ea)   /* 2206 movs r2, #6 -> 2207 */
+#define BOX_BOT  ((volatile u16 *)0x00840516)   /* f44f 7354 mov.w r3, #0x350 -> f240 339e movw r3, #926 */
+static int patch_code(void)
+{
+    if ((i32)sc3(SYS_MPROTECT, 0x3f000, 0x1000, 7)) return -1;
+    *DOWN_CMP = 0x2906;
+    *UP_MOV = 0x2207;
+    sc3(SYS_MPROTECT, 0x3f000, 0x1000, 5);
+    sc3(SYS_CACHEFLUSH, 0x3f000, 0x40000, 0);
+    if ((i32)sc3(SYS_MPROTECT, 0x840000, 0x1000, 7)) return -2;
+    BOX_BOT[0] = 0xf240; BOX_BOT[1] = 0x339e;
+    sc3(SYS_MPROTECT, 0x840000, 0x1000, 5);
+    sc3(SYS_CACHEFLUSH, 0x840000, 0x841000, 0);
+    return 0;
+}
+static u32 menu_inst(u32 root)   // the category list's wgl_menu instance
+{
+    u32 obj = 0, inst; u16 type = 0;
+    if (HTYPE_OBJ(root, &type, &obj) || type != 0x3cf || !obj) return 0;
+    inst = *(volatile u32 *)(obj + 0x80);
+    return inst && *(volatile u32 *)(inst + 0xd8) == (u32)ROOT_DESC ? inst : 0;
+}
+// 8 rows visible instead of 7 (Oppo positions the category highlight bar by row number): the list's visible-row count
+// and window, the list widget and its box one row taller (downwards), the arrow / OK key hints under the box 56 px lower.
+static const int ROOT_RECT[4] = { 238, 240, 688, 828 + 78 }, ROOT_BOX[4] = { 221, 216, 705, 848 + 78 };
+static int layout(u32 root)
+{
+    u32 inst = menu_inst(root);
+    if (!inst) return -2;
+    volatile u16 *pp = (volatile u16 *)(inst + 0x64), *first = (volatile u16 *)(inst + 0x74), *last = (volatile u16 *)(inst + 0x76);
+    if (*pp != 7 || *(volatile u16 *)(inst + 0x7c) != 8) return -3;
+    *pp = 8;
+    *first = 0; *last = 7;
+    *(volatile u8 *)(inst + 0x78) = 0; *(volatile u8 *)(inst + 0x79) = 0;   // nothing above / below
+    WMOVE(root, ROOT_RECT, 0);
+    u32 img = BOX_IMG, tpl = 0;                 // the box bitmap as a stretchable template, one row taller
+    if (img && *(volatile u32 *)img == 0x027801e4 && TPL_CREATE(3, img, &tpl) == 0 && tpl) {
+        u32 v[4] = { 1, tpl, tpl, tpl };
+        if (DO_CMD(GW(0x30), CMD_ICON_IMG, 1, (u32)v) == 0) WMOVE(GW(0x30), ROOT_BOX, 0);
+    }
+    SETVIS(GW(0x7c), 2);                                  // the "more below" mark under the box
+    static const u8 hint[6] = { 0x4c, 0x54, 0x58, 0x5c, 0x60, 0x64 };
+    for (int i = 0; i < 6; i++) {
+        int r[4];
+        if (GET_RECT(GW(hint[i]), 1, r) == 0) { r[1] += 56; r[3] += 56; WMOVE(GW(hint[i]), r, 0); }
+    }
+    return 0;
+}
+// Mode 2 (Extras in): 9 rows, 8 visible (Extras set the window to 0..7): the window is set again after our insert, so
+// Exit (row 8) stays below it; Oppo's UP/DOWN layer wraps after row 7 and never highlights it.
+static int window8(u32 root)
+{
+    u32 inst = menu_inst(root);
+    if (!inst) return -2;
+    if (*(volatile u16 *)(inst + 0x64) != 8 || *(volatile u16 *)(inst + 0x7c) != 9) return -3;
+    *(volatile u16 *)(inst + 0x74) = 0; *(volatile u16 *)(inst + 0x76) = 7;
+    *(volatile u8 *)(inst + 0x78) = 0; *(volatile u8 *)(inst + 0x79) = 0;
+    return 0;
+}
+// Mode 2: the line under the category for row 7, a copy of Oppo's row-6 line (G+0xa0, 15 px high, 78 px per row), made
+// the way Setup makes its own (0x82baca: text widget 0x3c5 in G+0x20, line bitmap G+0xfc4, 0x10000803).
+static void make_line(void)
+{
+    int r[4];
+    u32 h = 0, img = GW(0xfc4);
+    if (!img || GET_RECT(GW(0xa0), 1, r) || r[3] - r[1] != 15) return;
+    r[1] += 78; r[3] += 78;
+    if (CREATE(GW(0x20), 0x3c5, 0x401, 1, r, 0, 0xff, 0x820000, 0, &h) || !h) return;
+    SETVIS(h, 2);
+    u32 v[4] = { 1, img, img, img };
+    DO_CMD(h, CMD_ICON_IMG, 1, (u32)v);
+    DO_CMD(h, 0x10000803, 0, 0);
+    H.line = h;
+}
+static void fail(i32 e) { H.err = e; H.status = 3; }
+int om_op(u32 op)
+{
+    u32 root = GW(0x2c);
+    H.msgs++;
+    if (op != 1 || inserted || H.status != 1) return 0;
+    if (!root) { fail(-11); return 0; }
+    struct env e;
+    e.count = ROOT_DESC->count;
+    volatile u32 *s0 = cb_slot(0x100), *s2 = cb_slot(0x102), *s3 = cb_slot(0x103);
+    if (!s0 || !s2 || !s3) { fail(-12); return 0; }
+    e.cb[0] = *s0; e.cb[1] = *s2; e.cb[2] = *s3;
+    e.msg = H.prev_msg;
+    e.down = *DOWN_CMP; e.up = *UP_MOV; e.box0 = BOX_BOT[0]; e.box1 = BOX_BOT[1];
+    e.xt_mapped = H.xt_mapped;
+    e.xt_magic = e.xt_version = e.xt_status = 0;
+    if (H.xt_mapped) { e.xt_magic = XT_HDR[0]; e.xt_version = XT_HDR[1]; e.xt_status = XT_HDR[3]; }
+    int m = decide_mode(&e);
+    if (m < 0) { fail(m); return 0; }
+    H.mode = (u32)m;
+    R = m == 1 ? 6 : 7;
+    H.row = R;
+    if (m == 2 && !menu_inst(root)) { fail(-13); return 0; }
+    load();
+    build();
+    int r = MENU_REG(cbt, sizeof(cbt) / sizeof(cbt[0]));
+    if (r) { fail(-100 + r); return 0; }
+    // menu_reg_cb_entries built a new array (and freed the old one): the slots are looked up again
+    s0 = cb_slot(0x100); s2 = cb_slot(0x102); s3 = cb_slot(0x103);
+    if (!s0 || !s2 || !s3 || *s0 != e.cb[0] || *s2 != e.cb[1] || *s3 != e.cb[2]) { fail(-14); return 0; }
+    prev_sel = (int (*)(u32 *, void *, u32, u32))e.cb[0];
+    prev_hlt = (int (*)(u32 *, u32, u32, u32))e.cb[1];
+    prev_foc = (int (*)(u32 *, u32, u32, u32))e.cb[2];
+    H.prev_cb[0] = e.cb[0]; H.prev_cb[1] = e.cb[1]; H.prev_cb[2] = e.cb[2];
+    *s0 = (u32)root_sel; *s2 = (u32)root_hlt; *s3 = (u32)root_foc;   // the previous behaviour until the row is in
+    r = DO_CMD(root, MC_INSERT, R, (u32)&ritem);
+    if (r) { fail(-200 + r); return 0; }
+    inserted = 1;
+    u16 row = 0;                                          // Setup open on Exit: keep Oppo's row byte in step
+    if (DO_CMD(root, MC_GET_HLT, (u32)&row, 0) == 0 && row == R + 1) ROW_BYTE = (u8)(R + 1);
+    if (m == 1) {
+        if ((r = patch_code()) != 0) H.err = -50 + r;
+        else if ((r = layout(root)) != 0) H.err = -60 + r;
+    } else {
+        if ((r = window8(root)) != 0) H.err = -70 + r;
+        make_line();
+    }
+    REPAINT(GW(0x20), 0, 0);                              // Setup may be on screen
+    H.status = 2;
+    return 0;
+}
+// Setup's message handler (AMB record + 0xd0) points here: our message -> om_op; every other message: a jump (not a
+// call) to the handler that was there before (Oppo's, or Extras's, which jumps on to Oppo's), so no return address
+// into this code stays on the Setup thread's stack
+#define OM_MSG 0x4f4d0000u
+__attribute__((naked)) int om_msg(u32 h, u32 type, void *msg, u32 len)
+{
+    __asm__ volatile(
+        "movw r12, #0x4f4d          \n"   /* OM_MSG >> 16 */
+        "cmp.w r12, r1, lsr #16     \n"
+        "bne 1f                     \n"
+        "push {r4, lr}              \n"
+        "uxth r0, r1                \n"
+        "bl om_op                   \n"
+        "movs r0, #0                \n"
+        "pop {r4, pc}               \n"
+        "1: ldr r12, =H             \n"
+        "ldr r12, [r12, #56]        \n"   /* H.prev_msg */
+        "bx r12                     \n"
+        ".ltorg                     \n");
+}
+
+// ---- init (once per boot, from the loader stub in some player thread: memory only, then a message to Setup) ---------
+// Only two writes outside our region: Setup's message handler (one aligned word, the old one kept for the jump) and
+// the message. Callbacks, the row, the patches and our widget are done by om_op in Setup's own thread: at once at
+// boot, else when Setup is opened next. The row is never taken out again (the menu library's delete calls back into
+// Setup's handler).
+int om_init(u32 arg)
+{
+    (void)arg;
+    if (H.status) return 1;
+    extern char __bss_start[], __bss_end[];
+    __aeabi_memclr(__bss_start, (u32)(__bss_end - __bss_start));
+    H.status = 1; H.err = 0;
+    u32 root = GW(0x2c), rec = 0;
+    if (!root || !ROOT_DESC->rt || !H_SETUP) { fail(-1); return -1; }          // Setup not built yet
+    if (cb_has(ID_PAGE << 8)) { fail(-4); return -4; }                          // our ids are taken
+    if (HGET_OBJ(H_SETUP, &rec) || !rec) { fail(-6); return -6; }
+    volatile u32 *f = (volatile u32 *)(rec + 0xc0);
+    if (f[0] != 0x008239a9 || f[3] != 0x008231b5) { fail(-7); return -7; }      // not Setup's record
+    u32 prev = f[4];
+    if (prev != OPPO_MSG && !(H.xt_mapped && in_xt(prev))) { fail(-8); return -8; }   // a handler we do not know
+    H.prev_msg = prev;
+    f[4] = (u32)om_msg;
+    int r = APP_SEND(H_SETUP, OM_MSG | 1, 0, 0, 0, 0);
+    if (r) { f[4] = prev; fail(-300 + r); return H.err; }
+    return 0;                                   // H.status becomes 2 once the Setup thread has put the row in
+}
