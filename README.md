@@ -89,12 +89,13 @@ that show the signal chain, such as OPPO Music. If oppo-dv-mkv already runs its 
 started there), the patch leaves it alone. To keep it off, create an empty file `/mnt/ubi_boot/oppo-dac71/vidinfo.off`.
 Source: `player/vidinfo/` (static ARM build, `build.sh`).
 
-**Setup menu** (player patch 1.2, not released yet). The patch adds its own category to the player's Setup menu,
+**Setup menu** (player patch 1.2, and 1.5 for the tile and the TV page). The patch adds its own category to the player's Setup menu,
 named *OPPO Music* when OPPO USB Music installed the patch and *USB DAC 7.1* otherwise: channels 3-8 on or off,
 vidinfo (and which one runs), automatic updates and a check now (when the patch has a server), a restart of the
 patch, its version and the DAC's firmware. It lives in the player's memory only and goes after oppo-dv-mkv's Extras
-page when that is installed. With OPPO USB Music (not released yet) it also adds an *OPPO Music* tile to the Home
-menu, which opens that category. What it changes, how to switch it off (`menu.off`, `tile.off`) and its fail-safe:
+page when that is installed. With OPPO USB Music it also adds an *OPPO Music* tile to the Home menu, which opens a
+full-screen OPPO Music page on the TV (drawn by the player, filled by OPPO USB Music: browsing, now playing, the signal
+chain). What it changes, how to switch it off (`menu.off`, `tile.off`) and its fail-safe:
 [docs/player-menu.md](docs/player-menu.md).
 
 **Automatic updates of the player patch.** Installed from [OPPO USB Music](https://github.com/run51/oppo-usb-music)
@@ -103,7 +104,7 @@ menu, which opens that category. What it changes, how to switch it off (`menu.of
 by itself (`update.sh`, with the player's own `curl`; log `/mnt/ubi_boot/oppo-dac71/update.log`). Installed from this
 zip alone, it does nothing of the sort. To turn it off: an empty file `/mnt/ubi_boot/oppo-dac71/update.off`.
 
-**vidinfo alone, for Emby.Oppo** (player patch 1.5, not released yet). The
+**vidinfo alone, for Emby.Oppo** (player patch 1.5). The
 [Emby.Oppo plugin](https://github.com/run51/emby-oppo-remote) installs this patch (over SSH, or with a USB stick it
 prepares) in a vidinfo-only configuration: `menu.conf` says `app=emby`, with `menu.off` and `mch.off` next to
 `server.conf` (the Emby server, which answers the same update requests as OPPO USB Music). No Setup category, no Home

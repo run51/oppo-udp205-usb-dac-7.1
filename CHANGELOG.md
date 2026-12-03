@@ -1,51 +1,30 @@
 # Changelog
 
-## Unreleased
-
-Player patch 1.5 (not released), vidinfo alone for the Emby.Oppo plugin:
-- `menu.conf` `app=emby` (Emby.Oppo's USB stick, or its install over SSH): vidinfo only, updated from the Emby server
-  in `server.conf`; `menu.off` and `mch.off` are set (the stick carries them next to `server.conf`, and `app=emby`
-  implies them), so nothing of the patch is loaded into the player program and channels 3-8 stay as OPPO has them.
-  The installer now takes the flag files `menu.off` and `mch.off` found next to `server.conf`, and an update keeps
-  them (they stay in `/mnt/ubi_boot/oppo-dac71`);
-- an `app=emby` source never installs over a patch another app installed: result `ALREADY THERE`, nothing changed;
-  installing from another app over an `app=emby` patch gives the menu and channels 3-8 back;
-- a failed update was reported to the server as `updated`, and shown as a new version in the Setup menu (the
-  installer's `NOT INSTALLED` matched `INSTALLED`).
-
-Player patch 1.5 (not released), fixes of the OPPO Music page after its first try on the TV:
-- texts are no longer cut after 32 characters (room for 512);
-- images, boxes, the progress bar and the focus frame show (they were set as the icons' background, which our icons
-  do not draw);
-- the remote's keys reach the page (Setup took them first and passed only a few on);
-- `omenu.sh status`: `images` counts the decoded images and its error says which slot and step failed, with the image
-  library's own code;
-- drawing order: images at the bottom, then boxes, texts and the focus frame (the first widget made was on top);
-- images are decoded whole, at their own size, then cropped and scaled by the graphics engine (the decoder no longer
-  crops nor scales up: a scene that asked it to hung the player); PNG files are decoded with OPPO's own option for
-  PNG (their colours came out wrong);
-- rounded focus: `hlround` gives style `f`'s fill rounded corners (a pill with a large radius), `hlring` draws the
-  frame around covers as one rounded, antialiased ring;
-- `probe` scene lines read decoded pixels back into `probe.txt`, with the canvases' colour mode (banding diagnosis).
-- the Home tile *OPPO Music* first puts the player on its USB audio input (as IP control's `#SIS 5`), then opens the
-  page over that input's screen: OPPO Music's playback no longer switches input, so that screen no longer closes the
-  page.
-- on the USB input, the SETUP key opens the page; the page's own buttons bring OPPO's Setup menu (`setup`) or leave
-  the input to the Home menu as HOME does (`exit`, when nothing plays).
-
-Player patch 1.4 (not released):
-- with OPPO USB Music, a full-screen OPPO Music page over Setup, drawn by the player and filled by OPPO USB Music
-  (scenes: images, texts, a progress bar, a focus frame moved by the arrows, the remote's keys sent to OPPO Music); it
-  stays up while OPPO Music plays through the USB DAC. Opened by the Home tile and by Setup > OPPO Music > Ouvrir.
-  See [player/omenu/scene.md](player/omenu/scene.md).
-
-Player patch 1.3 (not released):
-- when OPPO USB Music installed the patch, the player's Home menu has an 8th tile, *OPPO Music*, after *Favourites*,
-  with its own icon: LEFT / RIGHT go through the 8 tiles (the row scrolls by one tile), OK opens Setup on the
-  *OPPO Music* category without changing the input (USB DAC playback goes on). `tile.off` turns the tile off alone.
-  See [docs/player-menu.md](docs/player-menu.md).
-
 ## v3.40
+
+Player patch 1.5 (3 December 2026, same firmware; the Windows app is unchanged):
+- with [OPPO USB Music](https://github.com/run51/oppo-usb-music), the player's Home menu has an 8th tile,
+  *OPPO Music*, after *Favourites*, with its own icon (LEFT / RIGHT go through the 8 tiles, the row scrolls by one
+  tile; `tile.off` turns it off alone). See [docs/player-menu.md](docs/player-menu.md);
+- with OPPO USB Music, a full-screen *OPPO Music* page on the TV, drawn by the player itself and filled by OPPO USB
+  Music: library, Tidal, radios and search, now playing, the signal chain. It stays up while OPPO Music plays through
+  the USB DAC. The tile opens it: the player goes to its USB audio input first and the page comes over that input's
+  screen, without the screen flashing before it; it also opens from Setup > *OPPO Music* > *Open*, and with the SETUP
+  key while the player is on the USB audio input. RETURN goes back to the USB audio screen; the page's own buttons
+  leave the input as HOME does (when nothing plays) or show OPPO's Setup menu, where RETURN at its top level brings
+  the page back. A new screen shows at once and its images as they come (downloaded several at a time, decoded
+  images kept for the next screens); rounded focus (ring, fill, capsule), rounded boxes and bars. In the player's
+  memory only, as the Setup category. See [player/omenu/scene.md](player/omenu/scene.md);
+- with [Emby.Oppo](https://github.com/run51/emby-oppo-remote), a vidinfo-only install (`menu.conf` `app=emby`, with
+  `menu.off` and `mch.off`): no Setup category, no tile, no page, channels 3-8 as OPPO has them; vidinfo starts at
+  every start and the patch updates itself from the Emby server. It never goes over a patch another app installed
+  (`ALREADY THERE`); installing from OPPO USB Music or the Windows app afterwards gives the menu and channels 3-8
+  back. The installer takes the flag files `menu.off` and `mch.off` found next to `server.conf`, and updates keep
+  them;
+- fix: a failed update was reported to the server as updated and shown as a new version in the Setup menu (the
+  installer's `NOT INSTALLED` was taken for `INSTALLED`);
+- `sh omenu.sh status` also counts the tile's, the page's and the image cache's activity, with the last screen's
+  timings.
 
 Player patch 1.2 and Windows app 0.1.5 (2 December 2026, same firmware):
 - the player patch has its own category in the player's Setup menu, drawn by the player itself: *OPPO Music* when

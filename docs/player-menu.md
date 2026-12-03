@@ -1,6 +1,6 @@
 # The player patch's Setup menu
 
-Player patch 1.2 (not released yet; not yet tried on a player). Source: `player/omenu/`; on the player:
+Player patch 1.5 (the Setup category since 1.2, the Home tile and the TV page since 1.5). Source: `player/omenu/`; on the player:
 `/mnt/ubi_boot/oppo-dac71/omenu.sh`, `omload.bin`, `omenu.bin`, `tile.png`.
 
 The player patch adds its own category to the player's **Setup** menu, next to OPPO's categories (and next to
