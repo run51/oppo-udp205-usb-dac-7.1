@@ -30,6 +30,8 @@ typedef int i32;
 #define REPAINT   ((int (*)(u32, u32, u32))0x007403c8)          /* c_wgl_repaint */
 #define WSHOW     ((int (*)(u32, u32))0x007404d0)               /* c_wgl_show */
 #define SETFOCUS  ((int (*)(u32, u32))0x007404c0)               /* c_wgl_set_focus */
+#define WINSERT   ((int (*)(u32, u32, u32, u32))0x007402ec)     /* c_wgl_insert(widget, ref 0, 2 the end of its container's
+                                                                   list: drawn last, on top; 3 the head; repaint) */
 #define CREATE    ((int (*)(u32, u32, u32, u32, const int *, void *, u32, u32, void *, u32 *))0x007400d8) /* c_wgl_create_widget */
 #define W2SLEN    ((u32 (*)(const u16 *))0x00635de8)            /* c_uc_w2s_strlen */
 #define MENU_REG  ((int (*)(const void *, u32))0x0066e08c)      /* menu_reg_cb_entries(table, n): ARM */
@@ -835,6 +837,7 @@ static int tv_build(void)
     u32 root = GW(0x18);
     if (!root || CREATE(root, 0x3c3, 1, 1, R0, (void *)om_tvproc, 0xff, 3, 0, &tv_frame) || !tv_frame) return -1;
     SETVIS(tv_frame, 2);
+    WINSERT(tv_frame, 0, 2, 0);                  // over Setup's own frames, whatever they show
     // Drawing order: x_wgl_create_widget (0x6b9dd0) puts a new child at the head of its container's list (+0x4c,
     // next +0x48); the list is drawn from the head, so the first child made ends up on top (seen on the TV:
     // image slot 0, the 1920x1080 background, hid everything made after it). So the widgets are made from the top
@@ -1165,6 +1168,7 @@ static int tv_open(int from_tile)
     tv_from = (u32)from_tile; tv_on = 1; tv_alive = 0; tv_seq[0] = 0; tv_downkey = 0;
     tv_req("on", lang() == 2 ? "fr" : "en");
     SETVIS(GW(0x1c), 2);
+    WINSERT(tv_frame, 0, 2, 0);                  // on top of Setup's frames (they may be shown again under it)
     SETVIS(tv_frame, 0);
     SETFOCUS(tv_frame, 0);
     if (tv_read()) tv_apply();
@@ -1399,7 +1403,7 @@ int om_op(u32 op)
     u32 root = GW(0x2c);
     H.msgs++;
     if (op == 2) { tick(); return 0; }
-    if (op == 3) { if (tv_open(1)) { SETVIS(GW(0x1c), 0); goto_row(); } return 0; }   // no page: Setup's menu shown again   // the Home tile's OK: the TV page (else our row)
+    if (op == 3) { if (tv_open(1)) { if (tv_frame) SETVIS(tv_frame, 2); SETVIS(GW(0x1c), 0); goto_row(); } return 0; }   // no page: Setup's menu shown again   // the Home tile's OK: the TV page (else our row)
     if (op != 1 || inserted || H.status != 1) return 0;
     if (!root) { fail(-11); return 0; }
     struct env e;
@@ -1682,7 +1686,10 @@ int om_mcop(u32 op)                              // the media centre's thread: O
 // Setup's thread, after its resume: the tile asked for our row -> OM_MSG | 3 to Setup (after what the resume posted)
 void resume_before(void)                         // Setup's resume is about to show its menu: hidden if the page comes
 {
-    if (C.music && (want_row || H.tv_reopen || AV_SOURCE == IN_USB) && H.tv != 3) SETVIS(GW(0x1c), 2);   // (seen on the TV: Setup's menu
+    if (!(C.music && (want_row || H.tv_reopen || AV_SOURCE == IN_USB) && H.tv != 3)) return;
+    SETVIS(GW(0x1c), 2);
+    if (H.tv == 1 && tv_frame) { WINSERT(tv_frame, 0, 2, 0); SETVIS(tv_frame, 0); }   // the page (as last left) on top
+                                                 // at once: Setup's resume may show its menu again under it   // (seen on the TV: Setup's menu
 }                                                                                 // flashed before the page)
 void resume_after(void)
 {

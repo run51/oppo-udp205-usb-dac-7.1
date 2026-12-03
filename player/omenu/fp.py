@@ -31,7 +31,7 @@ PLACES = [
     # the page's refresh: the player's timers, widget state, the application manager's app on top
     (0x7802f4, 60, "x_timer_create"), (0x780330, 272, "x_timer_start (mode 1 once / 2 again, cb and arg at +0x18 / +0x1c)"),
     (0x7805c4, 64, "x_timer_stop"), (0x780148, 60, "timer thread: lock released, then cb(timer, arg)"),
-    (0x7402e0, 4, "c_wgl_get_state"), (0x7a9998, 72, "a_am_get_active_app (t_g_am +0x120 / +0x128 + 17 i)"),
+    (0x7402e0, 4, "c_wgl_get_state"), (0x7402ec, 4, "c_wgl_insert (b x_wgl_insert 0x6bd1a0)"), (0x6bd1a0, 64, "x_wgl_insert"), (0x7a9998, 72, "a_am_get_active_app (t_g_am +0x120 / +0x128 + 17 i)"),
     # the Home tile: LEFT / RIGHT (the 8-byte jumps go there) and the key proc that calls them
     (0x950878, 0x138, "Home LEFT / RIGHT (0x950878 / 0x950920, their literals)"),
     (0x951580, 0x20, "Home key proc: LEFT / RIGHT calls"),
