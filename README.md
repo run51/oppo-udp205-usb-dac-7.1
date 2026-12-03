@@ -98,6 +98,17 @@ full-screen OPPO Music page on the TV (drawn by the player, filled by OPPO USB M
 chain). What it changes, how to switch it off (`menu.off`, `tile.off`) and its fail-safe:
 [docs/player-menu.md](docs/player-menu.md).
 
+The OPPO Music TV page (renderings of the scenes the player draws, with a real library):
+
+<img src="docs/images/tv-home.jpg" width="820" alt="OPPO Music page on the TV: home rows, now playing panel and signal chain">
+
+<p>
+  <img src="docs/images/tv-library.jpg" width="405" alt="Library: filters, album grid and A-Z bar">
+  <img src="docs/images/tv-album-sacd.jpg" width="405" alt="A hybrid SACD's album page with its Multichannel / Stereo choice">
+  <img src="docs/images/tv-tidal.jpg" width="405" alt="Tidal: mixes, new releases and favourite albums">
+  <img src="docs/images/tv-tabs.jpg" width="405" alt="The top bar with the focus on a tab">
+</p>
+
 **Automatic updates of the player patch.** Installed from [OPPO USB Music](https://github.com/run51/oppo-usb-music)
 (over the network, or with the USB stick the app prepares, which holds the server's address in
 `oppo-dac71/server.conf`), the patch asks that server at every start whether a newer version is there, and installs it
