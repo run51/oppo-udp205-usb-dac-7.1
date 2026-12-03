@@ -10,11 +10,11 @@ Player patch 1.5 (3 December 2026, same firmware; the Windows app is unchanged):
   Music: library, Tidal, radios and search, now playing, the signal chain. It stays up while OPPO Music plays through
   the USB DAC. The tile opens it: the player goes to its USB audio input first and the page comes over that input's
   screen, without the screen flashing before it; it also opens from Setup > *OPPO Music* > *Open*, and with the SETUP
-  key while the player is on the USB audio input. RETURN goes back to the USB audio screen; the page's own buttons
-  leave the input as HOME does (when nothing plays) or show OPPO's Setup menu, where RETURN at its top level brings
-  the page back. A new screen shows at once and its images as they come (downloaded several at a time, decoded
-  images kept for the next screens); rounded focus (ring, fill, capsule), rounded boxes and bars. In the player's
-  memory only, as the Setup category. See [player/omenu/scene.md](player/omenu/scene.md);
+  key while the player is on the USB audio input. RETURN keeps the page while music plays and goes back to the Home
+  menu when nothing plays (OPPO USB Music decides); the page's *OPPO settings* button shows OPPO's Setup menu, where
+  RETURN at its top level brings the page back. A new screen shows at once and its images as they come (downloaded
+  several at a time, decoded images kept for the next screens); rounded focus (ring, fill, capsule), rounded boxes
+  and bars. In the player's memory only, as the Setup category. See [player/omenu/scene.md](player/omenu/scene.md);
 - with [Emby.Oppo](https://github.com/run51/emby-oppo-remote), a vidinfo-only install (`menu.conf` `app=emby`, with
   `menu.off` and `mch.off`): no Setup category, no tile, no page, channels 3-8 as OPPO has them; vidinfo starts at
   every start and the patch updates itself from the Emby server. It never goes over a patch another app installed
