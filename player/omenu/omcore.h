@@ -407,7 +407,7 @@ static struct inact in_step(u32 mode, u32 n, int pb, int setup, int hid)
 struct sc_img { u8 on; i32 x, y, w, h, sx, sy, sw, sh; char file[40]; };
 struct sc_box { u8 on, bar; i32 x, y, w, h; u32 col; u32 r; };   // r: corner radius (optional 8th field, patch 1.5)
 struct sc_txt { u8 on, font, align, timed; i32 x, y, w, h; u32 col; char text[TV_TEXT]; };
-struct sc_item { i32 x, y, w, h; char name[24]; u8 style; };   // style: 0 the frame, 'f' a fill behind its texts, 'n' none
+struct sc_item { i32 x, y, w, h; char name[24]; u8 style; };   // style: 0 the frame, 'f' a fill behind its texts, 'n' none, 'o' a capsule frame
 struct scene {
     char seq[40], focus[24];      // seq: the "scene" line (the version)
     u32 el, du, play, hlcol, hlw, nitems, lines, ret_server;
@@ -540,7 +540,7 @@ static int parse_scene(const char *buf, struct scene *s)
                 x->x = atoi_s(t[1]); x->y = atoi_s(t[2]); x->w = atoi_s(t[3]); x->h = atoi_s(t[4]);
                 for (u32 k = 0; k < sizeof(x->name); k++) x->name[k] = t[5][k];
                 x->name[sizeof(x->name) - 1] = 0;
-                x->style = (u8)(t[6][0] == 'f' || t[6][0] == 'n' ? t[6][0] : 0);   // optional 6th field
+                x->style = (u8)(t[6][0] == 'f' || t[6][0] == 'n' || t[6][0] == 'o' ? t[6][0] : 0);   // optional 6th field
             } else if (!scmp(t[0], "focus")) { for (u32 k = 0; k < sizeof(s->focus); k++) s->focus[k] = t[1][k]; s->focus[sizeof(s->focus) - 1] = 0; }
             else if (!scmp(t[0], "hlfill") && t[1][0]) s->hlfill = hex32(t[1]);
             else if (!scmp(t[0], "hl")) { s->hlcol = hex32(t[1]); s->hlw = atou(t[2]); if (s->hlw < 1 || s->hlw > 16) s->hlw = 4; }
@@ -686,6 +686,13 @@ static u32 ring_cov(i32 x, i32 y, i32 w, i32 h, i32 t, i32 ro)
 {
     u32 o = rr_cov(x, y, w + 2 * t, h + 2 * t, ro), i = rr_cov(x - t, y - t, w, h, ro - t > 0 ? ro - t : 0);
     return (o * (255 - i) + 127) / 255;
+}
+// the outer corner radius of the ring (width t) around a focused item: style o a capsule around the item's own pill
+// (h / 2 + t, whatever hlring says: the focus moves before the scene that would change hlring arrives), else hlring,
+// or hlround when hlring is not given (-1); 0 the square frame
+static i32 hl_ring_r(const struct sc_item *it, i32 t, i32 hlring, u32 hlround)
+{
+    return it->style == 'o' ? it->h / 2 + t : hlring >= 0 ? hlring : (i32)hlround;
 }
 // the surface's pixel layout, from a probe: a surface filled with a = 0x12 r = 0x34 g = 0x56 b = 0x78 and read back as
 // a little-endian word. Returns the alpha byte's index (0..3, -1 if not one byte), *premul 1 when the colour bytes are

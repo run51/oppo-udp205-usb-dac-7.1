@@ -345,6 +345,14 @@ static void test_tv(void)
     parse_scene("item 1 2 3 4 a\nitem 1 2 3 4 b f\nitem 1 2 3 4 c n\nitem 1 2 3 4 d x\n", &sc);
     CHECK(sc.nitems == 4 && sc.item[0].style == 0 && sc.item[1].style == 'f' && sc.item[2].style == 'n' && sc.item[3].style == 0);
     CHECK(sc.hlfill == 0x40ffffffu);
+    // style o: the ring as a capsule (h / 2 + width) whatever hlring / hlround say; the others keep hlring, else hlround
+    parse_scene("item 10 20 200 56 tab o\nitem 1 2 300 300 cov\nitem 1 2 3 4 e of\n", &sc);
+    CHECK(sc.nitems == 3 && sc.item[0].style == 'o' && sc.item[1].style == 0 && sc.item[2].style == 'o');
+    CHECK(hl_ring_r(&sc.item[0], 4, 14, 0) == 32 && hl_ring_r(&sc.item[0], 6, -1, 40) == 34 && hl_ring_r(&sc.item[0], 4, 0, 0) == 32);
+    CHECK(hl_ring_r(&sc.item[1], 4, 14, 40) == 14 && hl_ring_r(&sc.item[1], 4, -1, 40) == 40 && hl_ring_r(&sc.item[1], 4, 0, 40) == 0);
+    { i32 r = hl_ring_r(&sc.item[0], 4, 14, 0);                 // its ring: the item's pill left transparent inside
+      CHECK(ring_cov(4 + 100, 4 + 28, 200, 56, 4, r) == 0 && ring_cov(2, 4 + 28, 200, 56, 4, r) == 255 && ring_cov(0, 0, 200, 56, 4, r) == 0);
+      CHECK(ring_cov(104, 1, 200, 56, 4, r) == 255 && ring_cov(6, 6, 200, 56, 4, r) == 0); }   // above it; out at the corner
     parse_scene("hlfill 30ffffff\n", &sc); CHECK(sc.hlfill == 0x30ffffffu);
     parse_scene("bar 2 10 20 300 8 ffffffff 4\nbox 3 1 2 3 4 ff000000\nbox 4 1 2 3 4 ff000000 9999\n", &sc);
     CHECK(sc.box[2].on && sc.box[2].bar && sc.box[2].r == 4 && sc.box[3].on && sc.box[3].r == 0 && sc.box[4].r == 540);

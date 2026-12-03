@@ -953,13 +953,13 @@ static u32 tv_hf_get(int k, u32 w, u32 h, u32 col, u32 r, u32 t)
 }
 // The focused item's highlight: style f a fill of its rectangle under its texts (a pill with hlround), n nothing (the
 // server shows it), no style the frame around it (four widgets; a rounded ring with hlring / hlround, on the fill's
-// widget: it lies outside the item, over images and boxes).
+// widget: it lies outside the item, over images and boxes), o the same ring as a capsule (radius h / 2 + width).
 static void tv_hl(void)
 {
     if (tv_cur < 0 || (u32)tv_cur >= SC.nitems) { for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 2); SETVIS(tv_whf, 2); return; }
     const struct sc_item *it = &SC.item[tv_cur];
     for (u32 k = 0; k < sizeof(tv_focus); k++) tv_focus[k] = it->name[k];
-    i32 t = (i32)SC.hlw, ring = SC.hlring >= 0 ? SC.hlring : (i32)SC.hlround;
+    i32 t = (i32)SC.hlw, ring = hl_ring_r(it, t, SC.hlring, SC.hlround);
     if (it->w <= 0 || it->h <= 0 || it->w > 1920 || it->h > 1080 || it->style == 'n') {
         for (int i = 0; i < 4; i++) SETVIS(tv_whl[i], 2);
         SETVIS(tv_whf, 2);
