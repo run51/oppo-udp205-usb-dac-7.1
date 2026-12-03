@@ -649,6 +649,16 @@ static const char *tv_keyword(u32 k)
     }
     return 0;
 }
+// Setup entered through the page's "OPPO settings" button (the server's "setup": armed): RETURN going down (0x103)
+// at Setup's top level brings the page back instead of closing Setup. Top level = the category list itself focused:
+// Setup's RETURN (0x8244e2) turns into its LEFT layer (0x4026c, up one level) only when the focus is the first- or
+// second-level list open under the category list (0x7abe08 / 0x7abe44: MC_GET_SUB once / twice), and hands it to the
+// focused widget otherwise; the category list's then closes Setup (a_amb_pause_app "SETUP"). Any other focus (a page,
+// an option list, a dialog) keeps Setup's own RETURN.
+static int setup_back(u32 armed, u32 type, u32 key, u32 focus, u32 list)
+{
+    return armed && type == 0x103 && key == 0x9f003 && focus && focus == list;
+}
 // an image error for H.tv_img_err: -(slot * 1000 + step * 100 + the image library's own code, 0..99)
 static i32 tv_img_code(u32 slot, u32 step, i32 r) { u32 c = r < 0 && r > -100 ? (u32)-r : r ? 99 : 0; return -(i32)(slot * 1000 + step * 100 + c); }
 

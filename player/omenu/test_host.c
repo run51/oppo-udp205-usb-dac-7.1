@@ -317,6 +317,11 @@ static void test_tv(void)
     // the keys the page takes, and its image errors
     CHECK(tv_keyword(0x3f002) && !tv_keyword(0x3f002)[0] && !strcmp(tv_keyword(0x4f000), "ok") && !tv_keyword(0x9f003)[0] && !tv_keyword(0x4f001));
     CHECK(!strcmp(tv_keyword(0x9f00d), "toggle") && !strcmp(tv_keyword(0xbf003), "blue") && !tv_keyword(0x3f004));
+    CHECK(setup_back(1, 0x103, 0x9f003, 0x5000, 0x5000));                                  // top level: the page back
+    CHECK(!setup_back(0, 0x103, 0x9f003, 0x5000, 0x5000));                                 // a normal Setup session
+    CHECK(!setup_back(1, 0x103, 0x9f003, 0x6000, 0x5000));                                 // a page or list focused
+    CHECK(!setup_back(1, 0x105, 0x9f003, 0x5000, 0x5000) && !setup_back(1, 0x104, 0x9f003, 0x5000, 0x5000));
+    CHECK(!setup_back(1, 0x103, 0x3f000, 0x5000, 0x5000) && !setup_back(1, 0x103, 0x9f003, 0, 0));
     CHECK(!tv_keyword(0x4f002) && !tv_keyword(0) && !tv_keyword(0x9f004));
     CHECK(tv_img_code(2, 4, -13) == -2413 && tv_img_code(0, 1, 0) == -100 && tv_img_code(23, 3, -300) == -23399);
     // the one-image TV test scenes (tvsample/t*.txt): each parses, has its two items and the image(s) it names

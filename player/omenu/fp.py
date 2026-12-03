@@ -112,6 +112,12 @@ PLACES = [
     (0x7a8cb2, 0x226, "the AM's resume: the active app paused first, the resume sent and waited for, app on top"),
     (0x7a7500, 0x54, "the AM's pause of the active app: sent and waited for"),
     (0x6c00b4, 0x40, "x_wgl_set_visibility: WGL's lock first"), (0x6b6ec4, 0x24, "WGL's lock (semaphore *0x12b1544)"),
+    # RETURN at Setup's top level after the server's "setup" (the page back): Setup's RETURN (the focus read at its
+    # handler's entry, 0x824136) goes up one level (LEFT layer 0x4026c) only when the first- or second-level list under
+    # the category list is focused, else the focused widget gets it; the two MC_GET_SUB helpers and the literals
+    (0x8244e2, 0x38, "Setup's RETURN: LEFT layer only for the lists under the category list"),
+    (0x8246b4, 0x24, "its literals: 0x9f003 .. Setup's globals 0x134512c"),
+    (0x7abe08, 0x88, "the category list's first / second level (MC_GET_SUB 0x10003010 once / twice)"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)

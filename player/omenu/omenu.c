@@ -286,16 +286,17 @@ struct ohdr {
     volatile u32 tv_bnshow;        // +256 how it was shown again the last time: 1 Setup resumed over it, 2 Setup not
                                    //      asked or refused, 3 the timer (Setup not on top within 10 s, or our resume
                                    //      hook missing)
+    volatile u32 tv_backs;         // +260 RETURN at Setup's top level after the server's "setup": the page back
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
                __builtin_offsetof(struct ohdr, tile) == 172 && __builtin_offsetof(struct ohdr, prev_mc) == 180 &&
                __builtin_offsetof(struct ohdr, prev_resume) == 184 && __builtin_offsetof(struct ohdr, tv) == 204 &&
-               __builtin_offsetof(struct ohdr, tv_reopen) == 232 && sizeof(struct ohdr) == 260, "omenu.sh, asm");
+               __builtin_offsetof(struct ohdr, tv_reopen) == 232 && sizeof(struct ohdr) == 264, "omenu.sh, asm");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
-    0x554e4d4f, 7, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    0x554e4d4f, 8, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
     "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0 };
+    0, 0, 0 };
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -797,6 +798,9 @@ static struct { u32 tpl, w, h; char file[40]; } tv_ai[TV_IMG];
 static struct { u32 tpl, w, h, col, r; } tv_ab[TV_BOX];
 static struct { u32 font, col, align; } tv_at[TV_TXT];
 static u32 tv_hltpl[2], tv_hlcol, tv_from, tv_prevfocus, tv_alive, tv_el, tv_du, tv_play, tv_downkey;
+static u32 tv_back;                              // Setup's menu shown by the server's "setup": RETURN at its top level
+                                                 // brings the page back (om_key); cleared when the page comes back
+                                                 // (tv_open) and at every resume of Setup (resume_after)
 static int tv_cur = -1;
 static char tv_seq[40], tv_focus[24];
 static u16 tv_w16[TV_TEXT + 32];
@@ -1171,7 +1175,7 @@ static int tv_open(int from_tile)
     if (H.tv == 3) return H.tv_err;
     if (!H.tv) { i32 r = tv_build(); if (r) { H.tv = 3; H.tv_err = r; return r; } H.tv = 1; }
     tv_prevfocus = 0; GETFOCUS(&tv_prevfocus);
-    tv_from = (u32)from_tile; tv_on = 1; tv_alive = 0; tv_seq[0] = 0; tv_downkey = 0;
+    tv_from = (u32)from_tile; tv_on = 1; tv_back = 0; tv_alive = 0; tv_seq[0] = 0; tv_downkey = 0;
     tv_req("on", lang() == 2 ? "fr" : "en");
     SETVIS(GW(0x1c), 2);
     WINSERT(tv_frame, 0, 2, 0);                  // on top of Setup's frames (they may be shown again under it)
@@ -1220,6 +1224,9 @@ static int tv_tokens(void)                       // 1 if the page was put away
         tv_hide();
         if (tv_prevfocus) SETFOCUS(tv_prevfocus, 0);
         REPAINT(GW(0x18), 0, 0);
+        tv_back = hook_resume() == 0;            // only with our resume hook in (it clears tv_back): Setup left by
+                                                 // HOME, the SETUP key or its Exit row (paused, no hook of ours) and
+                                                 // resumed later starts without it
         H.tv_setups++;
         return 1;
     }
@@ -1263,12 +1270,24 @@ static void tv_key(u32 key, const char *word)    // a key the page takes (tv_key
 // OK / RIGHT 0x3ffc8, LEFT 0x4026c: its own, hidden, lists move) and only then hands the key to the focused widget
 // (c_wgl_dispatch_event 0x82439e / 0x82459e), or keeps it. While the page is on, its keys are taken here, before
 // Setup: 1 = taken (Setup does not see it), 0 = Setup's as before (other keys, or the page is off). The up of a key
-// taken down is taken too (RETURN's up after the page closed it).
+// taken down is taken too (RETURN's up after the page closed it). While the page is off after the server's "setup"
+// (tv_back), RETURN at Setup's top level (setup_back: the category list focused) opens the page again, as the tile or
+// "Now Playing" did (tv_from kept: the page's own RETURN / "exit" behave as before) and is taken, up included; inside
+// Setup's sub-levels, or if the page cannot open, Setup's own RETURN as before.
 int om_key(u32 type, const u32 *m)
 {
     if (type >= 0x10000 || !m || m[0] != 0 || m[1] < WGL_KEY_A || m[1] > WGL_KEY_B) return 0;
     u32 k = m[2];
     if (m[1] == WGL_KEY_UP && k == tv_downkey && k) { tv_downkey = 0; return 1; }
+    if (!tv_on && tv_back && k == KEY_RETURN && m[1] == WGL_KEY_A) {
+        u32 f = 0;
+        GETFOCUS(&f);
+        if (setup_back(tv_back, m[1], k, f, GW(0x2c)) && setup_on_top() && tv_open((int)tv_from) == 0 && tv_on) {
+            tv_downkey = k;
+            H.tv_backs++;
+            return 1;
+        }
+    }
     const char *w = tv_keyword(k);
     if (!tv_on || !w) return 0;
     if (m[1] == WGL_KEY_A) { tv_downkey = k; tv_key(k, w); }
@@ -1755,6 +1774,7 @@ void resume_before(void)                         // Setup's resume is about to s
 }                                                                                 // flashed before the page)
 void resume_after(void)
 {
+    tv_back = 0;                                // a new Setup session: RETURN closes Setup as usual
     pb_show(1);                                 // the input's banner the tile hid: its app paused under Setup, unseen
     if (tv_on) tv_close(0);                     // Setup left with the page on (HOME...): it starts again without it
     if (H.tv_reopen && C.music) { H.tv_reopen = 0; want_row = 1; }   // the server's SETUP key: back to the page

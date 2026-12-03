@@ -106,7 +106,9 @@ FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea
 0x8e53c0:556:ad0dd3caac4ab84735a75d59b6d17f89 0x8b558e:8:c0a9630327bb2cd56b010ac9db935cd9
 0x8d7da8:4:2f4ddaf5208f166ac6cdbca41ebad688 0x8b8494:72:05a862164bda260ad29c83f43fa21fe3
 0x7a0cb2:550:5abef3f3c994854eff2447115f1096dd 0x79f500:84:03e1f83418a257a310ec60cf20c7483f
-0x6b80b4:64:eebeffaa9b14c1d5db9efe1d9eb95217 0x6aeec4:36:adb40b5456a143df1f56062f73d627b1"
+0x6b80b4:64:eebeffaa9b14c1d5db9efe1d9eb95217 0x6aeec4:36:adb40b5456a143df1f56062f73d627b1
+0x81c4e2:56:93fbcb9c7e4d0e1f6b0790cb8a8c705d 0x81c6b4:36:3166d27f8d7636fa633b0ee936ee4409
+0x7a3e08:136:731882279debd4d7d4aa7c10b1a402b4"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 case "$CMD" in
@@ -166,7 +168,9 @@ inst(){ [ "$(rd32 $((XM + 4)))" -ge 5 ] || return 0      # the tile and the USB 
 exst(){ [ "$(rd32 $((XM + 4)))" -ge 6 ] || return 0      # the server's exit / setup, SETUP over the USB input (version 6)
   echo " exits $(rd32 $((XM + 240))) setups $(rd32 $((XM + 244))) usbsetup $(rd32 $((XM + 248)))$(bnst)"; }
 bnst(){ [ "$(rd32 $((XM + 4)))" -ge 7 ] || return 0      # the USB input's banner hidden by the tile (version 7)
-  echo " banner $(rd32 $((XM + 252)))/$(rd32 $((XM + 256)))"; }
+  echo " banner $(rd32 $((XM + 252)))/$(rd32 $((XM + 256)))$(bkst)"; }
+bkst(){ [ "$(rd32 $((XM + 4)))" -ge 8 ] || return 0      # RETURN at Setup's top level: the page back (version 8)
+  echo " backs $(rd32 $((XM + 260)))"; }
 uptime_s(){ cut -d. -f1 /proc/uptime; }
 opt(){ [ -f $DV/options.txt ] && tr -d '\r' < $DV/options.txt | grep -v '^[[:space:]]*#' \
   | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z; }
