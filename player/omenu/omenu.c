@@ -228,7 +228,8 @@ void *memcpy(void *d, const void *s, u32 n) { __aeabi_memcpy(d, s, n); return d;
 #define ID_OPT0 0x301
 #define OM_MSG  0x4f4d0000u        /* our messages: to Setup, OM_MSG | 1 put the row in, | 2 a timer tick, | 3 our row
                                       highlighted (the tile's OK); to the media centre, OM_MSG | 0x10 put the tile in,
-                                      | 0x11 the USB audio input's screen is on top (Setup over it) */
+                                      | 0x11 the USB audio input's screen is on top (Setup over it), | 0x12 the server's
+                                      exit (that screen again: HOME or back), | 0x13 show the input's banner again */
 int om_init(u32 a);
 struct ohdr {
     u32 magic;                     // +0   "OMNU"
@@ -281,15 +282,20 @@ struct ohdr {
     volatile u32 tv_exits;         // +240 the server's "exit": page and USB input left (as HOME)
     volatile u32 tv_setups;        // +244 the server's "setup": Setup's own menu instead of the page
     volatile u32 tv_usbsetup;      // +248 Setup resumed over the USB input (its SETUP key): the page instead of its menu
+    volatile u32 tv_bnhide;        // +252 the tile's OK hid the USB input's banner (its two bars) before the switch
+    volatile u32 tv_bnshow;        // +256 how it was shown again the last time: 1 Setup resumed over it, 2 Setup not
+                                   //      asked or refused, 3 the timer (Setup not on top within 10 s, or our resume
+                                   //      hook missing)
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
                __builtin_offsetof(struct ohdr, tile) == 172 && __builtin_offsetof(struct ohdr, prev_mc) == 180 &&
                __builtin_offsetof(struct ohdr, prev_resume) == 184 && __builtin_offsetof(struct ohdr, tv) == 204 &&
-               __builtin_offsetof(struct ohdr, tv_reopen) == 232 && sizeof(struct ohdr) == 252, "omenu.sh, asm");
+               __builtin_offsetof(struct ohdr, tv_reopen) == 232 && sizeof(struct ohdr) == 260, "omenu.sh, asm");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
-    0x554e4d4f, 6, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
-    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    0x554e4d4f, 7, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0 };
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -1509,37 +1515,91 @@ static int om_text(u32 h, u32 msg, u32 cmd, u32 arg)   // tile 8's text widget: 
 // With OPPO USB Music (app=music) the tile's OK first puts the player on its USB audio input, the one OPPO Music plays
 // through, as IP control's #SIS 5 does (avinput_set_source_idx 0xac6370, in the media centre's thread as its own
 // call 0x94450a): it tells the "playback" app (PB_MEDIA_IN_MENU_MSG), whose USB AUDIO screen comes on top. A timer
-// (250 ms, the player's timer thread: memory reads and one message) waits until "playback" has been on top for half
-// a second, then asks the media centre's thread (OM_MSG | 0x11) to resume Setup with our page over it, which keeps the
+// (250 ms, the player's timer thread: memory reads and one message; in_step in omcore.h) waits until "playback" is on
+// top, then asks the media centre's thread (OM_MSG | 0x11) to resume Setup with our page over it, which keeps the
 // input and its sound (HOME there would leave it). Already on the USB input, or without app=music: Setup at once.
 // The same timer, for the server's "exit" (mode 2): once Setup is paused and the USB input's screen is on top again,
 // the media centre's thread (OM_MSG | 0x12) gives that screen HOME (x_iom_send_evt, as IP control's #HOM), or puts
 // back the input the tile switched from when it was another one than the disc player's.
-static u32 in_timer, in_ticks, in_seen, in_mode, in_from;   // in_mode 1 open the page, 2 HOME; in_from: the input
-                                                            // the tile switched from, plus 1 (0: none known)
+//
+// The input's banner. The "playback" app's view (playback_view.c, PBV) shows it: pb_start_audio_in_playback (0x8e06c0,
+// in the playback app's thread, for the message above) ends with pb_normal_display(1) (0x8fe3c0), which for an audio
+// input (media type 0x19) is pb_normal_audio_in_display (0x8f45ac): the display frame (+0x1c) shown, the input's
+// name and ":" (0x8f2260 -> 0x8ecb58: +0xa18 / +0xa1c) and its format ("  LPCM  2.0  32k", 0x8f44fc ->
+// pb_parse_usb_audio_info 0x8f4100 -> 0x8ecdbc: +0xa00 / +0xa04 / +0xa08) in the top bar (+0x128), "HDMI (Main): ..."
+// and "HDMI (Audio Only): ..." (0x8ed024 -> 0x8ecee0: +0xa40 / +0xa44, texts +0xa48 / +0xa4c) in the bottom bar
+// (+0x12c), then both bars slid in from the edges (0x8ed3c0: c_wgl_move only, with repaints, its thread's priority
+// raised meanwhile). All it draws is inside those two frames, made once at the view's init as children of the
+// display frame (0x92d7e6 / 0x92d82e) and shown there (0x92b3ee / 0x92b448); no other code sets or reads their
+// visibility: hiding the banner slides them off the screen. The view's root (+0x14) is hidden by the app's pause
+// (0x8bd58e -> 0x8c04c0: c_wgl_show 2) and shown by its resume (0x8dfda8 -> 0x8c0494). Seen on the TV: ~0.1 s of that
+// banner between the switch and our page (from the playback app's resume, which shows its root with the banner in, to
+// its pause for Setup's resume).
+// So the tile's OK hides both bars (their own visibility only, nothing of the app's state) just before the switch,
+// in the media centre's thread while the playback app is paused under the Home menu: the app slides in a banner
+// nobody sees. They are shown again (pb_show) once Setup is resumed over that screen, in Setup's thread
+// (resume_after): the application manager resumes Setup only after the playback app's pause has returned (0x7a8cba ->
+// 0x7a74a0, which waits for it on its semaphore) and that pause hid the root, so nothing is drawn then, and the
+// app's resume shows the banner as it left it when Setup goes away (as after Oppo's own SETUP key over that screen).
+// When Setup does not come over it (not asked: the screen gone; AMB_RESUME failing; the timer's 10 s; our resume
+// hook missing), the media centre's thread shows them again and repaints the display frame: the banner as it would
+// have been. WGL serializes calls from other threads than the widgets' own: x_wgl_set_visibility (0x6c00b4),
+// x_wgl_show and x_wgl_repaint take its lock (0x6b6ec4, the semaphore at *0x12b1544) and give it back (0x6b6eec).
+#define PBV       0x01348200u                                    /* the playback app's view (playback_view.c) */
+#define PW(o)     (*(volatile u32 *)(PBV + (o)))                 /* +0x14 its root, +0x1c the display frame, +0x128 /
+                                                                    +0x12c the banner's top / bottom bars */
+static volatile u32 pb_hid;                      // the bars the tile hid: bit 0 top, bit 1 bottom
+static u32 pb_bar(u32 i)                         // the top (0) / bottom (1) bar: a frame (0x3c3), child of the display
+{                                                // frame; or 0
+    u32 h = PW(0x128 + 4 * i), d = PW(0x1c), f = 0, o = 0;
+    u16 t = 0;
+    if (!h || !d || HGET_OBJ(d, &f) || !f || HTYPE_OBJ(h, &t, &o) || t != 0x3c3 || !o) return 0;
+    return *(volatile u32 *)(o + 0x44) == f ? h : 0;   // the parent's object (as x_wgl's visibility walk, 0x6b5974)
+}
+static void pb_hide(void)                        // the media centre's thread, just before the switch
+{
+    if (pb_hid) return;                          // an earlier hide not undone yet: still hidden, still to be shown
+    u32 m = 0;
+    for (u32 i = 0; i < 2; i++) { u32 h = pb_bar(i); if (shown(h)) { SETVIS(h, 2); m |= 1u << i; } }
+    if (m) H.tv_bnhide++;
+    pb_hid = m;
+}
+static void pb_show(u32 how)                     // the bars the tile hid shown again: 1 Setup resumed over them
+{                                                // (Setup's thread; the view's root is hidden), 2 / 3 the media
+    u32 m = pb_hid;                              // centre's thread (painted: that screen may be the one on top)
+    if (!m) return;
+    pb_hid = 0;
+    for (u32 i = 0; i < 2; i++) if (m & (1u << i)) { u32 h = PW(0x128 + 4 * i); if (h) SETVIS(h, 0); }
+    if (how != 1 && PW(0x1c)) REPAINT(PW(0x1c), 0, 0);
+    H.tv_bnshow = how;
+}
+static u32 in_timer, in_ticks, in_mode, in_from;   // in_mode IN_OPEN / IN_WATCH / IN_EXIT; in_from: the input the tile
+                                                   // switched from, plus 1 (0: none known)
 static volatile u32 in_on;
 static void input_cb(u32 timer, u32 arg)         // the timer thread
 {
     (void)arg;
-    if (++in_ticks > 40) { TM_STOP(timer); in_on = 0; if (in_mode == 1) H.tv_input = -1; return; }   // 10 s: give up
-    if (!app_on_top("playback") || AV_SOURCE != IN_USB) { in_seen = 0; return; }
-    if (++in_seen < 1) return;                   // on top: at once (the USB screen shows ~0.3 s)
-    TM_STOP(timer); in_on = 0;
-    APP_SEND(H_MC, OM_MSG | (in_mode == 2 ? 0x12 : 0x11), 0, 0, 0, 0);
+    struct inact a = in_step(in_mode, ++in_ticks, app_on_top("playback") && AV_SOURCE == IN_USB, setup_on_top(),
+                             pb_hid != 0);
+    in_mode = a.mode;
+    if (a.fail) H.tv_input = -1;                 // 10 s: the input's screen did not come
+    if (a.stop) { TM_STOP(timer); in_on = 0; }
+    if (a.msg) APP_SEND(H_MC, OM_MSG | a.msg, 0, 0, 0, 0);
 }
 static int in_start(u32 mode)                    // the timer started for this mode; 0 if it cannot be
 {
     if (in_on || (!in_timer && (TM_CREATE(&in_timer) || !in_timer))) return 0;
-    in_ticks = 0; in_seen = 0; in_mode = mode; in_on = 1;
+    in_ticks = 0; in_mode = mode; in_on = 1;
     if (TM_START(in_timer, 250, 2, input_cb, 0) == 0) return 1;
     in_on = 0;
     return 0;
 }
-static void exit_input(void) { in_start(2); }     // Setup's thread, after its pause
+static void exit_input(void) { in_start(IN_EXIT); }   // Setup's thread, after its pause (the watch after the tile's
+                                                      // ask is over by then: it ends at the tick Setup is on top)
 static void setup_over(void)                     // Setup resumed with our page (the media centre's thread)
 {
     want_row = 1;
-    if (AMB_RESUME("SETUP") < 0) want_row = 0;
+    if (AMB_RESUME("SETUP") < 0) { want_row = 0; pb_show(2); }
 }
 static void tile_ok(void)                        // what the Config tile does (0x98f078), and our row asked for
 {
@@ -1553,7 +1613,7 @@ static void tile_ok(void)                        // what the Config tile does (0
         if ((MODEL & ~2u) != 1) H.tv_input = -2;
         else {
             u32 from = AV_SOURCE;
-            if (in_start(1)) { H.tv_input = 1; in_from = from + 1; AV_INPUT(IN_USB); return; }
+            if (in_start(IN_OPEN)) { H.tv_input = 1; in_from = from + 1; pb_hide(); AV_INPUT(IN_USB); return; }
         }                                        // no timer: Setup at once over whatever is on top
     } else if (C.music) H.tv_input = 3;
     setup_over();
@@ -1663,12 +1723,14 @@ static i32 tile_install(void)
     REPAINT(MW(0x42c), 0, 1);
     return 0;
 }
-int om_mcop(u32 op)                              // the media centre's thread: OM_MSG | 0x10, 0x11
+int om_mcop(u32 op)                              // the media centre's thread: OM_MSG | 0x10 .. 0x13
 {
     if (op == 0x11) {                            // the USB audio input's screen is on top: Setup over it
         if (H.tile == 2 && AV_SOURCE == IN_USB && app_on_top("playback")) { H.tv_input = 2; setup_over(); }
+        else pb_show(2);                         // that screen gone meanwhile: its banner as it would be
         return 0;
     }
+    if (op == 0x13) { pb_show(3); return 0; }    // the timer: Setup did not come over the input's screen
     if (op == 0x12) {                            // the server's exit: the USB input's screen is back on top
         if (AV_SOURCE == IN_USB && app_on_top("playback")) {
             u32 f = in_from;
@@ -1693,6 +1755,7 @@ void resume_before(void)                         // Setup's resume is about to s
 }                                                                                 // flashed before the page)
 void resume_after(void)
 {
+    pb_show(1);                                 // the input's banner the tile hid: its app paused under Setup, unseen
     if (tv_on) tv_close(0);                     // Setup left with the page on (HOME...): it starts again without it
     if (H.tv_reopen && C.music) { H.tv_reopen = 0; want_row = 1; }   // the server's SETUP key: back to the page
     if (C.music && AV_SOURCE == IN_USB && H.tv != 3 && !want_row) { want_row = 1; H.tv_usbsetup++; }   // the user's SETUP

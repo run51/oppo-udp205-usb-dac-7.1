@@ -91,6 +91,27 @@ PLACES = [
     # the server's exit: HOME to the USB input's screen, as IP control's key commands send keys
     (0xb7c984, 4, "x_iom_send_evt thunk"), (0x71410c, 64, "x_iom_send_evt(key, ms): key down, ms, key up"),
     (0xa7356c, 8, "IP control key commands: x_iom_send_evt(key, 200)"), (0xa7386c, 4, "#HOM's key: 0x8f002"),
+    # the USB input's banner, hidden by the tile's OK until Setup is over it: the playback app's view (its root +0x18,
+    # the display frame +0x1c, the banner's top / bottom bars +0x128 / +0x12c, children of +0x1c; the view 0x1348200),
+    # the widgets the banner fills (children of the bars), the bars shown at init (their only visibility calls),
+    # pb_start_audio_in_playback's pb_normal_display(1), its audio-in case, pb_normal_audio_in_display, the text
+    # setters and the slide; the app's pause hiding its root and its resume showing it; the application manager
+    # resuming an app only after the active one's pause has returned; WGL's lock
+    (0x92d734, 0x12c, "playback view: root +0x18, display frame +0x1c, bars +0x128 / +0x12c"),
+    (0x92da14, 0x10, "its literals: the view 0x1348200, the procs"),
+    (0x92e1a6, 0x68a, "the banner's widgets: name +0xa18, format +0xa00, HDMI +0xa40 / +0xa44 in the bars"),
+    (0x92b3a0, 0xb4, "normal frame init: display frame hidden, the bars shown"),
+    (0x8e06c0, 0x240, "pb_start_audio_in_playback: ends with pb_normal_display(1)"),
+    (0x8fe3c0, 0xde, "pb_normal_display: media type 0x19 -> pb_normal_audio_in_display"),
+    (0x8f45ac, 0x114, "pb_normal_audio_in_display and its literals"),
+    (0x8ecb58, 0x4b0, "the banner's text setters (0x8ecb58, 0x8ecd10, 0x8ecdbc, 0x8ecee0)"),
+    (0x8ed3c0, 0x22c, "the bars' slide (c_wgl_move only)"),
+    (0x8bd58e, 8, "the playback app's pause: its root hidden (0x8c04c0)"),
+    (0x8dfda8, 4, "its resume (pb_resume): its root shown (0x8c0494)"),
+    (0x8c0494, 0x48, "the root shown / hidden (c_wgl_set_visibility 0 / c_wgl_show 2)"),
+    (0x7a8cb2, 0x226, "the AM's resume: the active app paused first, the resume sent and waited for, app on top"),
+    (0x7a7500, 0x54, "the AM's pause of the active app: sent and waited for"),
+    (0x6c00b4, 0x40, "x_wgl_set_visibility: WGL's lock first"), (0x6b6ec4, 0x24, "WGL's lock (semaphore *0x12b1544)"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)

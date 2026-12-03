@@ -21,6 +21,10 @@ echo "== Home tile: media centre +d0 $(x $((r + 0xd0))) (OPPO 962f85), Setup +cc
      "tile 8 proc $(x $(($(obj $(w $((MC + 0x45c)))) + 0x74))) (OPPO a02a69), text proc $(x $(($(obj $(w $((MC + 0xd60)))) + 0x74))) (OPPO 64cab4)"
 echo "== Home tile: slots 2480/2484/2488 $(x $((MC + 0x2480))) $(x $((MC + 0x2484))) $(x $((MC + 0x2488))) (Music's 205c/2028: $(x $((MC + 0x205c))) $(x $((MC + 0x2028))))," \
      "LEFT/RIGHT $(x 0x950878) $(x 0x950920), column $(w 0x13f4718) window $(w 0x13f471c) position $(w 0x13f4720)"
+# the USB input's banner (the playback app's view 0x1348200): its top / bottom bars (+0x128 / +0x12c) and its root (+0x14),
+# 2 = shown (WGL flags +0xc, bit 1); the tile's OK hides the bars during the input switch: 2 again once Setup is over it
+PB=$((0x1348200)); vis(){ o=$(obj $(w $1)); echo $(( $(w $((o + 0xc))) & 2 )); }
+echo "== USB banner: bars $(vis $((PB + 0x128))) $(vis $((PB + 0x12c))), root $(vis $((PB + 0x14))) (2 = shown)"
 echo "== files: $(cd $D && ls 2>/dev/null | tr '\n' ' ')"
 for f in menu.conf server.conf menu.pending tile.off; do [ -f $D/$f ] && echo "-- $f: $(tr '\n' ' ' < $D/$f)"; done
 echo "-- last.log:"; cat $D/last.log 2>/dev/null

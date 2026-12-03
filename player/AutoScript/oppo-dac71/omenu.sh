@@ -38,7 +38,10 @@ XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
 # a_amb_pause_app, Setup's text widgets and frames with their own proc, what WGL makes of a text's size bits and of an
 # icon's foreground / background images, Setup's key messages, the graphics engine's stretch, flush and surface
 # lock, the PNG decoder's option, WGL's canvas list and the media centre's canvas mode; the input switch
-# (avinput_set_source_idx, the input now, IP control's #SIS), a remote key as IP control sends it (#HOM)
+# (avinput_set_source_idx, the input now, IP control's #SIS), a remote key as IP control sends it (#HOM); the USB
+# input's banner, hidden by the tile's OK until Setup is over it (the playback app's view, its frames and widgets,
+# their init, the audio-in display and its text setters and slide, the app's pause and resume of its root, the
+# application manager's pause before a resume, WGL's lock)
 FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea707bb462c
 0x7384cc:4:8f8864c066528789a4678b5e9b1c5cc9 0x7382f0:4:964b9281e740bbf5bb9145d1fc2dd711
 0x7383c8:4:9655881e40ea182bd58d3ab3532ed5fb 0x7384d0:4:0c13236aaac518a395f048427147d4cc
@@ -95,7 +98,15 @@ FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea
 0x956dfa:26:37039ba2896e80f252c5d47806873884 0xabe370:276:01ff2f6c6aeebfe7609ca05473ec9561
 0xabe484:20:2fdc2335ede2f200df66c3e995a3b016 0xa6d57e:204:e272a603938918837841e6578f334add
 0xb74984:4:cf69ddbe06ec88758a2e9a5ec21c9d77 0x70c10c:64:a5fdd44eb751f536878d17f25b60a0c7
-0xa6b56c:8:d438cdf896ec148df84be84eddcb78e8 0xa6b86c:4:af72c3518e96a83893ea951563bbd310"
+0xa6b56c:8:d438cdf896ec148df84be84eddcb78e8 0xa6b86c:4:af72c3518e96a83893ea951563bbd310
+0x925734:300:e951984782b947f5c2409df4cfaabbf2 0x925a14:16:902f41f52e4e9df80fb05dc88a6dc5c3
+0x9261a6:1674:2ba95e9fcdd816e9c1752119a44668dc 0x9233a0:180:037d05b8ea8e30cfd9f57929253e2f32
+0x8d86c0:576:d99b0c125aea96e43ec3db725ab757f3 0x8f63c0:222:7152b474d8f50ac32f0c37697e5aad92
+0x8ec5ac:276:0675ab51bf4fe1e4d46a6fec031ebc3e 0x8e4b58:1200:13360d460cabc29a9f26ca3a513928aa
+0x8e53c0:556:ad0dd3caac4ab84735a75d59b6d17f89 0x8b558e:8:c0a9630327bb2cd56b010ac9db935cd9
+0x8d7da8:4:2f4ddaf5208f166ac6cdbca41ebad688 0x8b8494:72:05a862164bda260ad29c83f43fa21fe3
+0x7a0cb2:550:5abef3f3c994854eff2447115f1096dd 0x79f500:84:03e1f83418a257a310ec60cf20c7483f
+0x6b80b4:64:eebeffaa9b14c1d5db9efe1d9eb95217 0x6aeec4:36:adb40b5456a143df1f56062f73d627b1"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 case "$CMD" in
@@ -153,7 +164,9 @@ tvst(){ [ "$(rd32 $((XM + 4)))" -ge 3 ] || return 0      # the TV page (header v
 inst(){ [ "$(rd32 $((XM + 4)))" -ge 5 ] || return 0      # the tile and the USB audio input (header version 5)
   echo " input $(sgn $(rd32 $((XM + 236))))$(exst)"; }
 exst(){ [ "$(rd32 $((XM + 4)))" -ge 6 ] || return 0      # the server's exit / setup, SETUP over the USB input (version 6)
-  echo " exits $(rd32 $((XM + 240))) setups $(rd32 $((XM + 244))) usbsetup $(rd32 $((XM + 248)))"; }
+  echo " exits $(rd32 $((XM + 240))) setups $(rd32 $((XM + 244))) usbsetup $(rd32 $((XM + 248)))$(bnst)"; }
+bnst(){ [ "$(rd32 $((XM + 4)))" -ge 7 ] || return 0      # the USB input's banner hidden by the tile (version 7)
+  echo " banner $(rd32 $((XM + 252)))/$(rd32 $((XM + 256)))"; }
 uptime_s(){ cut -d. -f1 /proc/uptime; }
 opt(){ [ -f $DV/options.txt ] && tr -d '\r' < $DV/options.txt | grep -v '^[[:space:]]*#' \
   | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z; }

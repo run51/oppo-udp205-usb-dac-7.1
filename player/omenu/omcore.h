@@ -368,6 +368,32 @@ static int win_ok(i32 sel, i32 win, i32 hl_x)
 // when it is not: the window to put back (0 for columns 0..6, as Oppo's code expects; 1 for column 7, the only one
 // it can be seen in), or -1 (a column we do not know: left alone). The highlight then goes on screen column sel - win.
 static i32 fix_win(i32 sel) { return sel == HM_COLS - 1 ? 1 : sel >= 0 && sel < HM_COLS - 1 ? 0 : -1; }
+// The tile's OK and the USB audio input (app=music): a player timer (250 ms, its timer thread: memory reads and at
+// most one message to the media centre) follows the input switch. One tick: in_step(mode, n, pb, setup, hid), n the
+// tick's number (1, 2...), pb "playback" on top with the USB input selected, setup Setup on top, hid the input's
+// banner still hidden by the tile (omenu.c, pb_hide). IN_OPEN: as soon as the input's screen is on top, Setup over it
+// is asked for (0x11) and the timer goes on as IN_WATCH until Setup is on top (Setup's resume has shown the banner
+// again by then; if not, 0x13 shows it). IN_EXIT (the server's exit): once that screen is on top again after Setup's
+// pause, HOME or the input the tile came from (0x12). After IN_TICKS ticks (10 s) it gives up: in IN_OPEN the screen
+// did not come (fail), and in any mode a banner still hidden is shown again (0x13).
+#define IN_OPEN 1
+#define IN_EXIT 2
+#define IN_WATCH 3
+#define IN_TICKS 40
+struct inact { u8 stop, msg, mode, fail; };      // stop the timer; OM_MSG | msg to the media centre (0: none); the mode
+                                                 // from now on; fail: the input's screen did not come within 10 s
+static struct inact in_step(u32 mode, u32 n, int pb, int setup, int hid)
+{
+    struct inact a = { 0, 0, (u8)mode, 0 };
+    if (n > IN_TICKS || (mode == IN_WATCH && setup)) {
+        a.stop = 1; a.msg = hid ? 0x13 : 0; a.fail = n > IN_TICKS && mode == IN_OPEN;
+        return a;
+    }
+    if (mode == IN_WATCH || !pb) return a;
+    if (mode == IN_EXIT) { a.stop = 1; a.msg = 0x12; return a; }
+    a.msg = 0x11; a.mode = IN_WATCH;             // on top: at once
+    return a;
+}
 
 // ---- the TV page: a scene drawn by the player's own widgets -----------------------------------------------------------
 // The page does not know any layout: it shows the scene OPPO USB Music renders and the patch's helper writes

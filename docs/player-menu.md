@@ -49,10 +49,14 @@ an 8th tile after *Favourites*: **OPPO Music**, with its own icon. Nothing of it
   the preview); RIGHT or OK enters it. Return leaves Setup to the Home menu, on the OPPO Music tile. With the TV page
   (patch 1.5) OK opens the page instead, and first puts the player on its **USB audio input** (the one OPPO Music
   plays through), as IP control's `#SIS 5` does (`avinput_set_source_idx` `0xac6370`, called in the media centre's
-  thread as its own code does at `0x94450a`): the input's USB AUDIO screen (the `playback` app) comes on top, and once
-  it has been there for half a second (a 250 ms timer reads the application manager's app on top) the media centre
-  resumes Setup over it with the page; the input and its sound stay (HOME on that screen would leave the input). Already
-  on the USB input (`*0x19a93fc` = 5): the page at once. RETURN from the page goes back to the USB AUDIO screen.
+  thread as its own code does at `0x94450a`): the input's USB AUDIO screen (the `playback` app) comes on top, and as
+  soon as it is there (a 250 ms timer reads the application manager's app on top) the media centre resumes Setup over
+  it with the page; the input and its sound stay (HOME on that screen would leave the input). That screen's banner
+  (the input's name and format, the HDMI outputs: two bars of the `playback` app's view, `0x1348200` +0x128 / +0x12c)
+  is hidden just before the switch and shown again once Setup is over it (the app is paused then, its view hidden),
+  so it does not flash before the page; it shows as before when the page goes away, and at once when Setup does not
+  come (10 s). Already on the USB input (`*0x19a93fc` = 5): the page at once. RETURN from the page goes back to the
+  USB AUDIO screen.
   While the player is on the USB input, Setup resumed by its SETUP key also opens the page (its *Réglages* button,
   the server's `setup`, shows Setup's own menu). The server's `exit` closes the page and leaves the input as HOME
   does: Setup is paused, and once the USB AUDIO screen is back on top (the same timer) the media centre's thread
@@ -206,7 +210,8 @@ counters, `ticks` posted by the timer and the `repaints` they caused; `tile 2` =
 on our category after it, `fixes` = the row's position set right; `input` = the tile and the USB audio input: `1`
 switching, `2` Setup asked over its screen, `3` already on it, `-1` its screen did not come within 10 s, `-2` not a
 UDP-205; `exits` / `setups` the server's exit / setup done, `usbsetup` Setup's SETUP key over the USB input that
-opened the page); `player/omenu/session-check.sh` prints all of
+opened the page; `banner` = times the tile hid the USB input's banner / how it was shown again the last time: `1`
+Setup over it, `2` Setup not asked or refused, `3` after the timer's 10 s); `player/omenu/session-check.sh` prints all of
 it and reads nothing else (it writes nothing).
 
 ## Build and tests
@@ -220,7 +225,7 @@ Zig 0.14.1 (clang 19, LLD 19.1.7) from ziglang.org, `zig-x86_64-linux-0.14.1.tar
 (`test_host.c`: settings files, requests, status parsing, every text in every language, the rows a page has, when
 the page reads `menu.status` again, the mode decision with the values read on a UDP-205; for the Home tile: when it
 is wanted, `tile.png` and its image description, LEFT / RIGHT over 8 tiles step by step and with random keys, where
-the highlight and the row go, the row-position check). `fp.py make|check <program>` writes or checks `omenu.sh`'s
+the highlight and the row go, the row-position check, the USB input timer's steps). `fp.py make|check <program>` writes or checks `omenu.sh`'s
 fingerprints (run it with `python3 -I`: the program file is not ours).
 
 Checked so far, without changing anything on a player:

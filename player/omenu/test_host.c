@@ -254,6 +254,28 @@ static void test_tile(void)
     CHECK(!win_ok(7, 1, 1869) && fix_win(7) == 1);                     // column 7, highlight put for window 0
 }
 
+// the tile's input timer, one tick at a time (in_step): open the page, the watch for Setup, the server's exit
+static void test_input(void)
+{
+    struct inact a;
+    a = in_step(IN_OPEN, 1, 0, 0, 1); CHECK(!a.stop && !a.msg && a.mode == IN_OPEN && !a.fail);   // switching
+    a = in_step(IN_OPEN, 3, 1, 0, 1); CHECK(!a.stop && a.msg == 0x11 && a.mode == IN_WATCH && !a.fail);   // the screen
+    a = in_step(IN_WATCH, 4, 1, 0, 0); CHECK(!a.stop && !a.msg && a.mode == IN_WATCH);   // Setup not on top yet
+    a = in_step(IN_WATCH, 4, 0, 0, 1); CHECK(!a.stop && !a.msg);                         // nor the screen: still nothing
+    a = in_step(IN_WATCH, 5, 0, 1, 0); CHECK(a.stop && !a.msg && !a.fail);               // Setup on top, banner back
+    a = in_step(IN_WATCH, 5, 0, 1, 1); CHECK(a.stop && a.msg == 0x13 && !a.fail);        // ... without our resume hook
+    a = in_step(IN_WATCH, 41, 1, 0, 1); CHECK(a.stop && a.msg == 0x13 && !a.fail);       // Setup never came
+    a = in_step(IN_WATCH, 41, 1, 0, 0); CHECK(a.stop && !a.msg && !a.fail);
+    a = in_step(IN_OPEN, 40, 0, 0, 1); CHECK(!a.stop && !a.msg);                         // 40 ticks: still waiting
+    a = in_step(IN_OPEN, 41, 0, 0, 1); CHECK(a.stop && a.fail && a.msg == 0x13);         // 10 s: gives up, banner back
+    a = in_step(IN_OPEN, 41, 1, 0, 0); CHECK(a.stop && a.fail && !a.msg);                // the 10 s first, as before
+    a = in_step(IN_OPEN, 2, 0, 1, 1); CHECK(!a.stop && !a.msg && a.mode == IN_OPEN);     // Setup (its SETUP key): waits on
+    a = in_step(IN_EXIT, 2, 0, 1, 0); CHECK(!a.stop && !a.msg && a.mode == IN_EXIT);     // Setup still on top
+    a = in_step(IN_EXIT, 3, 1, 0, 0); CHECK(a.stop && a.msg == 0x12 && !a.fail);         // the screen again: HOME / back
+    a = in_step(IN_EXIT, 41, 0, 0, 0); CHECK(a.stop && !a.msg && !a.fail);               // quietly
+    a = in_step(IN_EXIT, 41, 0, 0, 1); CHECK(a.stop && a.msg == 0x13 && !a.fail);        // a banner still hidden: back
+}
+
 // the TV page: the sample scene (tvsample/scene.txt, the one OPPO USB Music's tests use too), and the edge cases
 static void test_tv(void)
 {
@@ -392,7 +414,7 @@ static void test_tv(void)
 }
 int main(void)
 {
-    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile(); test_tv();
+    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile(); test_input(); test_tv();
     printf("host tests: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
