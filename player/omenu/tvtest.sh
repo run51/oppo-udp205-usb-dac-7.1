@@ -1,15 +1,16 @@
 #!/bin/sh
 # Host test of the patch helper's TV page part (dac71.sh watch, scene.md): a fake OPPO USB Music (python3) serves
-# tvsample/scene.txt (200, or 204 when the helper already has that version) and its images; the helper is asked
-# "tv on fr", must fetch the scene and every image it names, post a key with the scene's section, then fetch the next
-# scene at once (new images in, old ones out), and stop on "tv off". Needs python3, curl. sh tvtest.sh (player/omenu).
+# tvsample/scene.txt (200, or 204 when the helper already has that version) and its images (each 0.5 s late); the
+# helper is asked "tv on fr", must write the scene before its images, fetch every image it names (in parallel: 8 in
+# less than 1.5 s), say its timings, post a key with the scene's section, then fetch the next scene at once (new images
+# in, old ones out), and stop on "tv off". Needs python3, curl. sh tvtest.sh (player/omenu).
 set -e
 cd "$(dirname "$0")"
 T=$(mktemp -d /tmp/omenu-tvtest-XXXXXX)
 mkdir -p $T/srv $T/d $T/run
 cp tvsample/scene.txt tvsample/*.png $T/srv/
 cat > $T/server.py <<'PY'
-import http.server, os, sys, urllib.parse
+import http.server, os, sys, time, urllib.parse
 D = sys.argv[1]
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -18,7 +19,7 @@ class H(http.server.BaseHTTPRequestHandler):
             b = open(D + '/srv/scene.txt', 'rb').read()
             open(D + '/gets.log', 'a').write(self.path + '\n')
             if q.get('scene', [''])[0] == b.split(b'\n')[0].split(b' ')[1].decode(): self.send_response(204); self.end_headers(); return
-        elif u.path.startswith('/api/tv/img/') and os.path.isfile(D + '/srv/' + u.path[12:]): b = open(D + '/srv/' + u.path[12:], 'rb').read()
+        elif u.path.startswith('/api/tv/img/') and os.path.isfile(D + '/srv/' + u.path[12:]): time.sleep(0.5); b = open(D + '/srv/' + u.path[12:], 'rb').read()
         else: self.send_response(404); self.end_headers(); return
         self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_POST(self):
@@ -27,7 +28,7 @@ class H(http.server.BaseHTTPRequestHandler):
         s = open(D + '/srv/scene.txt').read().replace('scene s1-0001', 'scene s1-0002').replace('c-6-172.png', 'c-1-220.png')
         open(D + '/srv/scene.txt', 'w').write(s); self.send_response(200); self.end_headers()
     def log_message(self, *a): pass
-s = http.server.HTTPServer(('127.0.0.1', 0), H)
+s = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
 open(D + '/port', 'w').write(str(s.server_address[1])); s.serve_forever()
 PY
 python3 -I $T/server.py $T & SP=$!
@@ -39,13 +40,17 @@ fail=0; ok(){ if eval "$1"; then echo "ok   $2"; else echo "FAIL $2"; fail=1; fi
 echo "tv on fr" > $T/run/req.000001
 n=0; while [ ! -f $T/run/tv/scene.txt ] && [ $n -lt 80 ]; do sleep 0.1; n=$((n + 1)); done
 ok "cmp -s $T/run/tv/scene.txt tvsample/scene.txt" "scene.txt fetched"
+ok "[ ! -f $T/run/tv/bg-s1.png ]" "scene.txt written before its images"
+n=0; while [ ! -f $T/run/tv/timing ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
 ok "for f in bg-s1.png c-1-220.png c-1-172.png c-6-172.png; do cmp -s $T/run/tv/\$f tvsample/\$f || exit 1; done" "its images fetched"
+ok "grep -q '^fetch [0-9]* get 8 dl [0-9]*\$' $T/run/tv/timing && [ \$(sed 's/.* dl //' $T/run/tv/timing) -lt 1500 ]" "images downloaded in parallel ($(cat $T/run/tv/timing 2>/dev/null))"
 sleep 1.5
 ok "grep -q 'scene=s1-0001' $T/gets.log && grep -q 'lang=fr' $T/gets.log" "asked again with its version (204)"
 echo "tv key ok alb-3" > $T/run/req.000002
 n=0; while ! grep -q 's1-0002' $T/run/tv/scene.txt 2>/dev/null && [ $n -lt 30 ]; do sleep 0.1; n=$((n + 1)); done
 ok "grep -q '^/api/tv/key {\"key\":\"ok\",\"item\":\"alb-3\",\"section\":\"home\"}' $T/posts.log" "key posted with item and section"
 ok "grep -q 's1-0002' $T/run/tv/scene.txt && [ $n -lt 15 ]" "next scene at once after the key (${n}00 ms)"
+n=0; while [ ! -f $T/run/tv/c-1-220.png ] && [ $n -lt 30 ]; do sleep 0.1; n=$((n + 1)); done
 ok "[ ! -f $T/run/tv/c-6-172.png ] && [ -f $T/run/tv/c-1-220.png ]" "images no longer named are deleted"
 echo "tv off" > $T/run/req.000003; sleep 1.5
 ok "[ ! -f $T/run/tv/poll.pid ] && [ ! -f $T/run/tv/alive ]" "tv off stops the poller"

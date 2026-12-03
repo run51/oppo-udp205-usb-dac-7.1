@@ -106,8 +106,10 @@ scene.md.
 
 The patch's helper does the network part: while the page is open (it asks `tv on <lang>` every 10 s, `tv off` when
 it closes) it asks the server for the scene every second (`GET /api/tv/scene`, `204` unchanged) and right after a
-key (`POST /api/tv/key`), downloads the images the scene names into `/tmp/oppo-dac71/tv/`, deletes the others, and
-writes `scene.txt` last. It stops by itself 30 s after the page's last `tv on`.
+key (`POST /api/tv/key`), deletes the images the new scene no longer names, writes `scene.txt`, then downloads the
+images it names into `/tmp/oppo-dac71/tv/` (up to 8 at a time). The page shows a new scene at once (images already
+decoded included) and decodes its new images a few at a time from its timer, as their files come, keys handled in
+between; decoded images are kept across scenes (64, 32 MiB). It stops by itself 30 s after the page's last `tv on`.
 
 In the player's memory: one frame (child of Setup's root frame) with 24 image, 16 rectangle, 64 text and 4
 highlight widgets, made the first time the page opens (from the top down: on screen, the first child made in a
@@ -212,7 +214,11 @@ on our category after it, `fixes` = the row's position set right; `input` = the 
 switching, `2` Setup asked over its screen, `3` already on it, `-1` its screen did not come within 10 s, `-2` not a
 UDP-205; `exits` / `setups` the server's exit / setup done, `usbsetup` Setup's SETUP key over the USB input that
 opened the page; `banner` = times the tile hid the USB input's banner / how it was shown again the last time: `1`
-Setup over it, `2` Setup not asked or refused, `3` after the timer's 10 s); `player/omenu/session-check.sh` prints all of
+Setup over it, `2` Setup not asked or refused, `3` after the timer's 10 s); `backs` RETURN at Setup's top level that
+brought the page back; the last new scene's timings in ms (`scene` read / applied / first repaint, `decoded` images in
+total ms, `max` the slowest, `batches`, `hits` from the cache, `waited` not downloaded yet, `done` from reading it to
+its last image on screen), `cache` templates / KiB, and the helper's (`helper fetch` ms, `get` images, `dl` ms);
+`player/omenu/session-check.sh` prints all of
 it and reads nothing else (it writes nothing).
 
 ## Build and tests

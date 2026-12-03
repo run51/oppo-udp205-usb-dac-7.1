@@ -209,6 +209,8 @@ static i32 sys_unlink(const char *p) { return (i32)sc3(SYS_UNLINK, (u32)p, 0, 0)
 static i32 sys_access(const char *p, int m) { return (i32)sc3(SYS_ACCESS, (u32)p, (u32)m, 0); }
 static i32 sys_mkdir(const char *p, int m) { return (i32)sc3(SYS_MKDIR, (u32)p, (u32)m, 0); }
 static void sys_sync(void) { sc3(SYS_SYNC, 0, 0, 0); }
+#define SYS_GETTIMEOFDAY 78
+#define SYS_CLOCK_GETTIME 263
 
 // ---- compiler runtime (no libc) ----------------------------------------------------------------------------------
 void __aeabi_memclr(void *d, u32 n) { u8 *p = d; while (n--) *p++ = 0; }
@@ -222,6 +224,15 @@ void *memcpy(void *d, const void *s, u32 n) { __aeabi_memcpy(d, s, n); return d;
 
 #include "omcore.h"
 #include "omtext.h"
+// milliseconds of the kernel's monotonic clock (clock_gettime(CLOCK_MONOTONIC), a system call: no firmware code), or
+// of the wall clock if it were refused; differences only (the page's timings, its seconds)
+static u32 now_ms(void)
+{
+    i32 t[2] = { 0, 0 };
+    if (sc3(SYS_CLOCK_GETTIME, 1, (u32)t, 0) == 0) return (u32)t[0] * 1000 + udiv((u32)t[1], 1000000);
+    sc3(SYS_GETTIMEOFDAY, (u32)t, 0, 0);
+    return (u32)t[0] * 1000 + udiv((u32)t[1], 1000);
+}
 
 // ---- header (written and read by omenu.sh; public, so that other mods can see us) ---------------------------------
 #define ID_PAGE 0x300              /* menu ids nobody uses (Setup 1..0xf8, Extras 0x1f0..0x1f8, others from 0x5dd) */
@@ -287,16 +298,30 @@ struct ohdr {
                                    //      asked or refused, 3 the timer (Setup not on top within 10 s, or our resume
                                    //      hook missing)
     volatile u32 tv_backs;         // +260 RETURN at Setup's top level after the server's "setup": the page back
+    // the last new scene's timings (ms, the kernel's monotonic clock) and images (header version 9):
+    volatile u32 tv_t_read;        // +264 scene.txt read and parsed
+    volatile u32 tv_t_apply;       // +268 put on the widgets (texts, boxes, items, focus, images from the cache)
+    volatile u32 tv_t_paint;       // +272 its first repaint (before any new image is decoded)
+    volatile u32 tv_t_imgs;        // +276 decoding its new images (sum)
+    volatile u32 tv_n_imgs;        // +280 its images decoded
+    volatile u32 tv_t_max;         // +284 its slowest image
+    volatile u32 tv_t_done;        // +288 from reading it to its last image on screen, 0 while images wait
+    volatile u32 tv_n_hits;        // +292 its images taken from the cache (no decoding)
+    volatile u32 tv_n_wait;        // +296 its images whose file was not there yet (the helper still downloading)
+    volatile u32 tv_cache_n;       // +300 decoded images kept (templates)
+    volatile u32 tv_cache_kb;      // +304 their size, KiB
+    volatile u32 tv_batches;       // +308 its decoding batches (one per tick, the page repainted after each)
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
                __builtin_offsetof(struct ohdr, tile) == 172 && __builtin_offsetof(struct ohdr, prev_mc) == 180 &&
                __builtin_offsetof(struct ohdr, prev_resume) == 184 && __builtin_offsetof(struct ohdr, tv) == 204 &&
-               __builtin_offsetof(struct ohdr, tv_reopen) == 232 && sizeof(struct ohdr) == 264, "omenu.sh, asm");
+               __builtin_offsetof(struct ohdr, tv_reopen) == 232 && __builtin_offsetof(struct ohdr, tv_t_read) == 264 &&
+               sizeof(struct ohdr) == 312, "omenu.sh, asm");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
-    0x554e4d4f, 8, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    0x554e4d4f, 9, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
     "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0 };
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -414,6 +439,7 @@ static void page_values(u32 h)
 // when the page is no longer visible, or when Setup is not on top.
 static volatile u32 tick_on, tick_queued;
 static volatile u32 tv_on;      // the TV page is on screen (only Setup's thread changes it)
+static u32 tv_fast;             // the page's new images are being decoded: its tick every TV_FAST_MS, not 250 ms
 static u32 quiet;
 static u16 prev[NOPT][64];
 static int app_on_top(const char *name)   // memory only: the application manager's app on top is this one
@@ -439,7 +465,7 @@ static void tick_start(void)    // Setup's thread
     if (tick_on) return;
     if (!H.timer) { u32 t = 0; if (TM_CREATE(&t) || !t) return; H.timer = t; }
     quiet = 0;
-    if (TM_START(H.timer, tv_on ? 250 : 1000, 2, tick_cb, 0) == 0) tick_on = 1;
+    if (TM_START(H.timer, !tv_on ? 1000 : tv_fast ? TV_FAST_MS : 250, 2, tick_cb, 0) == 0) tick_on = 1;
 }
 static void tick_stop(void) { if (tick_on) { tick_on = 0; TM_STOP(H.timer); } }
 static int shown(u32 h) { u32 st = 0; return h && GETSTATE(h, &st) == 0 && (st & 2); }
@@ -794,7 +820,15 @@ static u32 tv_frame, tv_wimg[TV_IMG], tv_wbox[TV_BOX], tv_wtxt[TV_TXT], tv_whl[4
 // the focus fill / ring (one widget, under the texts): [0] style f's fill or pill, [1] the rounded ring around an item
 // without style; each its template and what it was made for (size, colour, radius, ring width)
 static struct { u32 tpl, w, h, col, r, t; } tv_hf[2];
-static struct { u32 tpl, w, h; char file[40]; } tv_ai[TV_IMG];
+// the image slots (omcore.h: the cache, the slot states): what each slot was last given (its key and place), its
+// state, the cache entry whose template its widget has (entry + 1; 0: none or the blank one), whether it keeps its
+// previous picture while the new one is decoded, whether its file was found missing in this scene
+static struct icache IC;
+static struct sc_img tv_ak[TV_IMG];
+static i32 tv_we[TV_IMG];
+static u8 tv_ps[TV_IMG], tv_keep[TV_IMG], tv_waited[TV_IMG];
+static u32 tv_blank, tv_stamp, tv_t0;            // a 16 x 16 transparent template for widgets that hold nothing; the
+                                                 // scenes' stamp (the cache's LRU); when the last new scene was read
 static struct { u32 tpl, w, h, col, r; } tv_ab[TV_BOX];
 static struct { u32 font, col, align; } tv_at[TV_TXT];
 static u32 tv_hltpl[2], tv_hlcol, tv_from, tv_prevfocus, tv_alive, tv_el, tv_du, tv_play, tv_downkey;
@@ -996,24 +1030,27 @@ static u32 tv_px(u32 surf, u32 x, u32 y)
 static void tv_pput(const char *s) { while (*s && tv_pn < sizeof(tv_pbuf) - 1) tv_pbuf[tv_pn++] = *s++; }
 static void tv_pnum(u32 v) { char b[12]; int k = 11; b[k] = 0; do { u32 q = udiv(v, 10); b[--k] = (char)('0' + v - q * 10); v = q; } while (v && k); tv_pput(b + k); }
 static void tv_pword(u32 v) { char b[9]; hex8(b, v); b[8] = 0; tv_pput(b); }
-static i32 tv_img(int n)
+static int tv_path(char *p, const char *file)   // the tv folder's file into p[128]; 0, or -1 when it does not fit
+{
+    if (pjoin(p, 128, H.run, "tv") || slen(p) + 1 + slen(file) + 1 > 128) return -1;
+    char q[128];
+    for (u32 k = 0; k < sizeof(q); k++) q[k] = p[k];
+    return pjoin(p, 128, q, file);
+}
+// slot n's image decoded into a new template of the slot's size (*out): 0, or tv_img_code (nothing kept then)
+static i32 tv_decode(int n, u32 *out)
 {
     u32 pdec[TV_PROBE] = { 0 };
     struct sc_img *x = &SC.img[n];
     char p[128];
     u32 himg = 0, w = 0, h = 0, surf = 0, tmp = 0, info[24] = { 0 }, zero = 0;
-    if (!tv_ai[n].tpl || tv_ai[n].w != (u32)x->w || tv_ai[n].h != (u32)x->h) {
-        if (tv_ai[n].tpl) TPL_FREE(tv_ai[n].tpl);
-        tv_ai[n].tpl = tv_tpl((u32)x->w, (u32)x->h, 0);
-        tv_ai[n].w = (u32)x->w; tv_ai[n].h = (u32)x->h;
-        if (!tv_ai[n].tpl) return tv_img_code(n, 2, 0);
-        tv_icon(tv_wimg[n], tv_ai[n].tpl);
-    }
-    if (pjoin(p, sizeof(p), H.run, "tv") || slen(p) + 1 + slen(x->file) + 1 > sizeof(p)) return tv_img_code(n, 1, 0);
-    { char q[128]; for (u32 k = 0; k < sizeof(q); k++) q[k] = p[k]; if (pjoin(p, sizeof(p), q, x->file)) return tv_img_code(n, 1, 0); }
+    *out = 0;
+    if (tv_path(p, x->file)) return tv_img_code(n, 1, 0);
+    u32 tpl = tv_tpl((u32)x->w, (u32)x->h, 0);
+    if (!tpl) return tv_img_code(n, 2, 0);
     i32 r = IMG_OPEN(p, 1, 0, 0, &himg);
-    if (r || !himg) return tv_img_code(n, 1, r);
-    if ((r = IMG_DIM(himg, 1, &w, &h)) != 0 || !w || !h || w > 8192 || h > 8192) { IMG_CLOSE(himg); return tv_img_code(n, 3, r); }
+    if (r || !himg) { TPL_FREE(tpl); return tv_img_code(n, 1, r); }
+    if ((r = IMG_DIM(himg, 1, &w, &h)) != 0 || !w || !h || w > 8192 || h > 8192) { IMG_CLOSE(himg); TPL_FREE(tpl); return tv_img_code(n, 3, r); }
     u32 dw = w, dh = h;                          // decoded size: the file's, or fitted in 1920 x 1080
     if (w > 1920 || h > 1080) {
         if (w * 1080 > h * 1920) { dw = 1920; dh = udiv(h * 1920, w); } else { dh = 1080; dw = udiv(w * 1080, h); }
@@ -1022,14 +1059,14 @@ static i32 tv_img(int n)
     }
     u32 desc[10] = { 0 };
     desc[0] = ((dw + 15) & ~15u) + 16; desc[1] = ((dh + 15) & ~15u) + 16; desc[2] = 0xc;
-    if ((r = SURF_NEW(desc, &tmp, "omenu", 0)) != 0 || !tmp) { IMG_CLOSE(himg); return tv_img_code(n, 2, r); }
+    if ((r = SURF_NEW(desc, &tmp, "omenu", 0)) != 0 || !tmp) { IMG_CLOSE(himg); TPL_FREE(tpl); return tv_img_code(n, 2, r); }
     SURF_FILL(GL_CTX, tmp, &zero, 1);
     int png = is_png(x->file);
     info[0] = 8; info[8] = png ? SC.pngopt : 0;
     r = IMG_LOAD(himg, 1, info, 0, 0, 0, w, h, 0, 0, dw, dh, tmp);
     IMG_CLOSE(himg);
-    if (r < 0) { OBJ_FREE(tmp); return tv_img_code(n, 4, r); }
-    if (png && SC.pngmap[0] != 0xff && (r = tv_png_order(tmp, dw, dh)) != 0) { OBJ_FREE(tmp); return tv_img_code(n, 6, r); }
+    if (r < 0) { OBJ_FREE(tmp); TPL_FREE(tpl); return tv_img_code(n, 4, r); }
+    if (png && SC.pngmap[0] != 0xff && (r = tv_png_order(tmp, dw, dh)) != 0) { OBJ_FREE(tmp); TPL_FREE(tpl); return tv_img_code(n, 6, r); }
     u32 sx = 0, sy = 0, sw = dw, sh = dh;       // the slot's source rectangle, in decoded pixels
     if (x->sw > 0 && x->sh > 0 && (u32)(x->sx + x->sw) <= w && (u32)(x->sy + x->sh) <= h && x->sx >= 0 && x->sy >= 0) {
         sx = (u32)x->sx; sy = (u32)x->sy; sw = (u32)x->sw; sh = (u32)x->sh;
@@ -1037,7 +1074,7 @@ static i32 tv_img(int n)
         if (!sw) sw = 1;
         if (!sh) sh = 1;
     }
-    if ((r = TPL_SURF(tv_ai[n].tpl, &surf)) != 0 || !surf) { OBJ_FREE(tmp); return tv_img_code(n, 3, r); }
+    if ((r = TPL_SURF(tpl, &surf)) != 0 || !surf) { OBJ_FREE(tmp); TPL_FREE(tpl); return tv_img_code(n, 3, r); }
     for (u32 k = 0; k < SC.nprobe; k++) if (SC.probe[k].slot == (u32)n && SC.probe[k].x < (u32)x->w && SC.probe[k].y < (u32)x->h)
         pdec[k] = tv_px(tmp, sx + udiv(SC.probe[k].x * sw, (u32)x->w), sy + udiv(SC.probe[k].y * sh, (u32)x->h));
     SURF_FILL(GL_CTX, surf, &zero, 1);
@@ -1048,10 +1085,93 @@ static i32 tv_img(int n)
         tv_pput("probe "); tv_pnum((u32)n); tv_pput(" "); tv_pnum(SC.probe[k].x); tv_pput(" "); tv_pnum(SC.probe[k].y);
         tv_pput(" decoded "); tv_pword(pdec[k]); tv_pput(" slot "); tv_pword(tv_px(surf, SC.probe[k].x, SC.probe[k].y)); tv_pput("\n");
     }
-    tv_icon(tv_wimg[n], tv_ai[n].tpl);
-    if (r) return tv_img_code(n, 5, r);
+    if (r) { TPL_FREE(tpl); return tv_img_code(n, 5, r); }
     H.tv_imgs++;
+    *out = tpl;
     return 0;
+}
+// slot n's widget given entry e's template (e < 0: the blank one, for a hidden widget, so that it holds no cached
+// template; without a blank template it keeps what it has, and holds it)
+static void tv_slot_set(int n, int e)
+{
+    u32 t = e >= 0 ? IC.e[e].tpl : tv_blank;
+    if (e < 0 && !t) return;
+    if (tv_we[n] != e + 1) tv_icon(tv_wimg[n], t);
+    tv_we[n] = e + 1;
+}
+static void tv_slot_show(int n, int e)
+{
+    struct sc_img *x = &SC.img[n];
+    tv_slot_set(n, e);
+    IC.e[e].used = tv_stamp;
+    tv_move(tv_wimg[n], x->x, x->y, x->w, x->h);
+    SETVIS(tv_wimg[n], 0);
+    tv_ps[n] = PS_SHOWN; tv_keep[n] = 0;
+}
+static void tv_slot_hide(int n) { SETVIS(tv_wimg[n], 2); tv_slot_set(n, -1); tv_keep[n] = 0; }
+static void tv_cache_stats(void) { H.tv_cache_n = IC.n; H.tv_cache_kb = IC.bytes >> 10; }
+static void tv_cache_room(u32 bytes)             // the least recently used templates no widget holds freed, until a
+{                                                // new one of that size fits (or none may go)
+    int v;
+    while ((v = ic_victim(&IC, tv_we, bytes)) >= 0) TPL_FREE(ic_drop(&IC, v));
+    tv_cache_stats();
+}
+static void tv_cache_trim(void)                  // the page put away: only the templates its widgets hold stay (as
+{                                                // before the cache: the last scene's images)
+    for (int i = 0; i < IC_N; i++) if (IC.e[i].tpl && !ic_held(i, tv_we)) TPL_FREE(ic_drop(&IC, i));
+    tv_cache_stats();
+}
+static void tv_probe_flush(void)                 // the probes' answers so far, and WGL's canvases, into probe.txt
+{
+    char p[96];
+    u32 n = tv_pn;
+    // WGL's canvases (_new_canvas 0x6b79a0: the list at 0x12b152c, next +0x1c; width +0x24, height +0x28, colour mode
+    // +0x2c, 0xc ARGB8888 as the media centre's resume sets it, 0x95ee10): what the page is drawn on
+    u32 cv = *(volatile u32 *)0x012b152c;
+    for (int k = 0; k < 4 && cv; k++, cv = *(volatile u32 *)(cv + 0x1c)) {
+        tv_pput("canvas "); tv_pnum(*(volatile u32 *)(cv + 0x2c)); tv_pput(" ");
+        tv_pnum(*(volatile u32 *)(cv + 0x24)); tv_pput(" "); tv_pnum(*(volatile u32 *)(cv + 0x28)); tv_pput("\n");
+    }
+    if (!pjoin(p, sizeof(p), H.run, "probe.txt")) { i32 fd = sys_open(p, O_WRCT, 0644); if (fd >= 0) { sys_write(fd, tv_pbuf, tv_pn); sys_close(fd); } }
+    tv_pn = n;                                   // the canvases are written again after the next decoded probe slot
+}
+// One batch of the new images (the tick, Setup's thread): in pend_next's order, from the cache when another slot has
+// just been given the same picture, a file not there yet left waiting (PS_WAIT), within TV_BATCH_MS; 1 if a slot
+// changed (the page is repainted then)
+static int tv_decode_batch(void)
+{
+    u8 tried[TV_IMG] = { 0 };
+    u32 t0 = now_ms(), pn = tv_pn;
+    int done = 0, ch = 0, n;
+    while ((n = pend_next(tv_ps, tv_keep, tried)) >= 0 && batch_more(done, now_ms() - t0)) {
+        struct sc_img *x = &SC.img[n];
+        struct ic_key k;
+        char p[128];
+        tried[n] = 1;
+        ic_keyof(&k, x);
+        int e = ic_find(&IC, &k);
+        if (e >= 0) { tv_slot_show(n, e); H.tv_n_hits++; ch = 1; continue; }
+        if (!tv_path(p, x->file) && sys_access(p, 0)) {
+            tv_ps[n] = PS_WAIT;
+            if (!tv_waited[n]) { tv_waited[n] = 1; H.tv_n_wait++; }
+            continue;
+        }
+        tv_cache_room((u32)x->w * (u32)x->h * 4);
+        u32 t = now_ms(), tpl = 0;
+        i32 r = tv_decode(n, &tpl);
+        t = now_ms() - t;
+        H.tv_t_imgs += t;
+        if (t > H.tv_t_max) H.tv_t_max = t;
+        done = 1; ch = 1;
+        if (!r && (e = ic_put(&IC, &k, tpl, (u32)x->w * (u32)x->h * 4, tv_stamp)) < 0) { TPL_FREE(tpl); r = tv_img_code((u32)n, 2, 0); }
+        tv_cache_stats();
+        if (r) { H.tv_img_err = r; tv_slot_hide(n); tv_ps[n] = PS_FAIL; continue; }
+        H.tv_n_imgs++;
+        tv_slot_show(n, e);
+    }
+    if (done) H.tv_batches++;
+    if (tv_pn != pn) tv_probe_flush();
+    return ch;
 }
 static void tv_clock(void)                       // the texts that show the clock, and the bars
 {
@@ -1072,30 +1192,39 @@ static void tv_clock(void)                       // the texts that show the cloc
         else SETVIS(tv_wbox[i], 2);
     }
 }
-static void tv_apply(void)                       // a new scene: every slot as it says
+// A new scene: every slot as it says, at once. Image slots: unchanged ones stay as they are (shown, still to decode,
+// or failed); a picture in the cache is shown; any other one is left to decode (tv_decode_batch, from the next tick
+// on), its slot hidden meanwhile (or keeping its previous picture: img_keep)
+static void tv_apply(void)
 {
-    tv_pn = 0;
+    u32 t = now_ms();
+    tv_pn = 0; tv_stamp++;
+    if (!tv_blank) tv_blank = tv_tpl(16, 16, 0);
+    H.tv_n_imgs = H.tv_t_imgs = H.tv_t_max = H.tv_t_done = H.tv_n_hits = H.tv_n_wait = H.tv_batches = 0;
     for (int i = 0; i < TV_IMG; i++) {
-        struct sc_img *x = &SC.img[i];
-        if (!x->on) { SETVIS(tv_wimg[i], 2); continue; }
-        if (scmp(x->file, tv_ai[i].file) || tv_ai[i].w != (u32)x->w || tv_ai[i].h != (u32)x->h) {
-            i32 r = tv_img(i);
-            if (r) H.tv_img_err = r;
-            for (u32 k = 0; k < 40; k++) tv_ai[i].file[k] = x->file[k];
+        struct sc_img *x = &SC.img[i], *b = &tv_ak[i];
+        struct ic_key k, kb;
+        if (!x->on) { tv_slot_hide(i); tv_ps[i] = PS_NONE; b->on = 0; continue; }
+        ic_keyof(&k, x); ic_keyof(&kb, b);
+        if (b->on && tv_ps[i] != PS_NONE && ic_same(&k, &kb)) {           // the same picture as before
+            if (tv_ps[i] == PS_SHOWN && tv_we[i] > 0) tv_slot_show(i, tv_we[i] - 1);   // (moved, if the scene moved it)
+            else if (tv_ps[i] == PS_SHOWN) tv_ps[i] = PS_PEND;
+            else if (tv_keep[i] && (x->x != b->x || x->y != b->y)) tv_slot_hide(i);
+            if (tv_ps[i] == PS_WAIT) tv_ps[i] = PS_PEND;
+            tv_waited[i] = 0;
+            *b = *x;
+            continue;
         }
-        tv_move(tv_wimg[i], x->x, x->y, x->w, x->h);
-        SETVIS(tv_wimg[i], tv_ai[i].tpl ? 0 : 2);
-    }
-    if (tv_pn) {                                 // the probes' answers (only when their slots were decoded)
-        char p[96];
-        // and WGL's canvases (_new_canvas 0x6b79a0: the list at 0x12b152c, next +0x1c; width +0x24, height +0x28,
-        // colour mode +0x2c, 0xc ARGB8888 as the media centre's resume sets it, 0x95ee10): what the page is drawn on
-        u32 cv = *(volatile u32 *)0x012b152c;
-        for (int k = 0; k < 4 && cv; k++, cv = *(volatile u32 *)(cv + 0x1c)) {
-            tv_pput("canvas "); tv_pnum(*(volatile u32 *)(cv + 0x2c)); tv_pput(" ");
-            tv_pnum(*(volatile u32 *)(cv + 0x24)); tv_pput(" "); tv_pnum(*(volatile u32 *)(cv + 0x28)); tv_pput("\n");
+        int e = ic_find(&IC, &k);
+        if (e >= 0) { tv_slot_show(i, e); H.tv_n_hits++; }
+        else {
+            int held = (tv_ps[i] == PS_SHOWN || tv_keep[i]) && tv_we[i];
+            tv_keep[i] = (u8)(b->on && img_keep(x, b, held));
+            if (!tv_keep[i]) tv_slot_hide(i);
+            tv_ps[i] = PS_PEND;
         }
-        if (!pjoin(p, sizeof(p), H.run, "probe.txt")) { i32 fd = sys_open(p, O_WRCT, 0644); if (fd >= 0) { sys_write(fd, tv_pbuf, tv_pn); sys_close(fd); } }
+        tv_waited[i] = 0;
+        *b = *x;
     }
     for (int i = 0; i < TV_BOX; i++) {
         struct sc_box *x = &SC.box[i];
@@ -1131,15 +1260,18 @@ static void tv_apply(void)                       // a new scene: every slot as i
     if (tv_cur < 0) tv_cur = item_find(&SC, SC.focus);
     tv_hl();
     H.tv_scenes++;
+    H.tv_t_apply = now_ms() - t;
 }
 static int tv_read(void)                         // the scene file into SC; 1 if its seq changed
 {
     char p[96];
+    u32 t = now_ms();
     if (pjoin(p, sizeof(p), H.run, "tv/scene.txt")) return 0;
     readfile(p, tvbuf, sizeof(tvbuf));
     parse_scene(tvbuf, &SC);
     if (!scmp(SC.seq, tv_seq) && SC.seq[0]) return 0;
     for (u32 k = 0; k < sizeof(tv_seq); k++) tv_seq[k] = SC.seq[k];
+    tv_t0 = t; H.tv_t_read = now_ms() - t;
     return 1;
 }
 static u32 tv_age;                               // seconds since the scene in SC came (the server sends a scene again
@@ -1153,21 +1285,51 @@ static void tv_sync(int force)                  // the clock from the scene: at 
 }
 static char tv_exit_last[24], tv_setup_last[24]; // the server's last "exit" / "setup" tokens seen
 static int tv_tokens(void);
-static u32 tv_q;                                 // quarter seconds
-static void tv_tick(void)                        // Setup's thread, 4 times a second while the page is shown
+static u32 tv_sec_at, tv_rd_at;                  // when the page's last second was counted, scene.txt last read
+static void tv_rate(int fast)                    // the tick's period: TV_FAST_MS while images wait to be decoded
 {
-    int sec = ++tv_q >= 4, ch = 0;
+    if ((u32)fast == tv_fast) return;
+    tv_fast = (u32)fast;
+    if (tick_on) { tick_stop(); tick_start(); }
+}
+static void tv_paint(u32 h, int first)           // the page repainted; first: a new scene's first repaint (timed)
+{
+    u32 t = now_ms();
+    REPAINT(h, 0, 0);
+    if (first) H.tv_t_paint = now_ms() - t;
+    if (!H.tv_t_done && !pend_any(tv_ps, PS_PEND) && !pend_any(tv_ps, PS_WAIT)) { t = now_ms() - tv_t0; H.tv_t_done = t ? t : 1; }
+}
+// Setup's thread, 4 times a second while the page is shown (every TV_FAST_MS while new images are decoded; scene.txt
+// then read every TV_READ_MS). The page's seconds come from the kernel's clock. A new scene is applied and repainted
+// in its tick; its new images are decoded from the next tick on, one batch per tick, repainted after each batch: the
+// keys that came meanwhile are handled between two ticks (their messages are before the next tick's in Setup's queue).
+static void tv_tick(void)
+{
+    u32 now = now_ms();
+    int sec = now - tv_sec_at >= 1000, ch = 0, rd = !tv_fast || now - tv_rd_at >= TV_READ_MS;
     if (sec) {
-        tv_q = 0;
+        tv_sec_at = now - tv_sec_at >= 3000 ? now : tv_sec_at + 1000;
         if (++tv_alive >= 10) { tv_alive = 0; tv_req("on", lang() == 2 ? "fr" : "en"); }
         if (tv_play && (!tv_du || tv_el < tv_du)) { tv_el++; ch = 1; }
         tv_age++;
     }
-    if (tv_read()) { tv_age = 0; tv_apply(); tv_sync(1); ch = 1; if (tv_tokens()) return; }
-    else if (sec) { u32 e = tv_el; tv_sync(0); ch |= e != tv_el; }
+    if (rd) {                                    // images whose file was not there: looked for again
+        tv_rd_at = now;
+        for (int n = 0; n < TV_IMG; n++) if (tv_ps[n] == PS_WAIT) tv_ps[n] = PS_PEND;
+    }
+    if (rd && tv_read()) {
+        tv_age = 0; tv_apply(); tv_sync(1);
+        if (tv_tokens()) return;
+        tv_clock(); tv_paint(tv_frame, 1);       // on screen at once; its new images from the next tick on
+        tv_rate(pend_any(tv_ps, PS_PEND));
+        return;
+    }
+    if (sec) { u32 e = tv_el; tv_sync(0); ch |= e != tv_el; }
+    if (pend_any(tv_ps, PS_PEND) && tv_decode_batch()) ch |= 2;
+    tv_rate(pend_any(tv_ps, PS_PEND));
     if (!ch) return;
-    tv_clock();
-    REPAINT(tv_frame, 0, 0);
+    if (ch & 1) tv_clock();
+    tv_paint(tv_frame, 0);
 }
 static int tv_open(int from_tile)
 {
@@ -1181,12 +1343,15 @@ static int tv_open(int from_tile)
     WINSERT(tv_frame, 0, 2, 0);                  // on top of Setup's frames (they may be shown again under it)
     SETVIS(tv_frame, 0);
     SETFOCUS(tv_frame, 0);
-    if (tv_read()) tv_apply();
+    int nw = tv_read();
+    if (nw) tv_apply();                          // its images from the cache at once, the others from the first tick on
     token_new(SC.exit, tv_exit_last, sizeof(tv_exit_last));      // the tokens the page opens with count as seen
     token_new(SC.setup, tv_setup_last, sizeof(tv_setup_last));
     tv_age = 0; tv_sync(1); tv_clock();
-    REPAINT(GW(0x18), 0, 0);
-    tick_stop(); tick_start();                   // 4 times a second while the page is on
+    tv_sec_at = tv_rd_at = now_ms();
+    tv_paint(GW(0x18), nw);
+    tv_fast = (u32)pend_any(tv_ps, PS_PEND);
+    tick_stop(); tick_start();                   // 4 times a second while the page is on (faster while images wait)
     H.tv_opens++;
     return 0;
 }
@@ -1195,6 +1360,7 @@ static void tv_close(int how)                    // 0 Setup was resumed (just hi
     if (!tv_on) return;
     tv_on = 0;
     tick_stop();
+    tv_fast = 0; tv_cache_trim();
     if (how) tv_req("off", 0);                   // put away by another screen (the USB input's after a playback the
                                                  // page started): the helper keeps polling its last 30 s, so that it
                                                  // still reads the server's "reopen"
@@ -1214,6 +1380,7 @@ static void tv_hide(void)                        // the page put away, Setup's f
 {
     tv_on = 0;
     tick_stop();
+    tv_fast = 0; tv_cache_trim();
     tv_req("off", 0);
     SETVIS(tv_frame, 2);
     SETVIS(GW(0x1c), 0);

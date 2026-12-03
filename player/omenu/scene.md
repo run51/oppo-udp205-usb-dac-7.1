@@ -18,8 +18,11 @@ Sample used by the host tests on both sides: `player/omenu/tvsample/scene.txt` a
   Keys: `up down left right` (only when no item lies that way: the page moves between items itself), `ok`, `focus`
   (the page moved the focus frame to `item`; nothing to do unless the server wants to, e.g. a new background),
   `back` (RETURN, when the scene says `return server`), `red green yellow blue`, `toggle next prev stop`.
-- Images: `get` lines (below). The helper downloads each file it does not have yet, then writes `scene.txt` last
-  (tmp + rename), and deletes the files of the tv folder that the new scene does not name.
+- Images: `get` lines (below). The helper deletes the files of the tv folder that the new scene does not name,
+  writes `scene.txt` (tmp + rename), then downloads each file it does not have yet, up to 8 at a time (each to
+  `<file>.tmp`, renamed when complete). The page shows a new scene at once and each image as soon as its file is
+  there and decoded (patch 1.5). `/tmp/oppo-dac71/tv/timing`: the last new scene's fetch, images downloaded and their
+  download time (ms), shown by `sh omenu.sh status` as `helper fetch <ms> get <n> dl <ms>`.
 - The page asks the helper for all this with request files (`tv on <lang>` every 10 s while open, `tv off`,
   `tv key <key> [<item>]`); the helper stops polling by itself 30 s after the last `tv on`.
 
@@ -63,8 +66,15 @@ that the scene does not name is hidden.
 - Images: JPEG (baseline) or PNG (alpha is kept: badges, rounded corners and glass can be PNG overlays). Each image
   slot holds a decoded copy of w x h x 4 bytes in the driver's memory pool (245 MB, of which the player maps ~108 MB
   today, measured): keep the page's slots under about 32 MB in total (a 1920 x 1080 background is 8.3 MB, a 172 px
-  cover 118 KB). Decoding is synchronous in Setup's thread, a few tens of ms per cover: about 20 new covers per
-  scene change is fine, not per key press.
+  cover 118 KB). Decoding runs in Setup's thread, after the scene is on screen: a few images per tick (40 ms
+  ticks, ~80 ms of decoding each, the page repainted after each batch, keys handled in between), the covers first,
+  a large slot (≥ half the screen) that changes at the same place and size last (it keeps its previous picture
+  meanwhile; other changed slots stay empty until decoded). Decoded images are kept by what was decoded (file, slot
+  size, source rectangle) across scenes, up to 64 and 32 MiB with those on screen (least recently used first): a
+  section seen before comes back without decoding; when the page closes, only the images on screen stay.
+  `sh omenu.sh status`: `scene <read>/<applied>/<repainted>` ms, `decoded <n> in <ms> max <ms> batches <n>`,
+  `hits` (from the cache), `waited` (files not downloaded yet), `done <ms>` (from reading the scene to its last image
+  on screen), `cache <templates>/<KiB>`.
 - How an image is drawn: the file is decoded whole, at its own size (scaled down only when it is larger than
   1920 x 1080), into a scratch surface, and the slot's source rectangle is then stretched into the slot by the
   graphics engine. The decoder never crops nor scales up (the PNG decoder refused to scale up, -14; a scene that had
