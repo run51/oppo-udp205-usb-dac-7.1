@@ -15,6 +15,7 @@ The category's name comes from `menu.conf`, which the app that installed the pat
 |---|---|
 | `app=music` (OPPO USB Music installed the patch) | **OPPO Music** |
 | `app=dac` (the OPPO DAC 7.1 Windows app), or no `menu.conf` | **USB DAC 7.1** |
+| `app=emby` (Emby.Oppo installed the patch: vidinfo alone) | none: `menu.off` is always set, nothing is loaded |
 | `label=...` (printable ASCII, up to 23 characters) | that name |
 
 An update keeps the `menu.conf` that is installed (`update.sh` copies it into the new patch before installing it).

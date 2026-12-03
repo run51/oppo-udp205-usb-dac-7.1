@@ -5,14 +5,20 @@
 # on the USB DAC input, which OPPO's driver mutes. It acts only with the multichannel XMOS firmware (version 3.x).
 #   /mnt/ubi_boot/oppo-dac71/   mchfix.sh (the patch), dac71.sh (applies it at every start), bdpprog (boot wrapper),
 #                               vidinfo (what the USB receiver and the DAC are given, port 8436; started by dac71.sh),
-#                               update.sh (asks OPPO USB Music for a newer patch at every start, when server.conf
-#                               names it: the USB stick the app prepares has it), version, bdpprog.next (what the
-#                               wrapper displaced, if anything), last.log, update.log;
+#                               update.sh (asks OPPO USB Music, or Emby.Oppo, for a newer patch at every start, when
+#                               server.conf names it: the USB stick the app prepares has it), version, bdpprog.next
+#                               (what the wrapper displaced, if anything), last.log, update.log;
 #                               omenu.sh, omload.bin, omenu.bin (the patch's own row in the player's Setup menu, RAM
 #                               only, loaded by dac71.sh from the next start; menu.log), tile.png (with app=music, the
 #                               icon of its Home menu tile), and the flag files the menu or the user set: mch.off,
 #                               vidinfo.off, update.off, menu.off, tile.off (menu.pending: its fail-safe count);
-#                               menu.conf (app=music|dac, from the app that installed the patch)
+#                               menu.conf (app=music|dac|emby, from the app that installed the patch)
+# app=emby (Emby.Oppo's USB stick, or its install over SSH): vidinfo alone, kept up to date from the Emby server named
+# in server.conf. menu.off and mch.off are set (the stick carries them next to server.conf; app=emby implies them):
+# no Setup row, no Home tile, nothing on channels 3-8, so nothing changes on the player's screen or sound. Such a
+# source never goes over a patch another app installed (menu.conf not app=emby): that one already runs vidinfo and
+# keeps its own updates, it is left as it is. An app's install over an app=emby patch gives back the menu and
+# channels 3-8 (the menu.off and mch.off that app=emby set are removed).
 # Boot hook, without ever blocking the player: the wrapper goes where the jailbreak's launcher (or oppo-dv-mkv's
 # wrapper) runs the next program, and runs that program after starting the patch in the background:
 #   - oppo-dv-mkv installed: in /mnt/ubi_boot/bdpprog.prev (oppo-dv-mkv's wrapper runs it; its updates keep it);
@@ -42,6 +48,15 @@ pids(){ for f in $(grep -l "$2" /proc/[0-9]*/cmdline 2>/dev/null); do
 
 grep -q "/mnt/ubi_boot/bdpprog" $LAUNCHER 2>/dev/null || fail "this player is not jailbroken (its launcher does not start /mnt/ubi_boot/bdpprog)"
 
+# the app of this source (menu.conf next to server.conf; an update brings the installed one) and of the patch in place
+app(){ sed -n 's/^app=//p' "$1" 2>/dev/null | sed -n '$p' | tr -cd 'a-z'; }
+SRCAPP=$(app $S/oppo-dac71/menu.conf); HAVEAPP=$(app $D/menu.conf)
+if [ "$SRCAPP" = emby ] && [ ! -e $S/UNINSTALL ] && [ -f $D/version ] && [ "$HAVEAPP" != emby ]; then
+  echo "patch $(cat $D/version) in place (menu.conf: app=${HAVEAPP:-none}, updates from: $(sed -n 's/^SERVER=//p' $D/server.conf 2>/dev/null)), left alone"
+  result "ALREADY THERE - this player has the patch $(cat $D/version) from another app, with vidinfo; it keeps its own updates. Nothing was changed. Remove the USB stick."
+  exit 0
+fi
+
 if [ -e $S/UNINSTALL ]; then
   [ -f $D/mchfix.sh ] && echo "patch: $(sh $D/mchfix.sh off)"
   for p in $(pids "$D/vidinfo serve " vidinfo); do kill $p && echo "vidinfo stopped"; done
@@ -63,11 +78,17 @@ case "$C" in compatible*) ;; *) fail "player firmware not supported ($C); the pa
 # files first, the boot hook last
 mkdir -p $D || fail "cannot create $D"
 for f in mchfix.sh dac71.sh bdpprog vidinfo update.sh omenu.sh omload.bin omenu.bin tile.png; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
-# the OPPO USB Music server it updates from (written by the app: its USB stick, or its install over the network)
+# the server it updates from, OPPO USB Music or Emby.Oppo (written by the app: its USB stick, or its install over SSH)
 if [ -f $S/oppo-dac71/server.conf ]; then cp $S/oppo-dac71/server.conf $D/server.conf.tmp && mv $D/server.conf.tmp $D/server.conf && echo "updates from: $(sed -n 's/^SERVER=//p' $D/server.conf)"; fi
 # which app installed the patch (app=music: OPPO USB Music, app=dac: OPPO DAC 7.1), for the Setup menu's name: written
 # by that app next to server.conf; an update keeps the one installed (update.sh copies it into the new patch)
 if [ -f $S/oppo-dac71/menu.conf ]; then cp $S/oppo-dac71/menu.conf $D/menu.conf.tmp && mv $D/menu.conf.tmp $D/menu.conf && echo "menu: $(tr '\n' ' ' < $D/menu.conf)"; fi
+# flag files next to server.conf (menu.off, mch.off: Emby.Oppo's stick) are set; app=emby always sets these two, and
+# an app taking over from app=emby removes them (the user's own choices in the Setup menu otherwise stay as they are)
+[ "$HAVEAPP" = emby ] && [ -n "$SRCAPP" ] && [ "$SRCAPP" != emby ] && { rm -f $D/menu.off $D/mch.off; echo "app=emby before: menu and channels 3-8 back"; }
+for f in menu.off mch.off; do
+  if [ -e $S/oppo-dac71/$f ] || [ "$SRCAPP" = emby ]; then : > $D/$f && echo "flag: $f"; fi
+done
 echo $VERSION >$D/version
 rm -f $D/disable
 if wrap $U/bdpprog || wrap $U/bdpprog.prev; then
@@ -83,7 +104,8 @@ else
   HOW="hooked in /mnt/ubi_boot/bdpprog$([ -e $D/bdpprog.next ] && echo ', the previous boot script chained')"
 fi
 echo "boot: $HOW"
-if [ -e $D/mch.off ]; then echo "patch now: off (mch.off, set in the player's Setup menu)"; CH="Channels 3-8 stay off (set in Setup > OPPO Music)"
+if [ "$SRCAPP" = emby ]; then echo "patch now: not applied (app=emby: vidinfo only)"; CH="vidinfo only, for Emby.Oppo: nothing changes on the player's screen or sound; it updates itself from Emby at every start"
+elif [ -e $D/mch.off ]; then echo "patch now: off (mch.off, set in the player's Setup menu)"; CH="Channels 3-8 stay off (set in Setup > OPPO Music)"
 else echo "patch now: $(sh $D/mchfix.sh on 2>&1)"; CH="Channels 3-8 are on now and at every start"; fi
 if [ -n "$(pids "*/vidinfo serve " vidinfo)" ]; then echo "vidinfo: one already runs, left alone"
 elif [ ! -e $D/vidinfo.off ]; then $D/vidinfo serve -p 8436 </dev/null >/tmp/vidinfo-dac71.log 2>&1 & echo "vidinfo: started now (port 8436)"; fi

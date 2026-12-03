@@ -3,8 +3,10 @@
 # applies mchfix.sh (channels 3-8 of the 7.1 DAC for the USB DAC input, only with the multichannel XMOS firmware)
 # unless mch.off is there; starts vidinfo (port 8436: what the USB receiver and the DAC are given, for apps like
 # OPPO Music) unless one already runs (oppo-dv-mkv starts its own earlier at boot) or vidinfo.off is there; asks its
-# server (server.conf) for updates; then loads the patch's own row in the player's Setup menu (omenu.sh; named
-# OPPO Music or USB DAC 7.1 after menu.conf) unless menu.off is there, and runs the menu's helper.
+# server (server.conf: OPPO USB Music or Emby.Oppo) for updates; then loads the patch's own row in the player's Setup
+# menu (omenu.sh; named OPPO Music or USB DAC 7.1 after menu.conf) unless menu.off is there, and runs the menu's
+# helper. With menu.off (always with app=emby, Emby.Oppo's vidinfo-only install) nothing of the patch is loaded into
+# the player program: no Setup row, no Home tile, no TV page, no helper; mch.off leaves channels 3-8 as OPPO has them.
 # Logs of the last start: /mnt/ubi_boot/oppo-dac71/last.log, menu.log; the helper's: /tmp/oppo-dac71/helper.log
 #   sh dac71.sh           at start (the boot wrapper)
 #   sh dac71.sh watch     the menu's helper: runs what the menu asks (/tmp/oppo-dac71/req.NNNNNN, one line each:
@@ -97,7 +99,7 @@ upd_code(){ l=$(sed -n '$p' $D/update.log 2>/dev/null | cut -c21-)
   '') ;;
   "up to date ("*")") v=${l#up to date (}; echo "ok ${v%)}";;
   *" not reached") echo unreached;;
-  *" -> "*INSTALLED*) v=${l#* -> }; echo "new ${v%%:*}";;
+  *" -> "*": INSTALLED"*) v=${l#* -> }; echo "new ${v%%:*}";;   # not "NOT INSTALLED"
   *) echo failed;;
   esac; }
 status(){

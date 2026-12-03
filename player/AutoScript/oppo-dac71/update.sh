@@ -1,6 +1,7 @@
 #!/bin/sh
 # oppo-dac71 automatic update, run in the background by dac71.sh at every start. When the patch was installed from
-# OPPO USB Music (or with the USB stick it prepares), server.conf holds that server's address: the patch tells it its
+# OPPO USB Music or Emby.Oppo (or with the USB stick they prepare), server.conf holds that server's address (for
+# Emby.Oppo, a path of its plugin: $SERVER/api/oppo-patch/... are its routes): the patch tells it its
 # version and whether channels 3-8 are on (shown in the app's settings), asks whether a newer version is there and, if
 # so, installs it with its own installer (applied at once, the boot hook updated in place), then says how it went.
 # It talks to that server only. Only the player's own tools: curl, md5sum, gunzip, tar, awk, sed.
@@ -42,8 +43,10 @@ curl -s -m 180 -o $T/patch.tar.gz "$SERVER/api/oppo-patch/bundle.tar.gz" || fail
 (cd $T && gunzip -c patch.tar.gz | tar -xf -) && [ -f $T/AutoScript/install.sh ] || fail "not a player patch"
 cp $D/server.conf $T/AutoScript/oppo-dac71/server.conf
 [ -f $D/menu.conf ] && cp $D/menu.conf $T/AutoScript/oppo-dac71/menu.conf   # the app that installed the patch
+# (the flag files the menu or the app set, menu.off, mch.off…, stay in $D: the installer never removes them, except
+# menu.off and mch.off when another app takes over from app=emby, which an update never is)
 DAC71_SRC=$T/AutoScript DAC71_LOG=$D/update.log DAC71_RESULT=$T/result.txt DAC71_LOCK=$T/lock sh $T/AutoScript/install.sh
 R=$(cat $T/result.txt 2>/dev/null)
 log "$HAVE -> $V: $R"
-case "$R" in *INSTALLED*) report updated "$R" ;; *) report failed "${R:-the installer said nothing}" ;; esac
+case "$R" in *": INSTALLED"*) report updated "$R" ;; *) report failed "${R:-the installer said nothing}" ;; esac   # not "NOT INSTALLED"
 rm -rf $T

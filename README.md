@@ -103,6 +103,15 @@ menu, which opens that category. What it changes, how to switch it off (`menu.of
 by itself (`update.sh`, with the player's own `curl`; log `/mnt/ubi_boot/oppo-dac71/update.log`). Installed from this
 zip alone, it does nothing of the sort. To turn it off: an empty file `/mnt/ubi_boot/oppo-dac71/update.off`.
 
+**vidinfo alone, for Emby.Oppo** (player patch 1.5, not released yet). The
+[Emby.Oppo plugin](https://github.com/run51/emby-oppo-remote) installs this patch (over SSH, or with a USB stick it
+prepares) in a vidinfo-only configuration: `menu.conf` says `app=emby`, with `menu.off` and `mch.off` next to
+`server.conf` (the Emby server, which answers the same update requests as OPPO USB Music). No Setup category, no Home
+tile, nothing on channels 3-8: nothing changes on the player's screen or sound; vidinfo starts at every start and the
+patch updates itself from Emby. Such an install never goes over a patch another app installed (that one already runs
+vidinfo: left as it is, result `ALREADY THERE`); installing from OPPO USB Music or the Windows app afterwards gives
+the menu and channels 3-8 back.
+
 How the player patch starts: a small boot wrapper (`/mnt/ubi_boot/oppo-dac71/`) starts the patch in the background,
 then runs what was there before (the jailbreak's boot script). With oppo-dv-mkv installed, it sits behind
 oppo-dv-mkv's wrapper (`bdpprog.prev`), which keeps it through its updates; installed first, oppo-dv-mkv's installer

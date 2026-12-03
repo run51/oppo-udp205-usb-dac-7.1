@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+Player patch 1.5 (not released), vidinfo alone for the Emby.Oppo plugin:
+- `menu.conf` `app=emby` (Emby.Oppo's USB stick, or its install over SSH): vidinfo only, updated from the Emby server
+  in `server.conf`; `menu.off` and `mch.off` are set (the stick carries them next to `server.conf`, and `app=emby`
+  implies them), so nothing of the patch is loaded into the player program and channels 3-8 stay as OPPO has them.
+  The installer now takes the flag files `menu.off` and `mch.off` found next to `server.conf`, and an update keeps
+  them (they stay in `/mnt/ubi_boot/oppo-dac71`);
+- an `app=emby` source never installs over a patch another app installed: result `ALREADY THERE`, nothing changed;
+  installing from another app over an `app=emby` patch gives the menu and channels 3-8 back;
+- a failed update was reported to the server as `updated`, and shown as a new version in the Setup menu (the
+  installer's `NOT INSTALLED` matched `INSTALLED`).
+
 Player patch 1.5 (not released), fixes of the OPPO Music page after its first try on the TV:
 - texts are no longer cut after 32 characters (room for 512);
 - images, boxes, the progress bar and the focus frame show (they were set as the icons' background, which our icons
