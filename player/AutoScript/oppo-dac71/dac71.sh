@@ -36,28 +36,33 @@ clean(){ tr -cd '\40-\176' | cut -c1-46; }   # what the menu can show: printable
 # ---- the TV page's data ------------------------------------------------------------------------------------------------
 # OPPO USB Music renders the page as a scene (player/omenu/scene.md). While the page is open it asks "tv on <lang>"
 # every 10 s; a poller asks the server for the scene every second (GET $SERVER/api/tv/scene?lang=..&scene=<version>,
-# 204 = unchanged) and at once after a key, downloads the images its "get" lines name that are not there yet, deletes
-# the ones no longer named, then writes scene.txt (tmp + rename), all in $RUN/tv/. It stops by itself 30 s after the
-# last "tv on", or at once with "tv off". Keys: POST $SERVER/api/tv/key {"key": .., "item": .., "section": ..}.
+# 204 = unchanged) and at once after a key, deletes the images no longer named, writes scene.txt (tmp + rename: the
+# page shows its texts at once and decodes its images as they come), then downloads the images its "get" lines name
+# that are not there yet, up to 8 at a time (each to <file>.tmp, renamed when complete), all in $RUN/tv/. It stops by
+# itself 30 s after the last "tv on", or at once with "tv off". Keys: POST $SERVER/api/tv/key {"key": .., "item": ..,
+# "section": ..}. $RUN/tv/timing: the last new scene's fetch (ms), images downloaded, their download time (ms).
 TV=$RUN/tv
 up(){ cut -d. -f1 /proc/uptime; }
+ms(){ read u r < /proc/uptime; u=${u%.*}${u#*.}; while [ "${u#0}" != "$u" ]; do u=${u#0}; done; echo $(( ${u:-0} * 10 )); }
 tv_server(){ sed -n 's/^SERVER=//p' $D/server.conf 2>/dev/null | sed -n '$p' | tr -d '\r '; }
 tv_alive(){ a=$(cat $TV/alive 2>/dev/null); case "$a" in ''|*[!0-9]*) return 1;; esac; [ $(( $(up) - a )) -lt 30 ]; }
 tv_polling(){ [ -f $TV/poll.pid ] && kill -0 $(cat $TV/poll.pid) 2>/dev/null; }
 tv_fetch(){   # one scene: 0 new (written), 1 unchanged or failed
+  t0=$(ms)
   v=$(sed -n 's/^scene //p' $TV/scene.txt 2>/dev/null | sed -n 1p | tr -cd 'A-Za-z0-9._-')
   c=$(curl -s -m 4 -o $TV/scene.new -w '%{http_code}' "$S/api/tv/scene?lang=$l&scene=$v") || return 1
   [ "$c" = 200 ] && [ -s $TV/scene.new ] || return 1
-  keep=" scene.txt scene.new scene.tmp alive lang poll.pid kick reopen.last "
+  keep=" scene.txt scene.new scene.tmp alive lang poll.pid kick reopen.last timing "; get=
   while read w f u rest; do
     [ "$w" = get ] || continue
     f=$(echo "$f" | tr -cd 'A-Za-z0-9._-'); [ -n "$f" ] || continue; keep="$keep$f "
     [ -f $TV/$f ] && continue
     case "$u" in http://*) ;; /*) u="$S$u";; *) continue;; esac
-    curl -s -f -m 10 -o $TV/$f.tmp "$u" && mv -f $TV/$f.tmp $TV/$f
+    get="$get$f $u
+"
   done < $TV/scene.new
   for g in $TV/*; do n=${g##*/}; case "$keep" in *" $n "*) ;; *) rm -f "$g";; esac; done
-  mv -f $TV/scene.new $TV/scene.txt
+  mv -f $TV/scene.new $TV/scene.txt; t1=$(ms)
   # "reopen <token>": a playback the page started switched the player to its USB input, whose own screen closed the
   # page; the server sent the SETUP key: Setup opens the page instead of its menu (within 45 s), once per token
   r=$(sed -n 's/^reopen //p' $TV/scene.txt | sed -n 1p | tr -cd '0-9')
@@ -66,6 +71,16 @@ tv_fetch(){   # one scene: 0 new (written), 1 unchanged or failed
     sh $D/omenu.sh reopen 1 >/dev/null 2>&1
     ( sleep 45; sh $D/omenu.sh reopen 0 >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
   fi
+  n=0; pids=
+  while read f u; do
+    [ -n "$f" ] || continue
+    ( curl -s -f -m 10 -o $TV/$f.tmp "$u" && mv -f $TV/$f.tmp $TV/$f; rm -f $TV/$f.tmp ) & pids="$pids $!"; n=$((n + 1))
+    [ $((n % 8)) = 0 ] && { wait $pids; pids=; }
+  done <<EOG
+$get
+EOG
+  [ -n "$pids" ] && wait $pids
+  echo "fetch $((t1 - t0)) get $n dl $(( $(ms) - t1 ))" > $TV/timing
   return 0; }
 tv_poll(){
   S=$(tv_server); [ -n "$S" ] || return 0

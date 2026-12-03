@@ -170,7 +170,16 @@ exst(){ [ "$(rd32 $((XM + 4)))" -ge 6 ] || return 0      # the server's exit / s
 bnst(){ [ "$(rd32 $((XM + 4)))" -ge 7 ] || return 0      # the USB input's banner hidden by the tile (version 7)
   echo " banner $(rd32 $((XM + 252)))/$(rd32 $((XM + 256)))$(bkst)"; }
 bkst(){ [ "$(rd32 $((XM + 4)))" -ge 8 ] || return 0      # RETURN at Setup's top level: the page back (version 8)
-  echo " backs $(rd32 $((XM + 260)))"; }
+  echo " backs $(rd32 $((XM + 260)))$(pfst)"; }
+# the last new scene (version 9), ms: scene.txt read / put on the widgets / first repaint; its new images decoded, in
+# how long (sum), the slowest, in how many batches; taken from the cache; found not downloaded yet; from reading it to
+# its last image on screen (0: images still wait); the cache (templates / KiB); the helper's last new scene (its
+# fetch, images downloaded, their download time: $RUN/tv/timing)
+pfst(){ [ "$(rd32 $((XM + 4)))" -ge 9 ] || return 0
+  echo " scene $(rd32 $((XM + 264)))/$(rd32 $((XM + 268)))/$(rd32 $((XM + 272)))" \
+       "decoded $(rd32 $((XM + 280))) in $(rd32 $((XM + 276))) max $(rd32 $((XM + 284))) batches $(rd32 $((XM + 308)))" \
+       "hits $(rd32 $((XM + 292))) waited $(rd32 $((XM + 296))) done $(rd32 $((XM + 288)))" \
+       "cache $(rd32 $((XM + 300)))/$(rd32 $((XM + 304)))K helper $(sed -n 1p ${DAC71_RUN:-/tmp/oppo-dac71}/tv/timing 2>/dev/null | tr -cd ' a-z0-9')"; }
 uptime_s(){ cut -d. -f1 /proc/uptime; }
 opt(){ [ -f $DV/options.txt ] && tr -d '\r' < $DV/options.txt | grep -v '^[[:space:]]*#' \
   | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z; }

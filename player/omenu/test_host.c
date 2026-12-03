@@ -417,9 +417,78 @@ static void test_tv(void)
     for (int i = 0; i < TV_IMG; i++) CHECK(!sc.img[i].on);
     parse_scene("", &sc); CHECK(sc.lines == 0 && sc.seq[0] == 0 && item_find(&sc, "a") == -1 && item_next(&sc, 0, 1) == -1);
 }
+static struct sc_img mkimg(const char *f, i32 x, i32 y, i32 w, i32 h)
+{
+    struct sc_img m; memset(&m, 0, sizeof(m)); m.on = 1; m.x = x; m.y = y; m.w = w; m.h = h; snprintf(m.file, sizeof(m.file), "%s", f);
+    return m;
+}
+static void test_tvcache(void)
+{
+    static struct icache c;
+    i32 we[TV_IMG] = { 0 };
+    struct ic_key k, k2;
+    struct sc_img a = mkimg("c-1-172.jpg", 10, 20, 172, 172), b = a;
+    ic_keyof(&k, &a);
+    b.x = 500; b.y = 600; ic_keyof(&k2, &b); CHECK(ic_same(&k, &k2));          // the place is not part of the key
+    b.sx = 1; ic_keyof(&k2, &b); CHECK(!ic_same(&k, &k2));                     // the source rectangle is
+    b = a; b.w = 171; ic_keyof(&k2, &b); CHECK(!ic_same(&k, &k2));
+    b = a; b.file[2] = '2'; ic_keyof(&k2, &b); CHECK(!ic_same(&k, &k2));
+    CHECK(ic_find(&c, &k) == -1 && ic_victim(&c, we, 1000) == -1);
+    int e0 = ic_put(&c, &k, 0x100, 172 * 172 * 4, 1);
+    CHECK(e0 >= 0 && c.n == 1 && c.bytes == 172 * 172 * 4 && ic_find(&c, &k) == e0);
+    // the budget: a cover and four backgrounds of 8.3 MB fit, a fifth does not; the least recently used template no
+    // widget holds goes
+    struct ic_key bg[5];
+    for (int i = 0; i < 5; i++) { char f[24]; snprintf(f, sizeof(f), "bg-%d.jpg", i); struct sc_img m = mkimg(f, 0, 0, 1920, 1080); ic_keyof(&bg[i], &m); }
+    int eb0 = ic_put(&c, &bg[0], 0x200, 1920 * 1080 * 4, 2), eb1 = ic_put(&c, &bg[1], 0x201, 1920 * 1080 * 4, 3);
+    int eb2 = ic_put(&c, &bg[2], 0x202, 1920 * 1080 * 4, 4);
+    CHECK(eb0 >= 0 && eb1 >= 0 && eb2 >= 0 && c.n == 4);
+    CHECK(ic_victim(&c, we, 1920 * 1080 * 4) == -1);   // a cover and 4 backgrounds: 33295936 bytes, within 32 MiB
+    int eb3 = ic_put(&c, &bg[3], 0x203, 1920 * 1080 * 4, 5);
+    CHECK(eb3 >= 0 && ic_victim(&c, we, 1920 * 1080 * 4) == e0);              // the cover is the oldest
+    we[0] = e0 + 1;                                                            // held by slot 0's widget: kept
+    CHECK(ic_victim(&c, we, 1920 * 1080 * 4) == eb0);
+    we[1] = eb0 + 1; we[2] = eb1 + 1; we[3] = eb2 + 1; we[4] = eb3 + 1;
+    CHECK(ic_victim(&c, we, 1920 * 1080 * 4) == -1);                           // all held: nothing may go (over budget)
+    we[2] = 0; c.e[eb1].used = 9;                                              // used again by a later scene
+    we[3] = 0;
+    CHECK(ic_victim(&c, we, 1920 * 1080 * 4) == eb2);
+    CHECK(ic_drop(&c, eb2) == 0x202 && c.n == 4 && ic_find(&c, &bg[2]) == -1 && ic_drop(&c, eb2) == 0);
+    CHECK(c.bytes == 172 * 172 * 4 + 3u * 1920 * 1080 * 4);
+    CHECK(ic_victim(&c, we, 1000) == -1);                                     // a cover fits again
+    // stamps wrap: compared by difference
+    c.e[eb1].used = 0xfffffff0u; we[2] = 0; we[4] = 0; c.e[eb3].used = 3;
+    CHECK(ic_victim(&c, we, 9000000) == eb1);
+    // full by count (IC_N small templates): the oldest free one goes even under budget
+    for (int i = 0; i < IC_N; i++) if (c.e[i].tpl) ic_drop(&c, i);
+    CHECK(c.n == 0 && c.bytes == 0);
+    memset(we, 0, sizeof(we));
+    for (int i = 0; i < IC_N; i++) { char f[24]; snprintf(f, sizeof(f), "c-%d.jpg", i); struct sc_img m = mkimg(f, 0, 0, 100, 100); ic_keyof(&k2, &m); CHECK(ic_put(&c, &k2, 0x1000u + (u32)i, 40000, 100u + (u32)i) == i); }
+    CHECK(c.n == IC_N && ic_put(&c, &k, 0x5, 4, 1) == -1);
+    we[0] = 1;                                                                 // entry 0 (the oldest) held
+    CHECK(ic_victim(&c, we, 40000) == 1);
+    // keeping a picture while its successor decodes: only a large slot at the same place and size
+    struct sc_img bga = mkimg("bg-a.jpg", 0, 0, 1920, 1080), bgb = mkimg("bg-b.jpg", 0, 0, 1920, 1080);
+    CHECK(img_keep(&bgb, &bga, 1) && !img_keep(&bgb, &bga, 0));
+    bgb.x = 1; CHECK(!img_keep(&bgb, &bga, 1));
+    { struct sc_img c1 = mkimg("c-1.jpg", 0, 0, 172, 172), c2 = mkimg("c-2.jpg", 0, 0, 172, 172); CHECK(!img_keep(&c2, &c1, 1)); }
+    { struct sc_img h1 = mkimg("h-1.jpg", 0, 0, 1920, 540), h2 = mkimg("h-2.jpg", 0, 0, 1920, 540); CHECK(img_keep(&h2, &h1, 1)); }
+    // the decoding order: hidden slots first in slot order, kept ones last, each once per batch
+    u8 ps[TV_IMG] = { 0 }, keep[TV_IMG] = { 0 }, tried[TV_IMG] = { 0 };
+    CHECK(pend_next(ps, keep, tried) == -1 && !pend_any(ps, PS_PEND));
+    ps[0] = PS_PEND; keep[0] = 1; ps[5] = PS_PEND; ps[3] = PS_WAIT; ps[9] = PS_PEND; ps[7] = PS_FAIL; ps[8] = PS_SHOWN;
+    CHECK(pend_any(ps, PS_PEND) && pend_any(ps, PS_WAIT) && !pend_any(ps, PS_NONE + 5));
+    CHECK(pend_next(ps, keep, tried) == 5); tried[5] = 1;
+    CHECK(pend_next(ps, keep, tried) == 9); tried[9] = 1;
+    CHECK(pend_next(ps, keep, tried) == 0); tried[0] = 1;
+    CHECK(pend_next(ps, keep, tried) == -1);
+    // the batch: always one image, then more only within TV_BATCH_MS
+    CHECK(batch_more(0, 5000) && batch_more(1, 0) && batch_more(1, TV_BATCH_MS - 1) && !batch_more(1, TV_BATCH_MS));
+    CHECK(TV_FAST_MS < 250 && TV_READ_MS >= TV_FAST_MS && IC_N > TV_IMG);
+}
 int main(void)
 {
-    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile(); test_input(); test_tv();
+    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache();
     printf("host tests: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

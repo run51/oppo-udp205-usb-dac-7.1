@@ -745,3 +745,91 @@ static int token_new(const char *tok, char *last, u32 n)
     last[n - 1] = 0;
     return 1;
 }
+
+// ---- the TV page's images: decoded ones kept by name, new ones decoded after the scene is shown --------------------
+// A new scene is put on screen at once (texts, boxes, items, focus, and the images already decoded); the images it
+// brings are then decoded a few at a time from the page's tick (TV_FAST_MS while some wait), each batch within
+// TV_BATCH_MS (at least one image), the page repainted after each batch, Setup's thread free for keys in between.
+// Decoded images are image templates of the slot's size, kept in a cache keyed by what was decoded (file, slot size,
+// source rectangle; not the position): a section seen before comes back without decoding. The cache holds at most
+// IC_N templates and IC_BUDGET bytes (w x h x 4 each; scene.md's "about 32 MB" of slots), the images on screen
+// included: the least recently used template no slot widget holds goes first; one a widget holds (shown, or the
+// background kept while its successor is decoded) is never freed, so the scene on screen may exceed the budget alone.
+// Slot states: PS_NONE hidden, PS_SHOWN its template on screen, PS_PEND to decode, PS_WAIT its file not there yet
+// (the helper writes scene.txt first, then downloads the images: looked for again at every scene read), PS_FAIL
+// failed (not tried again until the slot names something else).
+#define IC_N 64
+#define IC_BUDGET (32u << 20)
+#define TV_FAST_MS 40              // the tick while images wait to be decoded (250 ms otherwise)
+#define TV_BATCH_MS 80             // decoding time per tick: no new image started after it
+#define TV_READ_MS 200             // scene.txt read at most this often while the tick is fast
+enum { PS_NONE, PS_SHOWN, PS_PEND, PS_WAIT, PS_FAIL };
+struct ic_key { i32 w, h, sx, sy, sw, sh; char file[40]; };
+struct ic_ent { u32 tpl, bytes, used; struct ic_key k; };   // tpl 0: a free entry; used: the last scene stamp
+struct icache { struct ic_ent e[IC_N]; u32 bytes, n; };
+static void ic_keyof(struct ic_key *k, const struct sc_img *x)
+{
+    k->w = x->w; k->h = x->h; k->sx = x->sx; k->sy = x->sy; k->sw = x->sw; k->sh = x->sh;
+    for (u32 i = 0; i < sizeof(k->file); i++) k->file[i] = x->file[i];
+}
+static int ic_same(const struct ic_key *a, const struct ic_key *b)
+{
+    return a->w == b->w && a->h == b->h && a->sx == b->sx && a->sy == b->sy && a->sw == b->sw && a->sh == b->sh &&
+           !scmp(a->file, b->file);
+}
+static int ic_find(const struct icache *c, const struct ic_key *k)     // its entry, or -1
+{
+    for (int i = 0; i < IC_N; i++) if (c->e[i].tpl && ic_same(&c->e[i].k, k)) return i;
+    return -1;
+}
+static int ic_held(int e, const i32 *we)        // a slot widget has the entry's template (we: slot -> entry + 1, 0 none)
+{
+    for (int n = 0; n < TV_IMG; n++) if (we[n] == e + 1) return 1;
+    return 0;
+}
+// the entry to free before a template of need bytes goes in (the cache full or over its budget): the least recently
+// used one no widget holds; -1 when nothing needs to go, or nothing may
+static int ic_victim(const struct icache *c, const i32 *we, u32 need)
+{
+    if (c->n < IC_N && c->bytes + need <= IC_BUDGET) return -1;
+    int v = -1;
+    for (int i = 0; i < IC_N; i++)
+        if (c->e[i].tpl && !ic_held(i, we) && (v < 0 || (i32)(c->e[i].used - c->e[v].used) < 0)) v = i;
+    return v;
+}
+static int ic_put(struct icache *c, const struct ic_key *k, u32 tpl, u32 bytes, u32 stamp)   // its entry, or -1
+{
+    for (int i = 0; i < IC_N; i++) if (!c->e[i].tpl) {
+        c->e[i].tpl = tpl; c->e[i].bytes = bytes; c->e[i].used = stamp; c->e[i].k = *k;
+        c->bytes += bytes; c->n++;
+        return i;
+    }
+    return -1;
+}
+static u32 ic_drop(struct icache *c, int e)     // the entry emptied; returns its template (for the caller to free)
+{
+    u32 t = c->e[e].tpl;
+    if (!t) return 0;
+    c->bytes -= c->e[e].bytes; c->n--;
+    c->e[e].tpl = 0; c->e[e].bytes = 0; c->e[e].k.file[0] = 0;
+    return t;
+}
+// A slot whose picture changes keeps the previous one on screen while the new one is decoded only when it is a large
+// one at the same place and size (the background: no black flash between two backgrounds); a smaller one (a cover)
+// is hidden meanwhile (its old picture would sit on another album)
+static int img_keep(const struct sc_img *now, const struct sc_img *before, int held)
+{
+    return held && now->x == before->x && now->y == before->y && now->w == before->w && now->h == before->h &&
+           (u32)now->w * (u32)now->h >= 1920u * 1080u / 2;
+}
+// the next slot to decode: the hidden ones first (slot order), the kept backgrounds last (an old picture is showing
+// there); tried: slots done in this batch; -1 none
+static int pend_next(const u8 *ps, const u8 *keep, const u8 *tried)
+{
+    for (int pass = 0; pass < 2; pass++)
+        for (int n = 0; n < TV_IMG; n++) if (ps[n] == PS_PEND && !tried[n] && (keep[n] != 0) == pass) return n;
+    return -1;
+}
+static int pend_any(const u8 *ps, int st) { for (int n = 0; n < TV_IMG; n++) if (ps[n] == st) return 1; return 0; }
+// one more image in this batch: always the first, then while the batch is within its time
+static int batch_more(int done, u32 elapsed) { return !done || elapsed < TV_BATCH_MS; }
