@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## v3.40
 
-Player patch 1.5.1 (same firmware; the Windows app is unchanged):
+Player patch 1.5.1 (4 December 2026, same firmware; the Windows app is unchanged):
 - a boot message: at every start, once the Home menu is up, *OPPO Music · patch 1.5.1* (or *USB DAC 7.1 · patch
   1.5.1*, after `menu.conf`; `label=` names it as the Setup category) in the middle of the screen for about 5 s, with
   a second line only when a part of the patch did not load (the Setup row or the Home tile, with its error). It comes
@@ -12,8 +12,6 @@ Player patch 1.5.1 (same firmware; the Windows app is unchanged):
 - fix: with oppo-dv-mkv v2.4.3 and its `bootdebug` file, the Setup category could load before oppo-dv-mkv's *Extras*
   page (its log's `xtmenu: start` was taken for the end of that step), and *Extras* then failed for that start;
 - `sh omenu.sh status` also says the boot message's state; `sh omenu.sh bootmsg` shows it (once per start).
-
-## v3.40
 
 Player patch 1.5 (3 December 2026, same firmware; the Windows app is unchanged):
 - with [OPPO USB Music](https://github.com/run51/oppo-usb-music), the player's Home menu has an 8th tile,
