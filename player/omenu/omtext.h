@@ -15,6 +15,7 @@ static const u16 *const T_CATHELP[NLANG] = L2(u", player patch ", u", patch du l
 static const u16 *const T_LABEL[NOPT][NLANG] = {
     L2(u"USB DAC Multichannel", u"Multicanal USB DAC"),
     L2(u"Signal Info (vidinfo)", u"Infos signal (vidinfo)"),
+    L2(u"Boot Message", u"Message au démarrage"),
     L2(u"Automatic Updates", u"Mises à jour auto"),
     L2(u"Check for Updates", u"Chercher une mise à jour"),
     L2(u"Restart the Patch", u"Relancer le patch"),
@@ -29,6 +30,8 @@ static const u16 *const T_HELP[NOPT][NLANG] = {
        u"Son 5.1 / 7.1 sur l’entrée USB DAC (firmware DAC 7.1)"),
     L2(u"What the DAC receives, for the apps that show it",
        u"Ce que reçoit le DAC, pour les applis qui l’affichent"),
+    L2(u"At start-up, a short message: the patch is loaded",
+       u"Au démarrage, un court message : le patch est chargé"),
     L2(u"At each start, look for a newer patch",
        u"À chaque démarrage, chercher un patch plus récent"),
     L2(u"Look for a newer patch now",
@@ -64,3 +67,9 @@ static const u16 *const T_UPDATED[NLANG] = L2(u"Updated", u"Mis à jour");
 static const u16 *const T_NOANSWER[NLANG] = L2(u"No answer", u"Pas de réponse");
 static const u16 *const T_FAILED[NLANG] = L2(u"Failed", u"Échec");
 static const u16 *const T_DONE[NLANG] = L2(u"Done", u"Fait");
+// the boot message (patch 1.5.1): line 1 the category's name (as above), then " · patch <version>"; line 2 only when
+// a part of the patch failed, "<part> (error <n>)"
+static const u16 *const T_BM_PATCH[NLANG] = L2(u" · patch", u" · patch");
+static const u16 *const T_BM_ROW[NLANG] = L2(u"Setup row unavailable", u"menu Setup indisponible");
+static const u16 *const T_BM_TILE[NLANG] = L2(u"tile unavailable", u"tuile indisponible");
+static const u16 *const T_BM_ERR[NLANG] = L2(u" (error ", u" (erreur ");

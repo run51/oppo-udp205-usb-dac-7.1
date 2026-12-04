@@ -1,6 +1,6 @@
 # The player patch's Setup menu
 
-Player patch 1.5 (the Setup category since 1.2, the Home tile and the TV page since 1.5). Source: `player/omenu/`; on the player:
+Player patch 1.5.1 (the Setup category since 1.2, the Home tile and the TV page since 1.5, the boot message since 1.5.1). Source: `player/omenu/`; on the player:
 `/mnt/ubi_boot/oppo-dac71/omenu.sh`, `omload.bin`, `omenu.bin`, `tile.png`.
 
 The player patch adds its own category to the player's **Setup** menu, next to OPPO's categories (and next to
@@ -25,6 +25,7 @@ The page (English and French; the other menu languages show English for now):
 | Row | Values | Kept in | Takes effect |
 |---|---|---|---|
 | USB DAC Multichannel (channels 3-8) | On / Off | `mch.off` (Off) | at once (`mchfix.sh on` / `off`); On only acts on the USB DAC input with the DAC 7.1 firmware, other sources are unchanged. If what mchfix reports differs from the setting, it says so, e.g. "On (not supported)" |
+| Boot message | On / Off | `bootmsg.off` (Off) | at the next start (below) |
 | Automatic updates (*) | On / Off | `update.off` | at the next start |
 | Check for updates (*) | Start | | at once (one try); shows the result of the last `update.log` line: "Up to date (1.2)", "Updated (1.3)", "No answer", "Failed" |
 | Restart the patch | Start | | at once: channels 3-8 applied again, the patch's vidinfo restarted; "Done" or "Failed" |
@@ -37,6 +38,30 @@ vidinfo has no row: it is automatic (this patch's starts only when no other vidi
 (*) Only when the patch has a server to update from (`server.conf`).
 
 Switching to the USB DAC input from the menu is planned once OPPO USB Music has an endpoint for it.
+
+## The boot message
+
+At every start, once the Home menu is up, a short message in the middle of the screen for about 5 seconds says that
+the patch is loaded: **OPPO Music · patch 1.5.1** (`app=music`), **USB DAC 7.1 · patch 1.5.1** (`app=dac` or no
+`menu.conf`), or `label=` followed by " · patch 1.5.1"; the version is the installed `version` file's. A second,
+smaller line only when a part of the patch did not load: "Setup row unavailable (error N)", "tile unavailable
+(error N)" (French: "menu Setup indisponible (erreur N)", "tuile indisponible (erreur N)"; the player's Setup
+language). Nothing with `app=emby` or `menu.off` (nothing of the patch is loaded then), nor with `bootmsg.off` (the
+Setup row *Boot message*: Off).
+
+It never goes over oppo-dv-mkv's own boot message ("OPPO-DV-MKV v2.4.3-beta / by Vitor Dall'Acqua", in the player's
+tip popup from 25 s of uptime on, about 10 s): `dac71.sh` asks for ours (`omenu.sh bootmsg`) only once oppo-dv-mkv's
+`dvmkv.sh` is past the step that starts its message (its last step, `sleep 90`, runs; or it no longer runs) and no
+`bootmsg.sh show` / `bigmsg.sh show` runs, 3 checks a second apart in a row (at most until 240 s of uptime). The menu
+also waits while the tip popup is on screen, and if a tip comes over ours, ours goes and comes back once after it.
+
+It is drawn in the media centre's own thread (the Home menu's app; a widget belongs to its app's thread): a frame of
+the patch's own, child of the media centre's full-screen frame (`mc+0x418`) and put last in its list, 1320 × 120
+(two lines: 180) centred on the screen as oppo-dv-mkv's message used to be, with a rounded dark box and centred
+texts. A player timer (500 ms, its timer thread: memory reads and one message) takes the request and posts ticks to
+the media centre's thread, which shows it when the media centre is on top with its tile row shown, and hides it after
+5 s or as soon as the Home menu goes (Setup, the TV page, a disc...; those are other apps' widgets, nothing of
+theirs is touched). Its image is freed when it is hidden.
 
 ## The Home tile (OPPO USB Music installs only)
 
@@ -132,13 +157,14 @@ The menu's region is 128 KiB (it was 64).
   them.
 
 Extras's own code only loads into a Setup nobody changed, so the menu always loads **after** it: it waits until
-Extras is on (or failed), until this start's `dvmkv.log` says the Extras step is done, or until `dvmkv.sh` no longer
+Extras is on (or failed), until this start's `dvmkv.log` says the Extras step is done (not its `xtmenu: start`,
+which oppo-dv-mkv v2.4.3 logs before the step while its `bootdebug` file is there), or until `dvmkv.sh` no longer
 runs (at most until 240 s of uptime).
 
 ## What it changes in the player's memory
 
 All of it is in the running player program only, and every place is checked against the program first
-(`omenu.sh`: 112 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
+(`omenu.sh`: 140 fingerprints of the program file, the same RU 65-0131 program family as oppo-dv-mkv's).
 
 | Where | What |
 |---|---|
@@ -146,12 +172,13 @@ All of it is in the running player program only, and every place is checked agai
 | GOT slot of `nanosleep` (`0x11d8b44`) | points at the stub only while `omenu.sh` has a request pending (twice per start), then put back. `nanosleep` is called only by `x_thread_delay`, from ~1100 places in many threads |
 | `0x1b40000` (128 KiB) | mapped by the stub (`mmap` without `MAP_FIXED`: it never replaces anything; any other address is undone and refused); the menu's code and data |
 | Setup's app record, +0xd0 | Setup's message handler: ours, which hands every other message on to the one that was there (OPPO's, or Extras's); while the TV page is on, it takes the page's keys first |
-| menu callback registry | the page's callbacks (menu ids `0x300`..`0x308`); the category list's select / highlight / focus callbacks replaced by ours, which call the previous ones for every other row |
+| menu callback registry | the page's callbacks (menu ids `0x300`..`0x30a`); the category list's select / highlight / focus callbacks replaced by ours, which call the previous ones for every other row |
 | Setup's category list | one row inserted (rows are never taken out again) |
 | without Extras only | what Extras itself does: OPPO's UP/DOWN wrap limits (`0x3f2b2`, `0x3f8ea`) and box reset (`0x840516`) one row further, the list's 8-row window, the category box one row taller, the key hints 56 px lower |
 | with Extras only | the list's window set to rows 0..7 again after the insert, and one line widget (the line under the category for row 7, a copy of OPPO's row-6 line) |
 | the player's timers | one timer (`x_timer_create`, 32 bytes), started once a second only while the page or its preview is on screen (below) |
-| Home tile only: the media centre's app record, +0xd0 | its message handler: ours, which takes our one message (the tile put in, in the media centre's thread) and hands every other one on to OPPO's, then checks the row's position |
+| Home tile or boot message: the media centre's app record, +0xd0 | its message handler: ours, which takes our messages (the tile put in, the boot message's ticks, in the media centre's thread) and hands every other one on to OPPO's, then checks the row's position (with the tile) |
+| boot message only | one more timer (500 ms, until the message is over), a frame with a box and two texts in the media centre's full-screen frame (hidden after 5 s) and its image while it shows |
 | Home tile only: Setup's app record, +0xcc | Setup's resume: OPPO's, then, only after the tile's OK, our message to Setup (our row highlighted) |
 | Home tile only: the 8th tile's widgets | the handlers of its tile and text widgets wrapped, its icon set; the media centre's image slots for tile 8 (`mc+0x2480`, `+0x2484`, `+0x2488`) |
 | Home tile only: `0x950878`, `0x950920` | 8 bytes each (`ldr.w pc, [pc]` and our address), written with the code page writable for that time |
@@ -197,6 +224,8 @@ before.
   the next start on. The row in memory stays until then. `sh omenu.sh on` loads it again and removes `menu.off`.
 - `sh omenu.sh tile off` (or an empty file `/mnt/ubi_boot/oppo-dac71/tile.off`): no Home tile from the next start
   on, the Setup category stays. `sh omenu.sh tile on` removes `tile.off`.
+- Setup > the patch's category > *Boot message*: Off (an empty file `/mnt/ubi_boot/oppo-dac71/bootmsg.off`): no boot
+  message from the next start on.
 - Removing the patch (the USB stick with `UNINSTALL`) removes all its files; the row goes at the next start.
 
 **Fail-safe:** `menu.pending` counts the starts that loaded the menu and did not reach 150 s after it. At 2, the
@@ -218,6 +247,10 @@ Setup over it, `2` Setup not asked or refused, `3` after the timer's 10 s); `bac
 brought the page back; the last new scene's timings in ms (`scene` read / applied / first repaint, `decoded` images in
 total ms, `max` the slowest, `batches`, `hits` from the cache, `waited` not downloaded yet, `done` from reading it to
 its last image on screen), `cache` templates / KiB, and the helper's (`helper fetch` ms, `get` images, `dl` ms);
+`bootmsg` = the boot message: `0` off, `1` waiting for the helper's request, `2` asked (waiting for the Home menu),
+`3` on screen, `4` over, `5` dropped, `6` failed with `err`; `shows`; `end` how it ended: `1` its 5 s, `2` the Home
+menu left, `3` a second tip over it, `4` no Home menu within 2 min of the request, `5` no request within 5 min
+(`menu.log` says when the helper asked: `boot message: ...`);
 `player/omenu/session-check.sh` prints all of
 it and reads nothing else (it writes nothing).
 
@@ -232,11 +265,13 @@ Zig 0.14.1 (clang 19, LLD 19.1.7) from ziglang.org, `zig-x86_64-linux-0.14.1.tar
 (`test_host.c`: settings files, requests, status parsing, every text in every language, the rows a page has, when
 the page reads `menu.status` again, the mode decision with the values read on a UDP-205; for the Home tile: when it
 is wanted, `tile.png` and its image description, LEFT / RIGHT over 8 tiles step by step and with random keys, where
-the highlight and the row go, the row-position check, the USB input timer's steps). `fp.py make|check <program>` writes or checks `omenu.sh`'s
+the highlight and the row go, the row-position check, the USB input timer's steps; the boot message's texts and
+steps), `tvtest.sh` (the helper's TV page data) and `dvtest.sh` (the helper's wait for oppo-dv-mkv's boot message,
+on a fake `/proc`). `fp.py make|check <program>` writes or checks `omenu.sh`'s
 fingerprints (run it with `python3 -I`: the program file is not ours).
 
 Checked so far, without changing anything on a player:
-- all 112 fingerprints against the RU 65-0131 jailbreak program, the 97 of patch 1.5's first build also against
+- all 140 fingerprints against the RU 65-0131 jailbreak program, the 97 of patch 1.5's first build also against
   the program running on a UDP-205 (jb_overlay's copy, the same file), and every value the menu relies on before it acts (the `nanosleep` slot,
   the free `.bss` tail and region, Setup's record, Extras's header, the list's window, the free menu ids, the
   application manager's app on top);

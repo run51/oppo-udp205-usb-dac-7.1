@@ -115,6 +115,59 @@ static void test_values(void)
         }
     }
     CHECK(weq(T_LABEL[R_MCH][2], "Multicanal USB DAC"));
+    CHECK(weq(T_LABEL[R_BOOT][0], "Boot Message") && weq(T_LABEL[R_BOOT][2], "Message au démarrage"));
+    CHECK(KIND[R_BOOT] == K_TOGGLE && !strcmp(FLAG[R_BOOT], "bootmsg.off") && VERB[R_BOOT] == 0);   // the next start
+    o.cur[R_BOOT] = 0; value_text(&o, R_BOOT, W(0), v, 64); CHECK(weq(v, "On"));
+    o.cur[R_BOOT] = 1; value_text(&o, R_BOOT, W(2), v, 64); CHECK(weq(v, "Off"));
+}
+static void test_bootmsg(void)
+{
+    u16 d[96];
+    struct mconf c;
+    struct bmwords en = { T_BM_ROW[0], T_BM_TILE[0], T_BM_ERR[0] }, fr = { T_BM_ROW[2], T_BM_TILE[2], T_BM_ERR[2] };
+    // line 1: the installing app's name (menu.conf), " · patch " and the version file's
+    parse_menuconf("app=music\n", &c);
+    bm_line1(d, 48, &c, "1.5.1", T_CAT_MUSIC[0], T_CAT_DAC[0], T_BM_PATCH[0]); CHECK(weq(d, "OPPO Music · patch 1.5.1"));
+    parse_menuconf("app=dac\n", &c);
+    bm_line1(d, 48, &c, "1.5.1", T_CAT_MUSIC[2], T_CAT_DAC[2], T_BM_PATCH[2]); CHECK(weq(d, "USB DAC 7.1 · patch 1.5.1"));
+    parse_menuconf("", &c);                                          // no menu.conf: the Windows app's name
+    bm_line1(d, 48, &c, "1.5.1", T_CAT_MUSIC[0], T_CAT_DAC[0], T_BM_PATCH[0]); CHECK(weq(d, "USB DAC 7.1 · patch 1.5.1"));
+    parse_menuconf("app=music\nlabel=My Player\n", &c);             // label= overrides, as the Setup category
+    bm_line1(d, 48, &c, "1.5.1", T_CAT_MUSIC[0], T_CAT_DAC[0], T_BM_PATCH[0]); CHECK(weq(d, "My Player · patch 1.5.1"));
+    bm_line1(d, 48, &c, "", T_CAT_MUSIC[0], T_CAT_DAC[0], T_BM_PATCH[0]); CHECK(weq(d, "My Player · patch"));   // no version
+    parse_menuconf("label=ABCDEFGHIJKLMNOPQRSTUVW\n", &c);
+    bm_line1(d, 48, &c, "123456789012345", T_CAT_MUSIC[0], T_CAT_DAC[0], T_BM_PATCH[0]);
+    CHECK(wlen(d) == 47);                                            // the longest label and version: cut, never over
+    // line 2: only what failed
+    CHECK(!bm_line2(d, 96, 2, 0, 2, 0, &en) && d[0] == 0);
+    CHECK(!bm_line2(d, 96, 1, -5, 0, 0, &en) && d[0] == 0);           // waiting for Setup's thread, no tile: fine
+    CHECK(bm_line2(d, 96, 2, -50, 3, -13, &en) && weq(d, "tile unavailable (error -13)"));   // a layout error: not shown
+    CHECK(bm_line2(d, 96, 3, -7, 2, 0, &fr) && weq(d, "menu Setup indisponible (erreur -7)"));
+    CHECK(bm_line2(d, 96, 3, -214, 3, -320, &fr) &&
+          weq(d, "menu Setup indisponible (erreur -214) · tuile indisponible (erreur -320)"));
+    CHECK(bm_line2(d, 96, 3, 7, 0, 0, &en) && weq(d, "Setup row unavailable (error 7)"));
+    for (int l = 0; l < NLANG; l++) {
+        CHECK(T_BM_PATCH[l] && T_BM_ROW[l] && T_BM_TILE[l] && T_BM_ERR[l]);
+        struct bmwords w = { T_BM_ROW[l], T_BM_TILE[l], T_BM_ERR[l] };
+        bm_line2(d, 96, 3, -399, 3, -399, &w); CHECK(wlen(d) <= 76);   // both, 3-digit errors: one line of the box
+        bm_line2(d, 96, 3, -2147483647 - 1, 3, -2147483647 - 1, &w); CHECK(wlen(d) <= 95);   // never over the buffer
+    }
+    // the ticks (media centre's thread)
+    struct bmact a;
+    a = bm_step(BM_ASKED, 0, 0, 0, 1, 0); CHECK(a.state == BM_ASKED && !a.show && !a.hide);   // no Home menu yet
+    a = bm_step(BM_ASKED, 1, 1, 0, 5, 0); CHECK(a.state == BM_ASKED && !a.show);              // a tip on screen: after it
+    a = bm_step(BM_ASKED, 1, 0, 0, 5, 0); CHECK(a.state == BM_SHOWN && a.show && !a.hide);
+    a = bm_step(BM_ASKED, 0, 0, 0, BM_WAIT_TICKS, 0); CHECK(a.state == BM_DROPPED && a.end == BM_END_NOHOME && !a.show);
+    a = bm_step(BM_ASKED, 1, 0, 0, BM_WAIT_TICKS + 9, 0); CHECK(a.state == BM_SHOWN && a.show);   // Home first: shown
+    a = bm_step(BM_SHOWN, 1, 0, BM_MS - 1, 0, 0); CHECK(a.state == BM_SHOWN && !a.hide && !a.show);
+    a = bm_step(BM_SHOWN, 1, 0, BM_MS, 0, 0); CHECK(a.state == BM_DONE && a.hide && a.end == BM_END_TIME);
+    a = bm_step(BM_SHOWN, 0, 0, 100, 0, 0); CHECK(a.state == BM_DONE && a.hide && a.end == BM_END_HOME);   // Setup opened
+    a = bm_step(BM_SHOWN, 1, 1, 100, 0, 0); CHECK(a.state == BM_ASKED && a.hide && a.brk && !a.end);    // a tip came over
+    a = bm_step(BM_SHOWN, 1, 1, 100, 0, 1); CHECK(a.state == BM_DONE && a.hide && a.end == BM_END_TIPS);   // a second
+    a = bm_step(BM_SHOWN, 0, 1, 100, 0, 0); CHECK(a.hide && a.state == BM_ASKED);                      // tip first
+    for (u32 st = 0; st < 7; st++) if (st != BM_ASKED && st != BM_SHOWN) {   // other states: nothing
+        a = bm_step(st, 1, 0, 99999, 999, 0); CHECK(a.state == st && !a.show && !a.hide && !a.end);
+    }
 }
 static void test_files(void)
 {
@@ -144,11 +197,16 @@ static void test_conf(void)
     parse_menuconf("", &c); CHECK(c.music == 0 && c.label[0] == 0);          // no menu.conf: the DAC app's
     parse_menuconf("app=Music\nlabel=A very long label that is cut\n", &c); CHECK(c.music == 0 && strlen(c.label) == 23);
     u8 map[NOPT];
-    CHECK(page_rows(1, 0, map) == 7 && map[0] == R_MCH && map[1] == R_UPD && map[6] == R_SRV);
-    CHECK(page_rows(1, 1, map) == 8 && map[0] == R_TV && map[1] == R_MCH && map[7] == R_SRV);   // app=music
-    CHECK(page_rows(0, 1, map) == 5 && map[0] == R_TV && map[1] == R_MCH);
+    CHECK(page_rows(1, 0, map) == 8 && map[0] == R_MCH && map[1] == R_BOOT && map[2] == R_UPD && map[7] == R_SRV);
+    CHECK(page_rows(1, 1, map) == 9 && map[0] == R_TV && map[1] == R_MCH && map[2] == R_BOOT && map[8] == R_SRV);   // app=music
+    CHECK(page_rows(0, 1, map) == 6 && map[0] == R_TV && map[1] == R_MCH && map[2] == R_BOOT);
     u32 n = page_rows(0, 0, map);
-    CHECK(n == 4 && map[0] == R_MCH && map[1] == R_RESTART && map[2] == R_VER && map[3] == R_DAC);
+    CHECK(n == 5 && map[0] == R_MCH && map[1] == R_BOOT && map[2] == R_RESTART && map[3] == R_VER && map[4] == R_DAC);
+    for (int s = 0; s < 2; s++) for (int m = 0; m < 2; m++) {   // every row once at most, vidinfo never, at most 9 lines
+        u8 seen[NOPT] = { 0 }; u32 k = page_rows(s, m, map);
+        CHECK(k <= 9);
+        for (u32 j = 0; j < k; j++) { CHECK(map[j] < NOPT && !seen[map[j]] && map[j] != R_VID); seen[map[j]] = 1; }
+    }
 }
 static void test_refresh(void)
 {
@@ -496,7 +554,7 @@ static void test_tvcache(void)
 }
 int main(void)
 {
-    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache();
+    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache(); test_bootmsg();
     printf("host tests: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

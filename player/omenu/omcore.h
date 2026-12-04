@@ -6,18 +6,19 @@
 #define O_WRCT 01101            /* O_WRONLY | O_CREAT | O_TRUNC (ARM and x86 Linux alike) */
 
 // ---- the page's rows --------------------------------------------------------------------------------------------
-#define NOPT 9
-enum { R_MCH, R_VID, R_UPD, R_UPDNOW, R_RESTART, R_VER, R_DAC, R_SRV, R_TV };
+#define NOPT 10
+enum { R_MCH, R_VID, R_BOOT, R_UPD, R_UPDNOW, R_RESTART, R_VER, R_DAC, R_SRV, R_TV };
 enum { K_TOGGLE, K_ACTION, K_INFO };
-static const u8 KIND[NOPT] = { K_TOGGLE, K_TOGGLE, K_TOGGLE, K_ACTION, K_ACTION, K_INFO, K_INFO, K_INFO, K_ACTION };
+static const u8 KIND[NOPT] = { K_TOGGLE, K_TOGGLE, K_TOGGLE, K_TOGGLE, K_ACTION, K_ACTION, K_INFO, K_INFO, K_INFO,
+                               K_ACTION };
 // toggles: the flag file that switches the row off (0 = on / auto); actions and toggles: the request for the helper
-// (R_TV, "Now Playing", opens the TV page instead)
-static const char *const FLAG[NOPT] = { "mch.off", "vidinfo.off", "update.off", 0, 0, 0, 0, 0, 0 };
-static const char *const VERB[NOPT] = { "mch", "vidinfo", 0, "update", "restart", 0, 0, 0, 0 };
+// (R_TV, "Now Playing", opens the TV page instead). R_BOOT (patch 1.5.1): the boot message, from the next start on
+static const char *const FLAG[NOPT] = { "mch.off", "vidinfo.off", "bootmsg.off", "update.off", 0, 0, 0, 0, 0, 0 };
+static const char *const VERB[NOPT] = { "mch", "vidinfo", 0, 0, "update", "restart", 0, 0, 0, 0 };
 static u32 nvals(int i) { return KIND[i] == K_TOGGLE ? 2 : 1; }   // entries in the row's option list
 // the rows the page has: "Now Playing" first when OPPO USB Music installed the patch (app=music); the update rows
 // and the server only when the patch has a server to update from (server.conf); map[k] = the row shown on line k of
-// the page; returns the number of lines
+// the page; returns the number of lines (at most 9: more than the page's 7 visible, hlt_row scrolls it)
 static u32 page_rows(int has_server, int music, u8 *map)
 {
     u32 n = 0;
@@ -167,7 +168,7 @@ static void value_text(const struct ostate *o, int i, const struct words *w, u16
         else if (!scmp(o->vid, "stopped")) wcat(d, n, o->cur[i] ? w->off : w->stopped);
         else { wcat(d, n, w->on); wcat(d, n, u" ("); wcat(d, n, w->other); wcat(d, n, u")"); }
         break;
-    case R_UPD: wcat(d, n, o->cur[i] ? w->off : w->on); break;
+    case R_BOOT: case R_UPD: wcat(d, n, o->cur[i] ? w->off : w->on); break;
     case R_UPDNOW:
         if (o->pend[i]) wcat(d, n, w->req);
         else if (!scmp(o->upd, "running")) wcat(d, n, w->running);
@@ -392,6 +393,78 @@ static struct inact in_step(u32 mode, u32 n, int pb, int setup, int hid)
     if (mode == IN_WATCH || !pb) return a;
     if (mode == IN_EXIT) { a.stop = 1; a.msg = 0x12; return a; }
     a.msg = 0x11; a.mode = IN_WATCH;             // on top: at once
+    return a;
+}
+
+// ---- the boot message (patch 1.5.1) ---------------------------------------------------------------------------------
+// At start-up, a short message in the middle of the Home menu for about 5 s: the patch is loaded. Line 1 the app that
+// installed it (menu.conf: its label=, else OPPO Music for app=music, USB DAC 7.1 otherwise) and the patch's version
+// ("OPPO Music · patch 1.5.1"); line 2, smaller, only when something of the patch is not there (the Setup row or the
+// Home tile failed, with its error). Off with bootmsg.off (Setup row "Boot Message"); never with menu.off (app=emby),
+// which loads nothing. The helper asks for it (omenu.sh bootmsg) once oppo-dv-mkv's own boot message is over.
+static void ncat(u16 *d, u32 n, i32 v)           // a decimal number (negative too) appended
+{
+    char b[12];
+    u32 u = v < 0 ? 0u - (u32)v : (u32)v, k = 11;
+    b[k] = 0;
+    do { u32 q = u / 10; b[--k] = (char)('0' + u - q * 10); u = q; } while (u && k > 1);
+    if (v < 0) b[--k] = '-';
+    acat(d, n, b + k);
+}
+static void bm_line1(u16 *d, u32 n, const struct mconf *c, const char *ver, const u16 *music, const u16 *dac,
+                     const u16 *patch)
+{
+    d[0] = 0;
+    if (c->label[0]) acat(d, n, c->label);
+    else wcat(d, n, c->music ? music : dac);
+    wcat(d, n, patch);
+    if (ver[0]) { acat(d, n, " "); acat(d, n, ver); }
+}
+// line 2: what failed, "<what> (error <n>)", two joined by " · "; returns 0 (and d empty) when nothing did.
+// row: H.status (3 failed, H.err), tile: H.tile (3 failed, H.tile_err)
+struct bmwords { const u16 *row, *tile, *err; };     // "Setup row unavailable", "tile unavailable", " (error "
+static int bm_line2(u16 *d, u32 n, u32 row, i32 row_err, u32 tile, i32 tile_err, const struct bmwords *w)
+{
+    d[0] = 0;
+    if (row == 3) { wcat(d, n, w->row); wcat(d, n, w->err); ncat(d, n, row_err); acat(d, n, ")"); }
+    if (tile == 3) {
+        if (d[0]) wcat(d, n, u" · ");
+        wcat(d, n, w->tile); wcat(d, n, w->err); ncat(d, n, tile_err); acat(d, n, ")");
+    }
+    return d[0] != 0;
+}
+// H.bm: 0 off (bootmsg.off, or the media centre's handler could not be hooked), 1 armed (waiting for the helper's
+// request, H.bm_req), 2 asked (waiting for the Home menu with nothing over it), 3 on screen, 4 over, 5 dropped (no
+// request within BM_ARM_TICKS, or no Home menu within BM_WAIT_TICKS of it), 6 failed (its widgets: H.bm_err).
+// A player timer (500 ms, its timer thread: memory only) turns 1 into 2 when the request comes and then posts a tick
+// to the media centre's thread, which decides (bm_step) and shows / hides the message there (its widgets are the
+// media centre's).
+enum { BM_OFF, BM_ARMED, BM_ASKED, BM_SHOWN, BM_DONE, BM_DROPPED, BM_FAILED };
+#define BM_TICK_MS 500
+#define BM_MS 5000              /* on screen */
+#define BM_ARM_TICKS 600        /* 5 min after the menu loaded without the helper's request: dropped */
+#define BM_WAIT_TICKS 240       /* 2 min after the request without the Home menu: dropped */
+#define BM_BREAKS 2             /* on screen at most twice: a tip over it (oppo-dv-mkv's message, Oppo's own) once */
+// H.bm_end: how it ended
+enum { BM_END_TIME = 1, BM_END_HOME, BM_END_TIPS, BM_END_NOHOME, BM_END_NOREQ };
+struct bmact { u8 state, show, hide, brk, end; };
+// one tick in the media centre's thread: state (2 or 3); home: the Home menu is up (the media centre on top, its
+// tile row and full-screen frame shown); tip: the player's tip popup is on screen (where oppo-dv-mkv's boot message
+// shows); ms: how long ours has been on screen; waited: ticks since the request; breaks: tips that came over it so far
+static struct bmact bm_step(u32 state, int home, int tip, u32 ms, u32 waited, u32 breaks)
+{
+    struct bmact a = { (u8)state, 0, 0, 0, 0 };
+    if (state == BM_ASKED) {
+        if (home && !tip) { a.state = BM_SHOWN; a.show = 1; }
+        else if (waited >= BM_WAIT_TICKS) { a.state = BM_DROPPED; a.end = BM_END_NOHOME; }
+    } else if (state == BM_SHOWN) {
+        if (tip) {                               // over ours: ours again after it (its 5 s again)
+            a.hide = 1; a.brk = 1;
+            if (breaks + 1 < BM_BREAKS) a.state = BM_ASKED;
+            else { a.state = BM_DONE; a.end = BM_END_TIPS; }
+        } else if (!home) { a.hide = 1; a.state = BM_DONE; a.end = BM_END_HOME; }   // Setup, a disc...: not again
+        else if (ms >= BM_MS) { a.hide = 1; a.state = BM_DONE; a.end = BM_END_TIME; }
+    }
     return a;
 }
 

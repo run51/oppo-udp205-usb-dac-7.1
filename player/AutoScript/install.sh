@@ -11,7 +11,8 @@
 #                               omenu.sh, omload.bin, omenu.bin (the patch's own row in the player's Setup menu, RAM
 #                               only, loaded by dac71.sh from the next start; menu.log), tile.png (with app=music, the
 #                               icon of its Home menu tile), and the flag files the menu or the user set: mch.off,
-#                               vidinfo.off, update.off, menu.off, tile.off (menu.pending: its fail-safe count);
+#                               vidinfo.off, update.off, menu.off, tile.off, bootmsg.off (menu.pending: its fail-safe
+#                               count);
 #                               menu.conf (app=music|dac|emby, from the app that installed the patch)
 # app=emby (Emby.Oppo's USB stick, or its install over SSH): vidinfo alone, kept up to date from the Emby server named
 # in server.conf. menu.off and mch.off are set (the stick carries them next to server.conf; app=emby implies them):
@@ -24,7 +25,7 @@
 #   - oppo-dv-mkv installed: in /mnt/ubi_boot/bdpprog.prev (oppo-dv-mkv's wrapper runs it; its updates keep it);
 #   - otherwise: in /mnt/ubi_boot/bdpprog (the jb_overlay boot script, if any, moves to oppo-dac71/bdpprog.next).
 # Result: oppo-dac71-result.txt at the root of the USB stick; details: oppo-dac71.log.
-VERSION=1.5
+VERSION=1.5.1
 S=${DAC71_SRC:-/mnt/sda1/AutoScript}
 L=${DAC71_LOG:-/mnt/sda1/oppo-dac71.log}
 R=${DAC71_RESULT:-/mnt/sda1/oppo-dac71-result.txt}

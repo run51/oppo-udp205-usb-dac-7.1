@@ -5,14 +5,17 @@
 # OPPO Music) unless one already runs (oppo-dv-mkv starts its own earlier at boot) or vidinfo.off is there; asks its
 # server (server.conf: OPPO USB Music or Emby.Oppo) for updates; then loads the patch's own row in the player's Setup
 # menu (omenu.sh; named OPPO Music or USB DAC 7.1 after menu.conf) unless menu.off is there, and runs the menu's
-# helper. With menu.off (always with app=emby, Emby.Oppo's vidinfo-only install) nothing of the patch is loaded into
-# the player program: no Setup row, no Home tile, no TV page, no helper; mch.off leaves channels 3-8 as OPPO has them.
+# helper; then, unless bootmsg.off is there, asks the menu for its boot message (after oppo-dv-mkv's own one).
+# With menu.off (always with app=emby, Emby.Oppo's vidinfo-only install) nothing of the patch is loaded into
+# the player program: no Setup row, no Home tile, no TV page, no boot message, no helper; mch.off leaves channels 3-8
+# as OPPO has them.
 # Logs of the last start: /mnt/ubi_boot/oppo-dac71/last.log, menu.log; the helper's: /tmp/oppo-dac71/helper.log
 #   sh dac71.sh           at start (the boot wrapper)
 #   sh dac71.sh watch     the menu's helper: runs what the menu asks (/tmp/oppo-dac71/req.NNNNNN, one line each:
 #                         status, mch, vidinfo, update, restart; tv on <fr|en>, tv off, tv key <key> [<item>]) and
 #                         writes what it shows (/tmp/oppo-dac71/menu.status; the TV page's /tmp/oppo-dac71/tv/:
 #                         scene.txt and its images, player/omenu/scene.md)
+#   sh dac71.sh dvwait    (tests) wait as the boot message does for oppo-dv-mkv's own message
 # Menu fail-safe: menu.pending counts the starts that loaded the menu and did not run 150 s after it; at 2, the menu
 # is skipped for one start (and the count starts again).
 D=${DAC71_D:-/mnt/ubi_boot/oppo-dac71}
@@ -105,6 +108,44 @@ tv(){ case "$1" in
   *) echo "tv: unknown request $*";;
   esac; }
 
+# ---- the boot message -----------------------------------------------------------------------------------------------
+# The loaded menu shows a short message in the middle of the Home menu (omenu.sh bootmsg; player/omenu/omcore.h).
+# oppo-dv-mkv's own boot message (its bootmsg.sh show: from 25 s of uptime on, about 11 s) or big message (bigmsg.sh)
+# comes first, and ours never over it: it is asked for once dvmkv.sh is past the step that starts that message (its
+# last step, "sleep 90", is running; or dvmkv.sh no longer runs) and no such message runs, 3 checks in a row (the
+# message's process starts in the background just before); at most until 240 s of uptime. (The menu also waits while
+# the player's tip popup, where those messages show, is on screen.)
+DV=${DAC71_DV:-/mnt/ubi_boot/oppo-dv-mkv}
+PROC=${DAC71_PROC:-/proc}
+# pids_of REGEX PATTERN: the processes whose command line (arguments joined by spaces, one after the last) matches the
+# case PATTERN; REGEX (grep) picks the candidates first, with brackets so that grep's own command line does not match
+pids_of(){ for f in $(grep -l "$1" $PROC/[0-9]*/cmdline 2>/dev/null); do
+  c=$( { tr '\0' ' ' < $f; } 2>/dev/null); case "$c" in $2) p=${f#$PROC/}; echo ${p%/cmdline};; esac; done; }
+dv_msg_on(){ [ -n "$(pids_of 'oppo-dv-mkv.*msg[.]sh' '*/oppo-dv-mkv/bootmsg.sh show *')$(pids_of 'bigmsg[.]sh' '*/bigmsg.sh show *')$(pids_of 'bigmsg[.]sh' '*/bigmsg.sh keep *')" ]; }
+dv_past(){
+  m=" $(pids_of 'oppo-dv-mkv/dvmkv[.]sh' '*/oppo-dv-mkv/dvmkv.sh*' | tr '\n' ' ')"
+  [ "$m" = " " ] && return 0
+  for p in $(pids_of '^[s]leep' 'sleep 90 '); do
+    pp=$(sed -n 's/^PPid:[[:space:]]*//p' $PROC/$p/status 2>/dev/null)
+    case "$m" in *" $pp "*) return 0;; esac
+  done
+  return 1; }
+dv_msg_wait(){
+  [ -f $DV/dvmkv.sh ] || return 0
+  n=0; seen=
+  while [ "$(up)" -lt ${DAC71_BM_LIMIT:-240} ]; do
+    if dv_msg_on; then n=0; seen=1
+    elif dv_past; then n=$((n + 1)); [ $n -ge 3 ] && { [ -n "$seen" ] && seen=over || seen=none; echo "oppo-dv-mkv's message $seen"; return 0; }
+    else n=0; fi
+    sleep ${DAC71_DVSTEP:-1}
+  done
+  echo "oppo-dv-mkv still busy at ${DAC71_BM_LIMIT:-240} s of uptime"; }
+boot_msg(){
+  [ -e $D/bootmsg.off ] && { echo "boot message: off (bootmsg.off)"; return 0; }
+  w=$(dv_msg_wait)
+  echo "boot message: ${w:+$w, }$(sh $D/omenu.sh bootmsg 2>&1)"; }
+[ "$1" = dvwait ] && { dv_msg_wait; exit 0; }
+
 # ---- the menu's helper --------------------------------------------------------------------------------------------
 SEQ=0; RESTART=
 running_update(){ [ -f $RUN/update.pid ] && kill -0 $(cat $RUN/update.pid) 2>/dev/null; }
@@ -166,6 +207,7 @@ menu(){
   if ! sh $D/omenu.sh on; then rm -f $D/menu.pending; sync; echo "menu: not loaded"; return; fi
   sh $D/dac71.sh watch </dev/null >/dev/null 2>&1 &
   echo "menu: helper started"
+  boot_msg &
   P=$(ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}')
   sleep 150
   [ -n "$P" ] && [ -d /proc/$P ] && { rm -f $D/menu.pending; sync; echo "menu: the player still runs 150 s later, fail-safe count cleared"; }

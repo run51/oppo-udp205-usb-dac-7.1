@@ -3,12 +3,15 @@
 # (app=music: "OPPO Music", installed by OPPO USB Music; app=dac or none: "USB DAC 7.1"; label=... overrides).
 # With app=music it also puts an 8th tile, "OPPO Music", on the Home menu (after Favourites; OK opens Setup on the
 # category), unless tile.off is there.
-# usage: sh omenu.sh on | off | status | check | tile on | tile off
+# With bootmsg.off absent (Setup row "Boot Message"), a short message in the middle of the Home menu at start-up
+# ("OPPO Music · patch <version>"), when the helper asks for it (dac71.sh, after oppo-dv-mkv's own boot message).
+# usage: sh omenu.sh on | off | status | check | tile on | tile off | bootmsg
 #   on      load it now (dac71.sh does at every start, unless menu.off is there); removes menu.off
 #   off     from the next start on, no row (creates menu.off; the row in memory stays until then)
 #   status  what the loaded menu says (status 2 = on; tile 2 = the Home tile on, 0 = not wanted)
 #   check   is the running player program one the menu knows (reads only the program file)
 #   tile on | tile off   the Home tile from the next start on, or not (removes / creates tile.off)
+#   bootmsg the loaded menu shows its boot message now (once the Home menu is up, for 5 s; only once per start)
 # How: a 172-byte loader stub goes to the unused end of the player program's .bss page (0x1b0ec00); while a request is
 # pending, the program's nanosleep import (GOT 0x11d8b44, called only by x_thread_delay) points at it, and the first
 # thread that comes through maps 128 KiB RWX at 0x1b40000 and runs the menu's init; the slot is put back right after.
@@ -41,7 +44,9 @@ XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
 # (avinput_set_source_idx, the input now, IP control's #SIS), a remote key as IP control sends it (#HOM); the USB
 # input's banner, hidden by the tile's OK until Setup is over it (the playback app's view, its frames and widgets,
 # their init, the audio-in display and its text setters and slide, the app's pause and resume of its root, the
-# application manager's pause before a resume, WGL's lock)
+# application manager's pause before a resume, WGL's lock); RETURN at Setup's top level (its LEFT layer, the lists
+# under the category list); for the boot message: the media centre's app name, its full-screen frame and tile row as
+# created, the misc view's tip popup frame (where oppo-dv-mkv's boot message shows) as created
 FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea707bb462c
 0x7384cc:4:8f8864c066528789a4678b5e9b1c5cc9 0x7382f0:4:964b9281e740bbf5bb9145d1fc2dd711
 0x7383c8:4:9655881e40ea182bd58d3ab3532ed5fb 0x7384d0:4:0c13236aaac518a395f048427147d4cc
@@ -108,7 +113,10 @@ FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea
 0x7a0cb2:550:5abef3f3c994854eff2447115f1096dd 0x79f500:84:03e1f83418a257a310ec60cf20c7483f
 0x6b80b4:64:eebeffaa9b14c1d5db9efe1d9eb95217 0x6aeec4:36:adb40b5456a143df1f56062f73d627b1
 0x81c4e2:56:93fbcb9c7e4d0e1f6b0790cb8a8c705d 0x81c6b4:36:3166d27f8d7636fa633b0ee936ee4409
-0x7a3e08:136:731882279debd4d7d4aa7c10b1a402b4"
+0x7a3e08:136:731882279debd4d7d4aa7c10b1a402b4 0xfafac3:7:c6d9f51e1a20e6fa6c04045518d172a1
+0x964b40:92:67154e3249d6a79d06eb1ba23ef782f1 0x964d18:4:c9c8a7baddf90bfe5bd30bd0b6c3919d
+0x964f40:36:fc7b99845b85d3c07dfbee0fd3537c62 0x96502c:4:19ac72b0f910b63d47fb8d676884dba5
+0x80bcd0:80:6eb332c5acfaee06e6ce85e0919acc6c 0x80bdd0:4:a6aa121f075f6e571d56c86bad099603"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 case "$CMD" in
@@ -118,8 +126,8 @@ tile) case "$2" in
   on) rm -f $D/tile.off && sync && log "tile on: the Home tile from the next start (when OPPO USB Music installed the patch: menu.conf app=music)"; exit 0;;
   *) log "usage: sh omenu.sh tile on | tile off"; exit 2;;
   esac;;
-on|status|check|reopen) ;;
-*) log "usage: sh omenu.sh on | off | status | check | reopen [0|1] | tile on | tile off"; exit 2;;
+on|status|check|reopen|bootmsg) ;;
+*) log "usage: sh omenu.sh on | off | status | check | reopen [0|1] | tile on | tile off | bootmsg"; exit 2;;
 esac
 P=${OMENU_PID:-$(pid)}
 # at start the patch runs before the player program (the boot chain starts it later): wait for it, within the limit
@@ -127,7 +135,7 @@ while [ -z "$P" ] && [ "$CMD" = on ] && [ "$(cut -d. -f1 /proc/uptime)" -lt "$LI
 [ -n "$P" ] || { log "player not running"; exit 1; }
 X=$PROC/$P/exe; M=$PROC/$P/mem
 fp(){ o=${1%%:*}; r=${1#*:}; [ "$(dd if=$X bs=1 skip=$((o)) count=${r%%:*} 2>/dev/null | md5sum | cut -d' ' -f1)" = ${r#*:} ]; }
-[ "$CMD" = reopen ] || for f in $FPS; do fp $f || { log "the running player program (md5 $(md5sum < $X | cut -d' ' -f1)) is not supported (${f%:*})"; exit 1; }; done
+[ "$CMD" = reopen ] || [ "$CMD" = bootmsg ] || for f in $FPS; do fp $f || { log "the running player program (md5 $(md5sum < $X | cut -d' ' -f1)) is not supported (${f%:*})"; exit 1; }; done
 [ "$CMD" = check ] && { log "supported"; exit 0; }
 rdh(){ dd if=$M bs=1 skip=$1 count=$2 2>/dev/null | hexdump -v -e "$2/1 \"%02x\""; }
 rd32(){ dd if=$M bs=4 skip=$(($1 / 4)) count=1 2>/dev/null | hexdump -v -e '1/4 "%u"'; }
@@ -141,6 +149,16 @@ if [ "$CMD" = reopen ]; then
 fi
 le32(){ hexdump -v -s $2 -n 4 -e '1/4 "%u"' $1; }      # u32 at an offset of a local file
 sgn(){ v=$1; [ $v -ge $((0x80000000)) ] && v=$((v - 0x100000000)); echo $v; }
+# bootmsg: the boot message's request word (header version 10); the menu's own timer takes it (state 1 armed -> 2)
+if [ "$CMD" = bootmsg ]; then
+  [ "$(rd32 $XM)" = 1431194959 ] && [ "$(rd32 $((XM + 4)))" -ge 10 ] || { log "bootmsg: no boot message in the loaded menu"; exit 1; }
+  b=$(rd32 $((XM + 312)))
+  case $b in
+  0) log "bootmsg: off (bootmsg.off, or err $(sgn $(rd32 $((XM + 320)))))"; exit 1;;
+  1) wr32 $((XM + 316)) 1; log "bootmsg: asked (shown once the Home menu is up)"; exit 0;;
+  *) log "bootmsg: already asked (state $b)"; exit 0;;
+  esac
+fi
 # is anything mapped in [$1, $2)? The maps file is taken in one read (cat); a line that does not parse (the player
 # still mapping memory at boot): read again (5 tries), then "in use". (As oppo-dv-mkv's xtmenu.sh.)
 mapped1(){ m=$(cat $PROC/$P/maps) || return 2
@@ -171,6 +189,10 @@ bnst(){ [ "$(rd32 $((XM + 4)))" -ge 7 ] || return 0      # the USB input's banne
   echo " banner $(rd32 $((XM + 252)))/$(rd32 $((XM + 256)))$(bkst)"; }
 bkst(){ [ "$(rd32 $((XM + 4)))" -ge 8 ] || return 0      # RETURN at Setup's top level: the page back (version 8)
   echo " backs $(rd32 $((XM + 260)))$(pfst)"; }
+bmst(){ [ "$(rd32 $((XM + 4)))" -ge 10 ] || return 0     # the boot message (version 10): state 0 off, 1 armed, 2 asked,
+  echo " bootmsg $(rd32 $((XM + 312))) err $(sgn $(rd32 $((XM + 320)))) shows $(rd32 $((XM + 324)))" \
+       "end $(rd32 $((XM + 328)))"; }                    # 3 on screen, 4 over, 5 dropped, 6 failed; end 1 its 5 s, 2 Home
+                                                        # left, 3 a second tip, 4 no Home menu, 5 no request
 # the last new scene (version 9), ms: scene.txt read / put on the widgets / first repaint; its new images decoded, in
 # how long (sum), the slowest, in how many batches; taken from the cache; found not downloaded yet; from reading it to
 # its last image on screen (0: images still wait); the cache (templates / KiB); the helper's last new scene (its
@@ -179,13 +201,14 @@ pfst(){ [ "$(rd32 $((XM + 4)))" -ge 9 ] || return 0
   echo " scene $(rd32 $((XM + 264)))/$(rd32 $((XM + 268)))/$(rd32 $((XM + 272)))" \
        "decoded $(rd32 $((XM + 280))) in $(rd32 $((XM + 276))) max $(rd32 $((XM + 284))) batches $(rd32 $((XM + 308)))" \
        "hits $(rd32 $((XM + 292))) waited $(rd32 $((XM + 296))) done $(rd32 $((XM + 288)))" \
-       "cache $(rd32 $((XM + 300)))/$(rd32 $((XM + 304)))K helper $(sed -n 1p ${DAC71_RUN:-/tmp/oppo-dac71}/tv/timing 2>/dev/null | tr -cd ' a-z0-9')"; }
+       "cache $(rd32 $((XM + 300)))/$(rd32 $((XM + 304)))K helper $(sed -n 1p ${DAC71_RUN:-/tmp/oppo-dac71}/tv/timing 2>/dev/null | tr -cd ' a-z0-9')$(bmst)"; }
 uptime_s(){ cut -d. -f1 /proc/uptime; }
 opt(){ [ -f $DV/options.txt ] && tr -d '\r' < $DV/options.txt | grep -v '^[[:space:]]*#' \
   | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z; }
 dvmkv_running(){ grep -l '[o]ppo-dv-mkv/dvmkv[.]sh' /proc/[0-9]*/cmdline 2>/dev/null | grep -q .; }   # (brackets: not grep itself)
 # oppo-dv-mkv's Extras page loads only into a Setup nobody changed: wait until it is on (or failed), until this
-# boot's dvmkv.log says the step is done (on, off, waiting for Setup, failed), or dvmkv.sh no longer runs
+# boot's dvmkv.log says the step is done (on, off, waiting for Setup, failed), or dvmkv.sh no longer runs. Not its
+# "xtmenu: start" (v2.4.3 logs "<part>: start" before each part while its bootdebug file is there)
 extras_wait(){
   [ -f $DV/xtmenu.sh ] || { log "Extras: not installed"; return 0; }
   [ "$(opt setup_extras)" = off ] && { log "Extras: off (setup_extras = off)"; return 0; }
@@ -193,7 +216,7 @@ extras_wait(){
     if mapped $XT $((XT + XTLEN)) && [ "$(rdh $XT 4)" = 58544d4e ]; then
       s=$(rd32 $((XT + 12))); case $s in 2|3) log "Extras: status $s"; return 0;; esac
     fi
-    l=$(grep "xtmenu:" $DV/dvmkv.log 2>/dev/null | sed -n '$p'); [ -n "$l" ] && { log "Extras: $l"; return 0; }
+    l=$(grep "xtmenu:" $DV/dvmkv.log 2>/dev/null | grep -v ': start$' | sed -n '$p'); [ -n "$l" ] && { log "Extras: $l"; return 0; }
     dvmkv_running || { log "Extras: dvmkv.sh does not run (patches skipped this boot?)"; return 0; }
     [ $(uptime_s) -ge $LIMIT ] && { log "Extras: still not there after ${LIMIT} s of uptime, going on"; return 0; }
     sleep 2

@@ -17,6 +17,9 @@
 // 8th local tile, with our icon (tile.png) and label, LEFT / RIGHT over 8 columns (the strip scrolls one tile), and OK
 // opening Setup on our category. All of it is done in the media centre's own thread (its message handler, AMB record
 // + 0xd0, gets our message first and checks the Home window after each of its messages).
+// At start-up (patch 1.5.1, unless bootmsg.off), a short message in the middle of the Home menu for 5 s, "OPPO Music ·
+// patch 1.5.1" (or "USB DAC 7.1 · ..."), made in the media centre's thread too, once the helper asks for it (after
+// oppo-dv-mkv's own boot message).
 // Addresses: RU 65-0131 player program and its jailbreak copies (RU, USA); omenu.sh checks every place it uses.
 typedef unsigned u32;
 typedef unsigned short u16;
@@ -90,6 +93,12 @@ typedef int i32;
 #define MC_PAUSE  0x00957eedu                                    /* + 0xc8 (_mc_app_pause) */
 #define MC_RESUME 0x0095eca9u                                    /* + 0xcc */
 #define MC_MSG    0x00962f85u                                    /* + 0xd0, its message handler */
+#define MC_APP    "mediac"                                       /* its name in the application manager (its registration
+                                                                    0x9516e6: strcpy of 0xfb7ac3) */
+#define MC_FULL   MW(0x418)                                      /* its 1920 x 1080 frame, child of mc+0x414 (0x96cb40;
+                                                                    shown by its resume): the boot message's parent */
+#define TIP_FRAME (*(volatile u32 *)0x01344c74)                  /* the misc view's tip popup (created 0x813cd0): Oppo's
+                                                                    tips and oppo-dv-mkv's boot / big messages */
 #define SEL       (*(volatile i32 *)0x013f4718)                  /* Home: the selected column */
 #define WIN       (*(volatile i32 *)0x013f471c)                  /* the first visible column */
 #define POS       (*(volatile i32 *)0x013f4720)
@@ -240,7 +249,8 @@ static u32 now_ms(void)
 #define OM_MSG  0x4f4d0000u        /* our messages: to Setup, OM_MSG | 1 put the row in, | 2 a timer tick, | 3 our row
                                       highlighted (the tile's OK); to the media centre, OM_MSG | 0x10 put the tile in,
                                       | 0x11 the USB audio input's screen is on top (Setup over it), | 0x12 the server's
-                                      exit (that screen again: HOME or back), | 0x13 show the input's banner again */
+                                      exit (that screen again: HOME or back), | 0x13 show the input's banner again,
+                                      | 0x14 the boot message's tick */
 int om_init(u32 a);
 struct ohdr {
     u32 magic;                     // +0   "OMNU"
@@ -311,17 +321,24 @@ struct ohdr {
     volatile u32 tv_cache_n;       // +300 decoded images kept (templates)
     volatile u32 tv_cache_kb;      // +304 their size, KiB
     volatile u32 tv_batches;       // +308 its decoding batches (one per tick, the page repainted after each)
+    // the boot message (header version 10, patch 1.5.1; omcore.h, bm_step):
+    volatile u32 bm;               // +312 0 off, 1 armed, 2 asked, 3 on screen, 4 over, 5 dropped, 6 failed
+    volatile u32 bm_req;           // +316 set by the helper (omenu.sh bootmsg): show it now (once the Home menu is up)
+    volatile i32 bm_err;           // +320 which step failed (its widgets), or 0
+    volatile u32 bm_shows;         // +324 times put on screen (twice when a tip came over it)
+    volatile u32 bm_end;           // +328 how it ended: 1 its 5 s, 2 the Home menu left, 3 a second tip, 4 no Home
+                                   //      menu within 2 min of the request, 5 no request within 5 min
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
                __builtin_offsetof(struct ohdr, tile) == 172 && __builtin_offsetof(struct ohdr, prev_mc) == 180 &&
                __builtin_offsetof(struct ohdr, prev_resume) == 184 && __builtin_offsetof(struct ohdr, tv) == 204 &&
                __builtin_offsetof(struct ohdr, tv_reopen) == 232 && __builtin_offsetof(struct ohdr, tv_t_read) == 264 &&
-               sizeof(struct ohdr) == 312, "omenu.sh, asm");
+               __builtin_offsetof(struct ohdr, bm) == 312 && sizeof(struct ohdr) == 332, "omenu.sh, asm");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
-    0x554e4d4f, 9, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    0x554e4d4f, 10, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
     "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -1909,8 +1926,122 @@ static i32 tile_install(void)
     REPAINT(MW(0x42c), 0, 1);
     return 0;
 }
-int om_mcop(u32 op)                              // the media centre's thread: OM_MSG | 0x10 .. 0x13
+// ---- the boot message (patch 1.5.1; omcore.h: bm_line1, bm_line2, bm_step) -------------------------------------------
+// A frame of our own in the middle of the Home menu (1320 wide, as oppo-dv-mkv's message's bar: x 300..1620, centred
+// on line 540), child of the media centre's full-screen frame and put last in its list (drawn over the Home menu's
+// own widgets), with a rounded dark box and one or two centred texts. Made, shown and hidden in the media centre's own
+// thread (a widget belongs to its app's thread; WGL takes its lock for the calls of other threads), on the ticks a
+// player timer posts to it (OM_MSG | 0x14). The Home menu up: the media centre on top, its tile row (mc+0x42c) and its
+// full-screen frame shown. Not while the player's tip popup is on screen (oppo-dv-mkv's own boot message is shown
+// there: the helper waits for it first, this is the second guard). Hidden after BM_MS, or at once when the Home menu
+// goes (Setup, our TV page, a disc...): Setup and the page are other apps' widgets over the media centre's, nothing of
+// theirs is touched. Its template is freed when hidden; the hidden widgets stay (a few bytes).
+#define BM_W 1320
+#define BM_X 300
+#define BM_BG 0xe0181c22u                        /* the box: dark, slightly transparent */
+#define BM_FG 0xffffffffu                        /* line 1 */
+#define BM_FG2 0xffffc04du                       /* line 2: amber */
+static struct mconf bm_conf;                     // menu.conf and the version, read by om_init (mc_init)
+static char bm_ver[16];
+static u32 bm_timer, bm_armt, bm_waited, bm_breaks, bm_t0, bm_h;
+static volatile u32 bm_queued;
+static u32 bm_frame, bm_box, bm_txt[2], bm_tpl;
+static u16 bm_w1[48], bm_w2[96];
+static void bm_cb(u32 timer, u32 arg)            // the player's timer thread: memory only, at most one message
 {
+    (void)arg;
+    u32 st = H.bm;
+    if (st == BM_ARMED) {
+        if (!H.bm_req) {
+            if (++bm_armt >= BM_ARM_TICKS) { H.bm = BM_DROPPED; H.bm_end = BM_END_NOREQ; TM_STOP(timer); }
+            return;
+        }
+        H.bm = st = BM_ASKED;
+    }
+    if (st != BM_ASKED && st != BM_SHOWN) { TM_STOP(timer); return; }
+    if (bm_queued) return;
+    bm_queued = 1;
+    if (APP_SEND(H_MC, OM_MSG | 0x14, 0, 0, 0, 0)) bm_queued = 0;
+}
+static void bm_start(void)                       // the media centre's thread, once
+{
+    if (bm_timer) return;
+    if (TM_CREATE(&bm_timer) || !bm_timer) { bm_timer = 0; H.bm = BM_OFF; H.bm_err = -1; return; }
+    if (TM_START(bm_timer, BM_TICK_MS, 2, bm_cb, 0)) { H.bm = BM_OFF; H.bm_err = -2; }
+}
+static void bm_text(u32 w, u32 font, u32 argb, i32 y, i32 h, const u16 *t)
+{
+    tv_font(w, font);
+    tv_colour(w, argb);
+    DO_CMD(w, CMD_ALIGN, 0x22, 0);
+    DO_CMD(w, CMD_NOTE, 0, 0);
+    tv_move(w, 24, y, BM_W - 48, h);
+    DO_CMD(w, CMD_SETTEXT, (u32)t, wlen(t));
+    SETVIS(w, t[0] ? 0 : 2);
+}
+static i32 bm_show(void)
+{
+    static const int Z[4] = { 0, 0, 1, 1 };
+    u32 l = lang();
+    struct bmwords bw = { T_BM_ROW[l], T_BM_TILE[l], T_BM_ERR[l] };
+    bm_line1(bm_w1, 48, &bm_conf, bm_ver, T_CAT_MUSIC[l], T_CAT_DAC[l], T_BM_PATCH[l]);
+    int two = bm_line2(bm_w2, 96, H.status, H.err, H.tile, H.tile_err, &bw);
+    u32 h = two ? 180 : 120;
+    if (!bm_frame) {                             // made from the top down: a new child goes first in its container's
+        u32 p = MC_FULL;                         // list, which is drawn from its head (tv_build)
+        int r[4] = { BM_X, 540 - (i32)h / 2, BM_X + BM_W, 540 + (i32)h / 2 };
+        if (!p || CREATE(p, 0x3c3, 1, 1, r, 0, 0xff, 3, 0, &bm_frame) || !bm_frame) { bm_frame = 0; return -11; }
+        SETVIS(bm_frame, 2);
+        for (int i = 1; i >= 0; i--)
+            if (CREATE(bm_frame, 0x3c5, 0x401, 1, Z, 0, 0xff, 0x880003, 0, &bm_txt[i]) || !bm_txt[i]) return -12;
+        if (CREATE(bm_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &bm_box) || !bm_box) return -13;
+    }
+    if (!bm_tpl || bm_h != h) {
+        if (bm_tpl) { tv_icon(bm_box, 0); TPL_FREE(bm_tpl); }
+        bm_tpl = tv_shape(BM_W, h, BM_BG, 0, 24, 0);   // rounded (square if the surface layout is not known)
+        if (!bm_tpl) return -14;
+        bm_h = h;
+    }
+    tv_icon(bm_box, bm_tpl);
+    tv_move(bm_box, 0, 0, BM_W, (i32)h);
+    tv_move(bm_frame, BM_X, 540 - (i32)h / 2, BM_W, (i32)h);
+    // fonts (scene.md): b2 (OPPO's fnt_DefaultBig, about 66 px on the TV), d0 (fnt_Default size 0, about 36 px)
+    if (two) { bm_text(bm_txt[0], 8, BM_FG, 14, 92, bm_w1); bm_text(bm_txt[1], 3, BM_FG2, 110, 52, bm_w2); }
+    else { bm_text(bm_txt[0], 8, BM_FG, 0, 120, bm_w1); SETVIS(bm_txt[1], 2); }
+    WINSERT(bm_frame, 0, 2, 0);                  // last in the full-screen frame's list: over the Home menu
+    SETVIS(bm_frame, 0);
+    REPAINT(MC_FULL, 0, 0);
+    H.bm_shows++;
+    return 0;
+}
+static void bm_hide(void)
+{
+    if (!bm_frame) return;
+    SETVIS(bm_frame, 2);
+    if (shown(MC_FULL)) REPAINT(MC_FULL, 0, 0);  // what was under it (the media centre paused: hidden with its frames)
+    if (bm_tpl) { tv_icon(bm_box, 0); TPL_FREE(bm_tpl); bm_tpl = 0; }
+}
+static void bm_tick(void)                        // the media centre's thread: OM_MSG | 0x14
+{
+    bm_queued = 0;
+    u32 st = H.bm;
+    if (st != BM_ASKED && st != BM_SHOWN) return;
+    if (st == BM_ASKED) bm_waited++;
+    int home = app_on_top(MC_APP) && shown(MW(0x42c)) && shown(MC_FULL);
+    struct bmact a = bm_step(st, home, shown(TIP_FRAME), st == BM_SHOWN ? now_ms() - bm_t0 : 0, bm_waited, bm_breaks);
+    if (a.hide) bm_hide();
+    if (a.brk) bm_breaks++;
+    if (a.end) H.bm_end = a.end;
+    if (a.show) {
+        i32 r = bm_show();
+        if (r) { H.bm_err = r; bm_hide(); H.bm = BM_FAILED; return; }
+        bm_t0 = now_ms();
+    }
+    H.bm = a.state;
+}
+int om_mcop(u32 op)                              // the media centre's thread: OM_MSG | 0x10 .. 0x14
+{
+    if (op == 0x14) { bm_tick(); return 0; }     // the boot message's timer
     if (op == 0x11) {                            // the USB audio input's screen is on top: Setup over it
         if (H.tile == 2 && AV_SOURCE == IN_USB && app_on_top("playback")) { H.tv_input = 2; setup_over(); }
         else pb_show(2);                         // that screen gone meanwhile: its banner as it would be
@@ -1926,9 +2057,9 @@ int om_mcop(u32 op)                              // the media centre's thread: O
         }
         return 0;
     }
-    if (op != 0x10 || H.tile != 1) return 0;
-    i32 r = tile_install();
-    if (r) tile_fail(r); else H.tile = 2;
+    if (op != 0x10) return 0;
+    if (H.tile == 1) { i32 r = tile_install(); if (r) tile_fail(r); else H.tile = 2; }
+    if (H.bm == BM_ARMED) bm_start();            // after the tile: its line 2 says whether the tile is there
     return 0;
 }
 // Setup's thread, after its resume: the tile asked for our row -> OM_MSG | 3 to Setup (after what the resume posted)
@@ -2004,24 +2135,27 @@ __attribute__((naked)) int om_resume(u32 a, u32 b, u32 c, u32 d)
         "pop {r4-r8, pc}            \n"
         ".ltorg                     \n");
 }
-// From om_init (the loader's thread): menu.conf and tile.off read into its own buffers (Setup's thread may be reading
-// fbuf already); the media centre's record checked, its message handler hooked, our message sent to it.
-static void tile_init(void)
+// From om_init (the loader's thread): menu.conf, the version, tile.off and bootmsg.off read into its own buffers
+// (Setup's thread may be reading fbuf already); for the Home tile (app=music, no tile.off) or the boot message (no
+// bootmsg.off), the media centre's record checked, its message handler hooked, our message sent to it.
+static void mc_fail(i32 e) { if (H.tile == 1) tile_fail(e); if (H.bm == BM_ARMED) { H.bm = BM_OFF; H.bm_err = e; } }
+static void mc_init(void)
 {
     char p[96], b[256];
-    struct mconf c;
     u32 rec = 0;
-    c.music = 0; c.label[0] = 0;
-    if (!pjoin(p, sizeof(p), H.dir, "menu.conf")) { readfile(p, b, sizeof(b)); parse_menuconf(b, &c); }
-    if (!tile_wanted(&c, flag_is(H.dir, "tile.off"))) return;
-    H.tile = 1;
-    if (!H_MC || HGET_OBJ(H_MC, &rec) || !rec) { tile_fail(-1); return; }
+    bm_conf.music = 0; bm_conf.label[0] = 0;
+    if (!pjoin(p, sizeof(p), H.dir, "menu.conf")) { readfile(p, b, sizeof(b)); parse_menuconf(b, &bm_conf); }
+    if (!pjoin(p, sizeof(p), H.dir, "version")) { readfile(p, b, sizeof(b)); first_line(b, bm_ver, sizeof(bm_ver)); }
+    if (tile_wanted(&bm_conf, flag_is(H.dir, "tile.off"))) H.tile = 1;
+    if (!flag_is(H.dir, FLAG[R_BOOT])) H.bm = BM_ARMED;
+    if (H.tile != 1 && H.bm != BM_ARMED) return;
+    if (!H_MC || HGET_OBJ(H_MC, &rec) || !rec) { mc_fail(-1); return; }
     volatile u32 *m = (volatile u32 *)(rec + 0xc0);
-    if (m[0] != MC_INIT || m[2] != MC_PAUSE || m[3] != MC_RESUME || m[4] != MC_MSG) { tile_fail(-2); return; }
+    if (m[0] != MC_INIT || m[2] != MC_PAUSE || m[3] != MC_RESUME || m[4] != MC_MSG) { mc_fail(-2); return; }
     H.prev_mc = m[4];
     m[4] = (u32)om_mcmsg;
     int r = APP_SEND(H_MC, OM_MSG | 0x10, 0, 0, 0, 0);
-    if (r) { m[4] = H.prev_mc; tile_fail(-300 + r); }
+    if (r) { m[4] = H.prev_mc; mc_fail(-300 + r); }
 }
 
 // ---- init (once per boot, from the loader stub in some player thread: memory only, then a message to Setup) ---------
@@ -2050,6 +2184,7 @@ int om_init(u32 arg)
     int r = APP_SEND(H_SETUP, OM_MSG | 1, 0, 0, 0, 0);
     if (r) { f[4] = prev; fail(-300 + r); return H.err; }
     H.prev_resume = SETUP_RESUME;               // om_resume's way on (hooked later, with the tile or the TV page)
-    tile_init();                                // the Home tile (app=music, no tile.off): its own status, H.tile
+    mc_init();                                  // the Home tile (app=music, no tile.off): its own status, H.tile;
+                                                // the boot message (no bootmsg.off): H.bm
     return 0;                                   // H.status becomes 2 once the Setup thread has put the row in
 }

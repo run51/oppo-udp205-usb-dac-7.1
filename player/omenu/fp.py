@@ -118,6 +118,15 @@ PLACES = [
     (0x8244e2, 0x38, "Setup's RETURN: LEFT layer only for the lists under the category list"),
     (0x8246b4, 0x24, "its literals: 0x9f003 .. Setup's globals 0x134512c"),
     (0x7abe08, 0x88, "the category list's first / second level (MC_GET_SUB 0x10003010 once / twice)"),
+    # the boot message (patch 1.5.1): the media centre's name in the application manager (its registration, above,
+    # copies it), its 1920 x 1080 frame mc+0x418 (child of mc+0x414, hidden at creation, the literal of the view
+    # 0x13e0588) and the tile row mc+0x42c (child of mc+0x41c, a child of mc+0x418; its literal 0x13e09b4); the misc
+    # view's tip popup frame 0x1344c74 (oppo-dv-mkv's boot message shows there) as created, and its literal
+    (0xfb7ac3, 7, "the media centre's app name \"mediac\""),
+    (0x96cb40, 0x5c, "Home: mc+0x418, the 1920 x 1080 frame, created (child of mc+0x414) and hidden"),
+    (0x96cd18, 4, "its literal: the view 0x13e0588"),
+    (0x96cf40, 0x24, "Home: mc+0x42c, the tile row, created as a child of mc+0x41c"), (0x96d02c, 4, "its literal 0x13e09b4"),
+    (0x813cd0, 0x50, "misc view: the tip popup frame created into 0x1344c74"), (0x813dd0, 4, "its literal 0x1344c74"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)
