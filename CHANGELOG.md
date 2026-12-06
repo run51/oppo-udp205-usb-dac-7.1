@@ -2,6 +2,33 @@
 
 ## v3.40
 
+Player patch 1.5.9 (6 December 2026, same firmware; the Windows app is unchanged; versions 1.5.2 to 1.5.8 were
+test builds, never released):
+- fix: the TV page's right-aligned texts were drawn with the previous text's alignment (OPPO's widget library refused
+  the value the page gave it); an image made from a scratch surface could lose its pixels (the surface was freed
+  before the graphics engine had copied it);
+- optional, off by default: *OMUSIC*, the OPPO Music TV page as an application of the player's own instead of a page
+  inside Setup. `sh /mnt/ubi_boot/oppo-dac71/omenu.sh app on` (over SSH; or an empty file `omusic-app.on` in that
+  folder) turns it on from the next start, `app off` goes back. With it, OK on the Home tile opens OMUSIC (the same
+  page, in its own thread and screen); HOME, RETURN, standby and the page's *OPPO settings* button (OPPO's Setup over
+  the page, RETURN brings the page back) work as with the player's own applications; a track started from the page
+  switches the player to its USB audio input without that input's screen showing first; and when the page is closed,
+  a playback started from the phone (OPPO USB Music) brings OMUSIC back over the USB input's screen by itself, without
+  OPPO's Setup menu flashing first. That last part needs an OPPO USB Music that answers `GET /api/tv/reopen` (newer
+  than 1.0.29-beta): the patch asks it every 0.5 s while the page is closed, every 5 s while it gets no answer. Tried
+  on one player (UDP-205, RU 65-0131 jailbreak): the tile, the page and its images, HOME, RETURN, SETUP, standby, the
+  USB input switch without its screen, the reopening from the phone. Not tried yet:
+  the audio while OMUSIC is on top and the player's screen saver starts; OPPO USB Music's settings through the
+  player's HTTP interface (port 436) while OMUSIC is on top. The always-on TV-page fixes (right-aligned text, image
+  template flush) were tried through OMUSIC's page; the page in Setup's menu, which is what you get without the flag
+  file, was not run again with this build. See [player/omenu/scene.md](player/omenu/scene.md);
+- inactive, for later: the code for the player's own music page (its ID3V2 view) over the USB DAC input, fed by OPPO
+  USB Music, is in the patch but does nothing without the flag file `stock-nowplaying`, which nothing creates; it
+  needs a server side that is not released and was never tried on a player;
+- `sh omenu.sh status` also says OMUSIC's state (`app`, `switch`, `watch`) and the music page's (`np`);
+  `player/omenu/session-check.sh` reads them; 211 fingerprints of the player program, all checked at every start as
+  before (the menu does not load when one differs).
+
 Player patch 1.5.1 (4 December 2026, same firmware; the Windows app is unchanged):
 - a boot message: at every start, once the Home menu is up, *OPPO Music · patch 1.5.1* (or *USB DAC 7.1 · patch
   1.5.1*, after `menu.conf`; `label=` names it as the Setup category) in the middle of the screen for about 5 s, with

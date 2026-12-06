@@ -26,6 +26,33 @@ Sample used by the host tests on both sides: `player/omenu/tvsample/scene.txt` a
 - The page asks the helper for all this with request files (`tv on <lang>` every 10 s while open, `tv off`,
   `tv key <key> [<item>]`); the helper stops polling by itself 30 s after the last `tv on`.
 
+## The page in OMUSIC (patch 1.5.5, flag file `omusic-app.on`)
+
+With the flag file, the Home tile opens OMUSIC, an application of the player's own, which draws the same scenes with
+the same code in its own thread and screen instead of Setup's. Nothing changes for the server (same requests, scenes,
+images, keys; no field says which app hosts the page). Differences on the player: the tile does not switch the player
+to its USB audio input first, so the first playback started from the page does (the server's `#SIS 5`) and that
+input's screen comes over OMUSIC; the server's `reopen` and SETUP key then bring OMUSIC back over it (Setup is paused
+at once, not shown). `setup` resumes Setup over OMUSIC: leaving Setup (its Exit, RETURN at its top level) comes back
+to the page. `exit` and RETURN (with `return close`) leave OMUSIC to what was under it (the Home menu, or the USB
+input's screen, which then gets HOME for `exit` as before). The SETUP key over the USB input's screen opens Setup's
+own menu, not the page, unless the server's `reopen` is pending: a playback started from the phone while the page is
+closed (the Home menu on the TV) also gets `reopen` and SETUP; the helper then reads `reopen` from
+`GET /api/tv/reopen` (patch 1.5.7: every second while the page is not alive; 200 `reopen <digits>` while pending, at
+most 30 s, else 204) and Setup's resume opens OMUSIC, also when OMUSIC was not opened since boot (patch 1.5.8: its
+first start, as the Home tile does it; when the player's application budget refuses it, Setup's menu stays).
+
+Patch 1.5.9 (the reopen watch): with the page closed the SETUP key is no longer needed. The helper polls
+`GET /api/tv/reopen` every 0.5 s; once it has set the flag, the patch itself resumes OMUSIC over the USB input's
+screen (no key, nothing of Setup shown), usually within a second of the server's switch. What the server must do
+for it: in that case (the page closed: the scene not polled when the playback starts) switch to the USB input as
+before and make `reopen <token>` pending (a new token each time, kept up to 30 s) with no SETUP key; making it
+pending before `#SIS 5` rather than after lets the patch also hide that input's banner before its screen comes. A
+SETUP key would now open Setup's own menu over OMUSIC. With the page open when the server switches the input (a
+playback from the page, or from the phone while the page is on screen), nothing changes: `reopen` and the SETUP key
+as before (the patch comes back by itself at the switch and consumes that key; the watch leaves that flag alone). When the patch cannot open OMUSIC (the page already made in
+Setup this boot, the application budget), the USB input's screen stays.
+
 ## Lines
 
 Fields are separated by one or more spaces; a line that does not parse is ignored; unknown first words are ignored
@@ -50,7 +77,7 @@ transparent .. ff opaque). Text: UTF-8, the rest of the line, at most 199 bytes.
 | `hlround <px>` | 0..540 (patch 1.5) | the corner radius of style `f`'s fill: a rounded pill of the item's size, radius min(h / 2, hlround), antialiased; 0 (default) square corners |
 | `hlring <px>` | 0..540 (patch 1.5) | the outer corner radius of the frame around a focused item without style (not `o`, which is a capsule): drawn as one rounded ring of width `hl`'s width outside the item (inner radius hlring − width), over images and boxes, under texts; default: `hlround`; 0 the four-sided square frame |
 | `probe <slot> <x> <y>` | ≤ 8 (patch 1.5) | diagnosis: when the image slot is decoded, its pixel at x, y of the slot is read back from the decoder's output and from the slot, into `probe.txt` in the helper's folder (`/tmp/oppo-dac71`), with the colour mode and size of WGL's canvases |
-| `reopen <token>` | digits | (patch 1.5, read by the helper, even while the page is closed) a playback the page started switched the player to its USB input, whose own screen closed the page; the server sends the SETUP key (HOME would leave the USB input and stop the sound) and this line: the helper sets the page's reopen flag once per token and Setup's resume opens the page instead of Setup's menu (the flag is cleared after 45 s) |
+| `reopen <token>` | digits | (patch 1.5, read by the helper while the page polls; with `omusic-app.on` and the page closed, patch 1.5.7, the helper asks `GET /api/tv/reopen` every second instead: 200 `reopen <digits>` while one is pending, at most 30 s, else 204) a playback the page started switched the player to its USB input, whose own screen closed the page; the server sends the SETUP key (HOME would leave the USB input and stop the sound) and this line: the helper sets the page's reopen flag once per token and Setup's resume opens the page instead of Setup's menu (the flag is cleared after 45 s); with OMUSIC and the page closed (patch 1.5.9, polled every 0.5 s) no SETUP key: the patch opens OMUSIC over the USB input's screen by itself |
 | `exit <token>` | digits / token | (patch 1.5) once per new token while the page is open: the page closes; on the USB audio input the player then leaves that input to the Home menu exactly as HOME would (Setup paused, HOME sent to the input's screen; or back to the input the Home tile switched from, when it was not the disc player's); elsewhere as RETURN. Send it after RETURN (`back`) when nothing plays |
 | `setup <token>` | digits / token | (patch 1.5) once per new token while the page is open: the page goes away and Setup's own menu shows (OPPO's settings while on the USB input); RETURN at Setup's top level (the category list) then brings the page back instead of closing Setup |
 | `return close` / `return server` | | RETURN closes the page (default), or goes to the server as `back` |
@@ -109,3 +136,36 @@ two boxes (opaque, half transparent), the bar, a 160-character line. On the play
 1 open, 2 template or scratch surface, 3 size, 4 decode, 5 stretch into the slot, 6 PNG byte order (e.g. -7408:
 slot 7's decode said -8). This scene hung the player with patch 1.5's first build (the decoder cropped and scaled):
 serve it only after the one-image scenes all passed.
+
+## Stock now-playing (flag file `stock-nowplaying`, off by default)
+
+Not the scene: the player's own music page (the playback app's ID3V2 view: 636 x 636 cover, title, artist, album,
+elapsed / total time, progress bar, play / pause icon) shown over the USB DAC input's screen while OPPO USB Music plays
+to it (`omenu.c` / `omcore.h` "stock now-playing"; supervised first try: `stock-nowplaying-checklist.md`). The layout
+is OPPO's: the server only gives the data. **Server side not implemented yet**; the helper codes against this:
+
+- `GET $SERVER/api/tv/nowplaying` every second while the player is on its USB DAC input with the flag file (and at once
+  after a key).
+  - `200`, `text/plain; charset=utf-8`, what the server plays to the USB DAC now:
+
+    ```
+    np <version>                      token <= 39 chars; must change whenever title, artist, album or cover change
+    time <elapsed> <duration> <play>  whole seconds, whole seconds (0 unknown), 1 playing / 0 paused
+    title <text>                      UTF-8, the rest of the line (the player shows at most 102 characters of each)
+    artist <text>
+    album <text>
+    cover <file> <url>                optional; file: A-Za-z0-9._-, <= 39 chars, NAMED BY CONTENT; url: /api/... or http://
+    ```
+
+    `np`, `time` and at least one of title / artist / album are required, else the page is not shown. At most 1279
+    bytes in all (the patch reads no more, patch 1.5.5): cut each text to the 102 characters the player shows. Unknown
+    lines are ignored. The page counts the time on by itself between two answers and takes the server's when it is more
+    than 2 s off (or play / duration change), so `time` may be sent every second.
+  - `204`: nothing of the server's plays to the USB DAC (another source, stopped): the page goes and the input's own
+    screen is back.
+- Cover: a baseline JPEG or a PNG, ideally 636 x 636 (the firmware fits it into 636 x 636 keeping its aspect; larger is
+  scaled down by its decoder; scaling up is not verified), under 2 MiB.
+- Keys: `POST $SERVER/api/tv/key` `{"key": "<key>", "item": "", "section": "stock-nowplaying"}` (the TV page's endpoint;
+  the server must accept this section with no scene). Keys: `left right up down ok toggle next prev red green yellow
+  blue` (the keys the firmware leaves free on that screen; STOP, RETURN, DISPLAY and the others stay OPPO's). What
+  they do is the server's choice (e.g. toggle / next / prev the transport, left / right seek).

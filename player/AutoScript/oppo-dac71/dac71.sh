@@ -14,7 +14,9 @@
 #   sh dac71.sh watch     the menu's helper: runs what the menu asks (/tmp/oppo-dac71/req.NNNNNN, one line each:
 #                         status, mch, vidinfo, update, restart; tv on <fr|en>, tv off, tv key <key> [<item>]) and
 #                         writes what it shows (/tmp/oppo-dac71/menu.status; the TV page's /tmp/oppo-dac71/tv/:
-#                         scene.txt and its images, player/omenu/scene.md)
+#                         scene.txt and its images, player/omenu/scene.md); with the flag file stock-nowplaying, also
+#                         the stock now-playing page's data (/tmp/oppo-dac71/np/: np.txt, its cover; its keys);
+#                         with omusic-app.on, the reopen poller while the page is closed (rp_poll)
 #   sh dac71.sh dvwait    (tests) wait as the boot message does for oppo-dv-mkv's own message
 # Menu fail-safe: menu.pending counts the starts that loaded the menu and did not run 150 s after it; at 2, the menu
 # is skipped for one start (and the count starts again).
@@ -52,6 +54,14 @@ ms(){ read u r < /proc/uptime; u=${u%.*}${u#*.}; while [ "${u#0}" != "$u" ]; do 
 tv_server(){ sed -n 's/^SERVER=//p' $D/server.conf 2>/dev/null | sed -n '$p' | tr -d '\r '; }
 tv_alive(){ a=$(cat $TV/alive 2>/dev/null); case "$a" in ''|*[!0-9]*) return 1;; esac; [ $(( $(up) - a )) -lt 30 ]; }
 tv_polling(){ [ -f $TV/poll.pid ] && kill -0 $(cat $TV/poll.pid) 2>/dev/null; }
+tv_reopen(){  # $1 a "reopen" token (digits): once per token the reopen flag (flag cleared after 45 s): the patch's
+              # reopen watch (page closed) or Setup's next resume (the server's SETUP) opens the page
+  case "$1" in ''|*[!0-9]*) return 1;; esac
+  l0=; [ -f $TV/reopen.last ] && read l0 < $TV/reopen.last; [ "$1" = "$l0" ] && return 1
+  echo "$1" > $TV/reopen.last
+  sh $D/omenu.sh reopen 1 >/dev/null 2>&1
+  ( sleep ${DAC71_REOPEN_S:-45}; sh $D/omenu.sh reopen 0 >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
+  return 0; }
 tv_fetch(){   # one scene: 0 new (written), 1 unchanged or failed
   t0=$(ms)
   v=$(sed -n 's/^scene //p' $TV/scene.txt 2>/dev/null | sed -n 1p | tr -cd 'A-Za-z0-9._-')
@@ -70,12 +80,7 @@ tv_fetch(){   # one scene: 0 new (written), 1 unchanged or failed
   mv -f $TV/scene.new $TV/scene.txt; t1=$(ms)
   # "reopen <token>": a playback the page started switched the player to its USB input, whose own screen closed the
   # page; the server sent the SETUP key: Setup opens the page instead of its menu (within 45 s), once per token
-  r=$(sed -n 's/^reopen //p' $TV/scene.txt | sed -n 1p | tr -cd '0-9')
-  if [ -n "$r" ] && [ "$r" != "$(cat $TV/reopen.last 2>/dev/null)" ]; then
-    echo "$r" > $TV/reopen.last
-    sh $D/omenu.sh reopen 1 >/dev/null 2>&1
-    ( sleep 45; sh $D/omenu.sh reopen 0 >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
-  fi
+  tv_reopen "$(sed -n 's/^reopen //p' $TV/scene.txt | sed -n 1p | tr -cd '0-9')"
   n=0; pids=
   while read f u; do
     [ -n "$f" ] || continue
@@ -146,6 +151,89 @@ boot_msg(){
   echo "boot message: ${w:+$w, }$(sh $D/omenu.sh bootmsg 2>&1)"; }
 [ "$1" = dvwait ] && { dv_msg_wait; exit 0; }
 
+# ---- stock now-playing (only with the flag file stock-nowplaying) -----------------------------------------------------
+# The player's own music page over the USB DAC input (player/omenu, omcore.h "stock now-playing"). While the patch's
+# playback side wants it ($RUN/np/want: the USB DAC input plays), a poller asks the server every second
+# (GET $SERVER/api/tv/nowplaying; 200 = what plays, 204 = nothing of the server's) and writes the answer to np.txt
+# (tmp + rename), then downloads its "cover <file> <url>" when not there yet (to <file>.tmp, renamed when complete) and
+# deletes the other files; 204, or 3 failures in a row: np.txt removed (the page goes). It stops with want or the flag
+# file gone. Keys: the playback side's np/req.NNNNNN "key <word>" -> POST $SERVER/api/tv/key {"key": .., "item": "",
+# "section": "stock-nowplaying"}, then np.txt fetched at once.
+NP=$RUN/np
+np_on(){ [ -f $NP/want ] && [ -f $D/stock-nowplaying ]; }
+# The page closed (OMUSIC, omusic-app.on): a playback started from elsewhere (the phone) while the TV shows the Home
+# menu or any other screen; the server switches to the USB input and makes "reopen <token>" pending, but no page polls
+# the scene (tv_poll runs only while the page is alive), so nothing would set the flag.
+# The reopen poller (patch 1.5.7): one per start ($RUN/reopen.pid; the helper's loop starts it, rp_step, once the flag
+# file is there; never stopped), GET $SERVER/api/tv/reopen every 0.5 s (patch 1.5.9; every second before) (200
+# "reopen <digits>" while one is pending, at most 30 s; 204 none), the token handled as tv_fetch does (tv_reopen):
+# the flag set, the patch's reopen watch (1.5.9) then resumes OMUSIC over the USB input's screen by itself, no key
+# (before 1.5.9 the server's SETUP key did it through Setup). Skipped while the page is alive (its own poller reads the
+# same line in the scene), while the flag file is gone, and with no server (server.conf read again every 5 s).
+# curl -m 2 only (never the OPPO's IP control port); after 5 failures in a row every 5 s, every 0.5 s again after a
+# success. Builtins otherwise (read, test): no cat/cut per round (busybox sleep takes fractions: sleep 0.1 above).
+RP_FAST=${DAC71_RP_FAST:-0.5}; RP_SLOW=${DAC71_RP_SLOW:-5}; RP=
+rp_alive(){ [ -f $TV/alive ] || return 1; a=; read a < $TV/alive; case "$a" in ''|*[!0-9]*) return 1;; esac
+  read u r < /proc/uptime; [ $(( ${u%.*} - a )) -lt 30 ]; }   # tv_alive with builtins only
+rp_poll(){
+  mkdir -p $TV; S=$(tv_server); bad=0
+  while :; do
+    t=$RP_FAST
+    if [ -z "$S" ]; then t=$RP_SLOW; S=$(tv_server)
+    elif [ -f $D/omusic-app.on ] && ! rp_alive; then
+      rm -f $RUN/reopen.new
+      c=$(curl -s -m 2 -o $RUN/reopen.new -w '%{http_code}' "$S/api/tv/reopen" 2>/dev/null) || c=000
+      case "$c" in
+      200) bad=0; w=; r=; [ -f $RUN/reopen.new ] && read w r < $RUN/reopen.new; [ "$w" = reopen ] && tv_reopen "$r";;
+      204) bad=0;;
+      *) bad=$((bad + 1)); [ $bad -ge 5 ] && { t=$RP_SLOW; S=$(tv_server); };;
+      esac
+    fi
+    sleep $t
+  done; }
+rp_step(){    # the helper's loop: the reopen poller started once the flag file is there, never twice
+  [ -f $D/omusic-app.on ] || return 0
+  [ -n "$RP" ] && kill -0 $RP 2>/dev/null && return 0
+  p=; [ -f $RUN/reopen.pid ] && read p < $RUN/reopen.pid
+  case "$p" in ''|*[!0-9]*) ;; *) kill -0 $p 2>/dev/null && { RP=$p; return 0; };; esac
+  rp_poll </dev/null >/dev/null 2>&1 & RP=$!; echo $RP > $RUN/reopen.pid; echo "reopen: polling"; }
+
+np_polling(){ [ -f $NP/poll.pid ] && kill -0 $(cat $NP/poll.pid) 2>/dev/null; }
+np_fetch(){   # 0 np.txt written or removed as the server says, 1 failed
+  c=$(curl -s -m 4 -o $NP/np.new -w '%{http_code}' "$S/api/tv/nowplaying") || c=000
+  [ "$c" = 204 ] && { rm -f $NP/np.new $NP/np.txt; return 0; }
+  [ "$c" = 200 ] && [ -s $NP/np.new ] && grep -q '^np ' $NP/np.new || { rm -f $NP/np.new; return 1; }
+  set -- $(sed -n 's/^cover //p' $NP/np.new | sed -n 1p); f=$(echo "$1" | tr -cd 'A-Za-z0-9._-'); u=$2
+  case "$f" in *..*) f=;; esac
+  for g in $NP/*; do n=${g##*/}; case " np.txt np.new want poll.pid kick req.tmp $f " in *" $n "*) ;; *) case "$n" in req.[0-9]*) ;; *) rm -f "$g";; esac;; esac; done
+  mv -f $NP/np.new $NP/np.txt
+  if [ -n "$f" ] && [ ! -f $NP/$f ]; then
+    case "$u" in http://*) ;; /*) u="$S$u";; *) u=;; esac
+    [ -n "$u" ] && { curl -s -f -m 10 -o $NP/$f.tmp "$u" && mv -f $NP/$f.tmp $NP/$f; rm -f $NP/$f.tmp; }
+  fi
+  return 0; }
+np_poll(){
+  S=$(tv_server); [ -n "$S" ] || return 0
+  bad=0
+  while np_on; do
+    if np_fetch; then bad=0; else bad=$((bad + 1)); [ $bad -ge 3 ] && rm -f $NP/np.txt; fi
+    n=0; while [ $n -lt 10 ] && [ ! -f $NP/kick ]; do sleep 0.1; n=$((n + 1)); done   # 1 s, or at once after a key
+    rm -f $NP/kick
+  done
+  rm -f $NP/np.txt $NP/poll.pid; }
+np_step(){    # the helper's loop: the poller started while wanted, the keys sent
+  [ -d $NP ] || return 0
+  np_on && ! np_polling && { np_poll </dev/null >/dev/null 2>&1 & echo $! > $NP/poll.pid; echo "np: polling"; }
+  for f in $NP/req.[0-9]*; do
+    [ -f "$f" ] || continue
+    set -- $(sed -n 1p "$f" | tr -cd 'a-z '); rm -f "$f"
+    [ "$1" = key ] && [ -n "$2" ] && np_on || continue
+    S=$(tv_server); [ -n "$S" ] || continue
+    ( curl -s -m 5 -X POST -H 'Content-Type: application/json' \
+        -d "{\"key\":\"$2\",\"item\":\"\",\"section\":\"stock-nowplaying\"}" "$S/api/tv/key" >/dev/null 2>&1; touch $NP/kick ) &
+    echo "np: key $2"
+  done; }
+
 # ---- the menu's helper --------------------------------------------------------------------------------------------
 SEQ=0; RESTART=
 running_update(){ [ -f $RUN/update.pid ] && kill -0 $(cat $RUN/update.pid) 2>/dev/null; }
@@ -191,7 +279,8 @@ watch(){
     done
     if running_update; then upd=1; elif [ $upd = 1 ]; then upd=0; n=1; fi   # an update's end changes the page
     [ $n = 1 ] && status
-    if [ -f $TV/alive ]; then sleep 0.1; else sleep 1; fi   # the TV page's keys: quicker
+    np_step; rp_step
+    if [ -f $TV/alive ] || [ -f $NP/want ]; then sleep 0.1; else sleep 1; fi   # the TV page's / stock page's keys: quicker
   done; }
 [ "$1" = watch ] && { mkdir -p $RUN; watch >> $RUN/helper.log 2>&1; exit 0; }
 

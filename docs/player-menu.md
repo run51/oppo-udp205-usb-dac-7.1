@@ -1,6 +1,6 @@
 # The player patch's Setup menu
 
-Player patch 1.5.1 (the Setup category since 1.2, the Home tile and the TV page since 1.5, the boot message since 1.5.1). Source: `player/omenu/`; on the player:
+Player patch 1.5.9 (the Setup category since 1.2, the Home tile and the TV page since 1.5, the boot message since 1.5.1, OMUSIC since 1.5.9). Source: `player/omenu/`; on the player:
 `/mnt/ubi_boot/oppo-dac71/omenu.sh`, `omload.bin`, `omenu.bin`, `tile.png`.
 
 The player patch adds its own category to the player's **Setup** menu, next to OPPO's categories (and next to
@@ -42,8 +42,8 @@ Switching to the USB DAC input from the menu is planned once OPPO USB Music has 
 ## The boot message
 
 At every start, once the Home menu is up, a short message in the middle of the screen for about 5 seconds says that
-the patch is loaded: **OPPO Music · patch 1.5.1** (`app=music`), **USB DAC 7.1 · patch 1.5.1** (`app=dac` or no
-`menu.conf`), or `label=` followed by " · patch 1.5.1"; the version is the installed `version` file's. A second,
+the patch is loaded: **OPPO Music · patch 1.5.9** (`app=music`), **USB DAC 7.1 · patch 1.5.9** (`app=dac` or no
+`menu.conf`), or `label=` followed by " · patch 1.5.9"; the version is the installed `version` file's. A second,
 smaller line only when a part of the patch did not load: "Setup row unavailable (error N)", "tile unavailable
 (error N)" (French: "menu Setup indisponible (erreur N)", "tuile indisponible (erreur N)"; the player's Setup
 language). Nothing with `app=emby` or `menu.off` (nothing of the patch is loaded then), nor with `bootmsg.off` (the
@@ -147,6 +147,30 @@ are taken in Setup's message handler, before Setup (it passes only a few keys on
 OK, RETURN, the transport and colour keys; every other key is Setup's as before.
 The menu's region is 128 KiB (it was 64).
 
+## OMUSIC (optional, off by default)
+
+`sh /mnt/ubi_boot/oppo-dac71/omenu.sh app on` (or an empty file `/mnt/ubi_boot/oppo-dac71/omusic-app.on`) from the
+next start on; `sh omenu.sh app off` removes the file. The menu then registers *OMUSIC* with the player's application
+manager, as one of the player's own applications, and the TV page belongs to it instead of Setup: the same scenes,
+images and keys, in OMUSIC's own thread, screen and root frame. OK on the Home tile opens OMUSIC (the tile still opens
+the page in Setup when OMUSIC could not register); HOME, RETURN and standby behave as with the player's own
+applications; the page's *OPPO settings* button resumes Setup over it. Before it registers, the menu reads how many
+application handles the player has left and refuses below 4 (`app ... err` in `sh omenu.sh status`).
+
+- A track started from the page switches the player to its USB audio input under the page: the input's banner is
+  hidden and OMUSIC is resumed at once, so the input's screen does not show (`switch`, `back` in the status).
+- The page closed, a playback started from elsewhere (OPPO USB Music's phone app): the helper asks the server
+  `GET /api/tv/reopen` every 0.5 s (every 5 s after 5 failures; only with `omusic-app.on`), sets the menu's reopen
+  flag when the server answers a new `reopen <token>`, and the menu's reopen watch (a 100 ms player timer) resumes
+  OMUSIC over the USB input's screen by itself, no key sent (`watch` in the status). It needs an OPPO USB Music that
+  serves `/api/tv/reopen`.
+
+Tried on one player; not tried yet: the audio while OMUSIC is on top and the screen saver starts, and OPPO USB Music's settings through the player's HTTP interface (port 436) while OMUSIC is on top.
+
+The flag file `stock-nowplaying` (absent by default, created by nothing) would show the player's own music page over
+the USB DAC input instead; that code is inactive and was never tried on a player
+([player/omenu/stock-nowplaying-checklist.md](../player/omenu/stock-nowplaying-checklist.md)).
+
 ## Where it goes in Setup
 
 - **Setup as OPPO made it** (no Extras): the row goes before *Exit*, and Setup shows 8 rows, as oppo-dv-mkv's
@@ -224,6 +248,7 @@ before.
   the next start on. The row in memory stays until then. `sh omenu.sh on` loads it again and removes `menu.off`.
 - `sh omenu.sh tile off` (or an empty file `/mnt/ubi_boot/oppo-dac71/tile.off`): no Home tile from the next start
   on, the Setup category stays. `sh omenu.sh tile on` removes `tile.off`.
+- `sh omenu.sh app off`: no OMUSIC from the next start on (the tile opens the page in Setup again).
 - Setup > the patch's category > *Boot message*: Off (an empty file `/mnt/ubi_boot/oppo-dac71/bootmsg.off`): no boot
   message from the next start on.
 - Removing the patch (the USB stick with `UNINSTALL`) removes all its files; the row goes at the next start.
@@ -266,12 +291,13 @@ Zig 0.14.1 (clang 19, LLD 19.1.7) from ziglang.org, `zig-x86_64-linux-0.14.1.tar
 the page reads `menu.status` again, the mode decision with the values read on a UDP-205; for the Home tile: when it
 is wanted, `tile.png` and its image description, LEFT / RIGHT over 8 tiles step by step and with random keys, where
 the highlight and the row go, the row-position check, the USB input timer's steps; the boot message's texts and
-steps), `tvtest.sh` (the helper's TV page data) and `dvtest.sh` (the helper's wait for oppo-dv-mkv's boot message,
+steps), `tvtest.sh` (the helper's TV page data, with Setup and with OMUSIC as the page's host), `rptest.sh` (the reopen
+poller), `nptest.sh` and `cptest.sh` (the inactive music page's data and its way into the player) and `dvtest.sh` (the helper's wait for oppo-dv-mkv's boot message,
 on a fake `/proc`). `fp.py make|check <program>` writes or checks `omenu.sh`'s
 fingerprints (run it with `python3 -I`: the program file is not ours).
 
 Checked so far, without changing anything on a player:
-- all 140 fingerprints against the RU 65-0131 jailbreak program, the 97 of patch 1.5's first build also against
+- all 211 fingerprints against the RU 65-0131 jailbreak program, the 97 of patch 1.5's first build also against
   the program running on a UDP-205 (jb_overlay's copy, the same file), and every value the menu relies on before it acts (the `nanosleep` slot,
   the free `.bss` tail and region, Setup's record, Extras's header, the list's window, the free menu ids, the
   application manager's app on top);

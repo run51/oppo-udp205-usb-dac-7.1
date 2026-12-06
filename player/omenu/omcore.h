@@ -208,8 +208,15 @@ static int tick_due(u32 *quiet, int pending)
 static int wsame(const u16 *a, const u16 *b) { while (*a && *a == *b) { a++; b++; } return *a == *b; }
 
 // ---- requests to the helper and settings ---------------------------------------------------------------------------
-// run/req.NNNNNN holds one verb; written to a .tmp name, then renamed (the helper never sees half a file).
-static int write_req(const char *run, u32 seq, const char *verb)
+// run/req.NNNNNN holds one verb; written to a .tmp name, then renamed (the helper never sees half a file). Each
+// writing thread has its own .tmp name and its own seq range (write_req: Setup's thread, and the TV page while Setup
+// hosts it, "req.tmp", 1..; the TV page in OMUSIC's thread "req.otmp", OMA_SEQ0 + 1..: oma_seq_next): two threads
+// never write the same file.
+#define OMA_SEQ0 500000u
+static int write_req_as(const char *run, u32 seq, const char *verb, const char *tmpname);
+static int write_req(const char *run, u32 seq, const char *verb) { return write_req_as(run, seq, verb, "req.tmp"); }
+static u32 oma_seq_next(u32 *n) { if (++*n >= OMA_SEQ0) *n = 1; return OMA_SEQ0 + *n; }
+static int write_req_as(const char *run, u32 seq, const char *verb, const char *tmpname)
 {
     char name[16], tmp[96], dst[96], line[72];
     u32 k = 0;
@@ -220,7 +227,7 @@ static int write_req(const char *run, u32 seq, const char *verb)
     while (v >= 1000000) v -= 1000000;
     for (int d = 0; d < 6; d++) { char c = '0'; while (v >= pw[d]) { v -= pw[d]; c++; } name[k++] = c; }
     name[k] = 0;
-    if (pjoin(dst, sizeof(dst), run, name) || pjoin(tmp, sizeof(tmp), run, "req.tmp")) return -1;
+    if (pjoin(dst, sizeof(dst), run, name) || pjoin(tmp, sizeof(tmp), run, tmpname)) return -1;
     k = 0;
     for (const char *s = verb; *s && k < sizeof(line) - 2; ) line[k++] = *s++;
     line[k++] = '\n';
@@ -376,21 +383,25 @@ static i32 fix_win(i32 sel) { return sel == HM_COLS - 1 ? 1 : sel >= 0 && sel < 
 // is asked for (0x11) and the timer goes on as IN_WATCH until Setup is on top (Setup's resume has shown the banner
 // again by then; if not, 0x13 shows it). IN_EXIT (the server's exit): once that screen is on top again after Setup's
 // pause, HOME or the input the tile came from (0x12). After IN_TICKS ticks (10 s) it gives up: in IN_OPEN the screen
-// did not come (fail), and in any mode a banner still hidden is shown again (0x13).
+// did not come (fail), and in any mode a banner still hidden is shown again (0x13). IN_BACK (OMUSIC paused by the
+// switch, omapp.h oma_back): nothing but that guard, the timer stopping as soon as the banner is shown again (our
+// resume or Setup's did it), and giving up after IN_BACK_TICKS (2 s: our resume comes within one AM switch, ~0.1 s).
 #define IN_OPEN 1
 #define IN_EXIT 2
 #define IN_WATCH 3
+#define IN_BACK 4
 #define IN_TICKS 40
+#define IN_BACK_TICKS 8
 struct inact { u8 stop, msg, mode, fail; };      // stop the timer; OM_MSG | msg to the media centre (0: none); the mode
                                                  // from now on; fail: the input's screen did not come within 10 s
 static struct inact in_step(u32 mode, u32 n, int pb, int setup, int hid)
 {
     struct inact a = { 0, 0, (u8)mode, 0 };
-    if (n > IN_TICKS || (mode == IN_WATCH && setup)) {
+    if (n > (mode == IN_BACK ? IN_BACK_TICKS : IN_TICKS) || (mode == IN_WATCH && setup) || (mode == IN_BACK && !hid)) {
         a.stop = 1; a.msg = hid ? 0x13 : 0; a.fail = n > IN_TICKS && mode == IN_OPEN;
         return a;
     }
-    if (mode == IN_WATCH || !pb) return a;
+    if (mode == IN_WATCH || mode == IN_BACK || !pb) return a;
     if (mode == IN_EXIT) { a.stop = 1; a.msg = 0x12; return a; }
     a.msg = 0x11; a.mode = IN_WATCH;             // on top: at once
     return a;
@@ -710,7 +721,7 @@ static const char *tv_keyword(u32 k)
     if (k >= 0x3f000 && k <= 0x3f003) return "";            // left right up down
     switch (k) {
     case 0x4f000: return "ok";
-    case 0x9f003: return "";                                 // RETURN (BTN_RETURN: the key-name table at 0x6b5d88)
+    case 0x9f003: return "";                                 // RETURN (BTN_RETURN)
     case 0x9f000: case 0x9f001: case 0x9f00d: return "toggle";
     case 0x9f005: return "next";
     case 0x9f006: return "prev";
@@ -731,6 +742,39 @@ static const char *tv_keyword(u32 k)
 static int setup_back(u32 armed, u32 type, u32 key, u32 focus, u32 list)
 {
     return armed && type == 0x103 && key == 0x9f003 && focus && focus == list;
+}
+// A key message for the page (msg 0x103 down / 0x104 up / 0x105 repeat), whichever app hosts it: TK_NO not the page's
+// (the page is off, or a key it does not take), TK_TAKEN taken with nothing to do (the up of a key it took down; a
+// repeat or up of any of its keys), TK_KEY handle it (tv_key: a key going down, a held arrow repeating). down: the key
+// the page last took down (its up is taken even after the page went: RETURN's up after RETURN closed it).
+enum { TK_NO, TK_TAKEN, TK_KEY };
+static int tv_keyact(u32 msg, u32 k, int on, u32 *down)
+{
+    if (msg == 0x104 && k == *down && k) { *down = 0; return TK_TAKEN; }
+    if (!on || !tv_keyword(k)) return TK_NO;
+    if (msg == 0x103) { *down = k; return TK_KEY; }
+    if (msg == 0x105 && k >= 0x3f000 && k <= 0x3f003) return TK_KEY;
+    return TK_TAKEN;
+}
+// Which app's widgets the TV page is made of, for this boot (its widgets belong to the WGL client of the thread that
+// made them, map 01 §9: they cannot move): none yet, Setup (the published page), OMUSIC (omapp.h). The page is bound
+// to the first host that builds it. om_hosts: the page is OMUSIC's, or will be (OMUSIC registered with its init not
+// failed, nothing built yet): Setup's resume then leaves the page alone (no page on the USB input's SETUP key; the
+// server's "reopen" brings OMUSIC back instead).
+enum { TVH_NONE, TVH_SETUP, TVH_OMUSIC };
+static int om_hosts(u32 host, u32 app, i32 init_err) { return host == TVH_OMUSIC || (host == TVH_NONE && app == 2 && !init_err); }
+// x_wgl_dispatch_event's rule (0x6bf7cc: a 0x103 / 0x105 with a non-zero tick, the client's tolerance not -1, is dropped
+// when (sys tick now - its tick) x the tick period > the tolerance; x_os_get_sys_tick 0x780af4 counts CLOCK_MONOTONIC in
+// periods of x_os_get_sys_tick_period 0x780b68 ms; c_wgl_set_delay_tolerance(100) as every UI app), for the keys OMUSIC
+// hands to the page itself instead of dispatching them. Applied to repeats only (mask): a key pressed while the
+// thread decodes an image (a batch may take more than 100 ms) is kept, a held arrow's backlog is not.
+#define KS_DOWN 1u
+#define KS_RPT 2u
+static int key_stale(u32 msg, u32 tick, u32 now, u32 period, u32 tol, u32 mask)
+{
+    if (!tick || tol == 0xffffffffu) return 0;
+    if (!((msg == 0x103 && (mask & KS_DOWN)) || (msg == 0x105 && (mask & KS_RPT)))) return 0;
+    return tol < period * now - tick * period;
 }
 // an image error for H.tv_img_err: -(slot * 1000 + step * 100 + the image library's own code, 0..99)
 static i32 tv_img_code(u32 slot, u32 step, i32 r) { u32 c = r < 0 && r > -100 ? (u32)-r : r ? 99 : 0; return -(i32)(slot * 1000 + step * 100 + c); }
@@ -913,3 +957,378 @@ static int pend_next(const u8 *ps, const u8 *keep, const u8 *tried)
 static int pend_any(const u8 *ps, int st) { for (int n = 0; n < TV_IMG; n++) if (ps[n] == st) return 1; return 0; }
 // one more image in this batch: always the first, then while the batch is within its time
 static int batch_more(int done, u32 elapsed) { return !done || elapsed < TV_BATCH_MS; }
+
+// ---- the OMUSIC native application (omapp.h): its registration record and its decisions --------------------------
+// An application of the player's own (the 20th: 19 are registered today), off unless the flag file OMA_FLAG is in the
+// patch's folder. Record layout and limits: a_amb_register_app 0x7aa450 (checks), the AM's start 0x7a7798 (what it
+// copies into the AEE descriptor), the AEE's queue / app object 0xb6b1cc / 0x6dd964 (message count and threads must be
+// non-zero, max memory >= min memory) [all read in the code]. Values copied from the stock UI app AUD_MENU
+// (aud_menu_app_register 0xa8dd3c) except: max message size 0x100 (AUD_MENU's 0x40 is below the screen saver's 0xf0-byte
+// 0x10240 message, which then cannot be sent: the saver never starts over AUD_MENU; ours must let it), stack 0xa000,
+// priority 0xaf (Setup's), handles 0x400 (room for the TV page's ~110 widgets and templates later), no system key.
+#define OMA_NAME "OMUSIC"
+#define OMA_FLAG "omusic-app.on"           /* in the patch's folder: the app is registered at the next start */
+#define OMA_REC 0xd8
+#define OMA_KEY_HOME 0x8f002u              /* BTN_MEDIACENTER (IP control's #HOM) */
+#define OMA_KEY_SETUP 0x8f001u             /* BTN_HOMEMENU (#SET) */
+#define OMA_KEY_RETURN 0x9f003u            /* BTN_RETURN (#RET) */
+static void put16(u8 *r, u32 o, u32 v) { r[o] = (u8)v; r[o + 1] = (u8)(v >> 8); }
+static void put32(u8 *r, u32 o, u32 v) { put16(r, o, v & 0xffff); put16(r, o + 2, v >> 16); }
+static u32 get16(const u8 *r, u32 o) { return (u32)r[o] | (u32)r[o + 1] << 8; }
+static u32 get32(const u8 *r, u32 o) { return get16(r, o) | get16(r, o + 2) << 16; }
+// cb: init, exit, pause, resume, process_msg (Thumb addresses, bit 0 set); syskey: the +0xd0 system-key hook
+static void oma_record(u8 *r, const u32 cb[5], u32 syskey)
+{
+    for (u32 i = 0; i < OMA_REC; i++) r[i] = 0;
+    for (u32 i = 0; OMA_NAME[i]; i++) r[8 + i] = (u8)OMA_NAME[i];   // +0x08 name (+0x00 / +0x04: AMB list links)
+    for (u32 i = 0; i < 5; i++) put32(r, 0x1c + 4 * i, cb[i]);       // +0x1c init exit pause resume process_msg
+    put32(r, 0x30, 0xf);                   // +0x30 u64 flags (every app: 0xf, 0)
+    put32(r, 0x38, 0xa000);                // +0x38 stack: Setup's (AUD_MENU 0x2000; at most 0x19000): the TV page decodes
+                                           // JPEG / PNG in this thread as it does in Setup's (1.5.4's skeleton: 0x8000)
+    r[0x3c] = 0xaf;                        // +0x3c thread priority (> 0x7c; Setup 0xaf, AUD_MENU 0xb4)
+    put16(r, 0x3e, 0x14);                  // +0x3e (AUD_MENU, nf_stub: 0x14)
+    put32(r, 0x48, 0xa000);                // +0x48 / +0x4c min / max memory (AUD_MENU; partitions are a no-op)
+    put32(r, 0x4c, 0xa000);
+    put16(r, 0x5a, 0x400);                 // +0x5a our AEE's handle quota (widgets, templates, screen, plane, client)
+    put16(r, 0x5c, 1);                     // +0x5c threads (must be >= 1: the AEE's app object, 0x6dd9e0)
+    put16(r, 0x5e, 4);                     // +0x5e semaphores, +0x60 queues, +0x62 / +0x64 (AUD_MENU)
+    put16(r, 0x60, 1);
+    put16(r, 0x62, 0x14);
+    put16(r, 0x64, 0x40);
+    put16(r, 0x68, 0x20);                  // +0x68 our queue: messages (must be >= 1, 0xb6b1cc)
+    put16(r, 0x6a, 0x100);                 // +0x6a its max message size (>= 0xf0: the screen saver's 0x10240)
+    put16(r, 0xc0, 0);                     // +0xc0 no system key of our own (HOME / SETUP stay mediac's / Setup's)
+    put32(r, 0xd0, syskey);                // +0xd0 system-key hook (AM thread); +0xc8 / +0xcc / +0xd4 none
+}
+// What a_amb_register_app 0x7aa450 refuses (-2; a name already registered: -4, not checked here) and what would make
+// the AM's start fail later (-3): our record passes these, the host tests check it.
+static int amb_record_ok(const u8 *r)
+{
+    u32 n = 0;
+    while (n < 17 && r[8 + n]) n++;
+    if (n == 0 || n > 16) return -2;
+    for (u32 i = 0; i < 5; i++) if (!get32(r, 0x1c + 4 * i)) return -2;
+    if (get32(r, 0x38) > 0x19000 || r[0x3c] <= 0x7c || get16(r, 0x3e) > 0x400) return -2;
+    if (get32(r, 0x48) > 0x100000 || get32(r, 0x4c) > 0x1e00000 || get32(r, 0x54) || get32(r, 0x50)) return -2;
+    if (get16(r, 0x58) > 0x400 || get16(r, 0x5a) > 0xc00 || get16(r, 0x5c) > 0x10 || get16(r, 0x5e) > 0x10 ||
+        get16(r, 0x60) > 0x10 || get16(r, 0x62) > 0x400 || get16(r, 0x64) > 0xc00 || get16(r, 0x68) > 0x400 ||
+        get16(r, 0x6a) > 0xc00) return -2;
+    if (!get16(r, 0x5c) || !get16(r, 0x68) || get32(r, 0x4c) < get32(r, 0x48) || get16(r, 0xc0) > 10) return -3;
+    if (get16(r, 0x6a) < 0xf0) return -3;   // the screen saver's message would not fit (its send fails, no saver)
+    return 0;
+}
+// The application manager's remaining AEE handles before we register (read-only; INFERRED that this is the right
+// budget, see omapp.h): app_mngr has 32 (its record +0x5a = 0x20, 0x7a9ea4); every started app takes one from it
+// (c_app_start 0xb6b650 grabs it in the AM's thread, which starts the apps). left = its AEE app object +0x72, low =
+// +0x92 (the lowest it has been, aee_grab_handle_resource 0x6ddcc8); napps = t_g_am +0x118. Our start needs one; we
+// want OMA_MIN_LEFT so that at least 3 stay for the firmware after it (map 03 estimates 6 left today: 26 of 32 used).
+// 0 ok; -6 values that cannot be that object's (the inference would be wrong: refuse); -7 too few left; -8 apps table.
+#define OMA_MIN_LEFT 4
+#define AM_HANDLES 0x20
+#define AM_MAX_APPS 40                     /* the AM refuses a registration when it has more than 0x27 (0x7a91a8 op 5) */
+static int oma_budget(u32 left, u32 low, u32 napps)
+{
+    if (left > AM_HANDLES || low > left) return -6;
+    if (left < OMA_MIN_LEFT) return -7;
+    if (napps == 0 || napps + 1 >= AM_MAX_APPS) return -8;   // one slot kept free after ours
+    return 0;
+}
+// A key our WGL callback posted ({0, msg, key, tick}, in our own thread): 0 to the focused widget
+// (c_wgl_dispatch_event), 1 RETURN pressed: back (a_amb_pause_app: the AM resumes what was under us, Home when the
+// tile opened us), 2 dropped (RETURN's release / repeat; anything while paused)
+enum { OMA_DISPATCH, OMA_BACK, OMA_DROP };
+static int oma_key(u32 msg, u32 key, int paused)
+{
+    if (paused || msg < 0x103 || msg > 0x105) return OMA_DROP;
+    if (key == OMA_KEY_RETURN) return msg == 0x103 ? OMA_BACK : OMA_DROP;
+    return OMA_DISPATCH;
+}
+// The +0xd0 hook (AM thread, only while we are the active app; 0 means "consumed": _am_system_key_event 0x7a7e20
+// returns at once, nothing else of the key happens): 1, the AM goes on as for any app (SETUP: Setup over us, and back
+// to us when it closes; HOME: the media centre). For HOME we first take ourselves off the AM's app stack (async, as
+// Setup and AUD_MENU do for HOME), so that leaving Home later does not bring us back. Only the server's SETUP after a
+// switch we already came back from (eat, om_eat_setup) is consumed.
+static int oma_syskey(u32 key, int eat, int *remove)
+{
+    *remove = key == OMA_KEY_HOME;
+    return !(eat && key == OMA_KEY_SETUP);
+}
+// The switch to the USB audio input under OMUSIC's page (patch 1.5.6). A playback the page started switches the input
+// (the server's #SIS 5): avinput_set_source_idx (0xac6370) sets the input (0x19a93fc) before it posts the switch to
+// the playback app, whose pb_start_media_in_playback (0x8e18c8) first asks the AM to resume "playback" (async), then
+// draws the input's screen; the AM pauses the app on top (us) and resumes "playback" over it: its screen comes. So our
+// pause is the switch's when the page was open, the input is the USB one now and was not at our last resume
+// (om_switch_pause): we hide that screen's banner and ask for our own resume at once (omapp.h oma_back). The server
+// still sends the SETUP key ~2.5 s after its "reopen" line (made for the page in Setup); once we are back on top it
+// is consumed instead of bringing Setup's menu over us (om_eat_setup): only in state OMB_BACK (our resume after that
+// pause came), the helper's "reopen" flag set (H.tv_reopen: the server's line is there), within OMB_EAT_MS of our
+// return (the server sends it once the playback has started: after the input settled, the AV receiver, the stream).
+#define OMB_ASKED 1                        /* our resume asked from the switch's pause */
+#define OMB_BACK 2                         /* that resume came: the server's SETUP to come is consumed */
+#define OMB_EAT_MS 30000u                  /* as long as the server shows its "reopen" line */
+static int om_switch_pause(int page_on, int usb_now, int usb_at_resume) { return page_on && usb_now && !usb_at_resume; }
+static int om_eat_setup(u32 state, u32 reopen, u32 age_ms) { return state == OMB_BACK && reopen && age_ms < OMB_EAT_MS; }
+// The Home tile's OK: 1 resume OMUSIC, 0 the page in Setup as before. Only once registered and when our init did not
+// fail, and not when this boot's page was already made in Setup (host TVH_SETUP: a fallback before); and before our
+// first start (it takes the AM's handle) only while the budget still holds.
+static int oma_route(u32 app, i32 init_err, int started, u32 left, u32 low, u32 host)
+{
+    if (app != 2 || init_err || host == TVH_SETUP) return 0;   // the page already made of Setup's widgets: stays there
+    return started || oma_budget(left, low, 1) == 0;
+}
+// Setup's resume with the server's "reopen" while the page is, or will be, OMUSIC's (om_hosts; patch 1.5.8): the page
+// made in OMUSIC this boot -> Setup paused and OMUSIC resumed over the screen on top (OMR_REOPEN); OMUSIC registered
+// but never opened since boot (a playback from the phone with the TV on Home right after a reboot: the helper's
+// poller sets the flag, the server's SETUP opens Setup) -> its first start, as the tile's OK (oma_route: before the
+// first start only while the AM's budget holds; budget_err: the budget could not be read) then the same reopen
+// (OMR_FIRST); refused -> Setup's menu stays, as before (OMR_REFUSED, counted in app_fallbacks).
+enum { OMR_NONE, OMR_REOPEN, OMR_FIRST, OMR_REFUSED };
+static int om_reopen_how(u32 host, u32 app, i32 init_err, int started, int budget_err, u32 left, u32 low)
+{
+    if (host == TVH_OMUSIC) return OMR_REOPEN;
+    if (!om_hosts(host, app, init_err)) return OMR_NONE;
+    if (!started && budget_err) return OMR_REFUSED;
+    return oma_route(app, init_err, started, left, low, host) ? OMR_FIRST : OMR_REFUSED;
+}
+// The reopen watch (patch 1.5.9): the page closed, a playback from the phone. The server switches the player to its
+// USB input (that input's screen comes) and makes "reopen" pending; the helper's poller sets H.tv_reopen. Before
+// 1.5.9 only the server's SETUP key then acted (Setup's resume -> oma_reopen_first: Setup's menu flashed). Now a
+// player timer (RQ_TICK_MS, its timer thread: memory reads, at most one message to the media centre; omenu.c rq_cb)
+// sees the flag and asks the media centre's thread (OM_MSG | RQM_ACT) to resume OMUSIC over that screen, no key, no
+// Setup (om_reopen_how decides as for Setup's path: the same budget / route checks). One flag, one decision. rq_step
+// per tick: n its ticks in this state (1, 2...), flag H.tv_reopen, busy the flag is the page's own (OMUSIC on top,
+// our page open, a switch pause of ours in progress or within RQ_SW_MS: the 1.5.6 path, whose server SETUP is then
+// consumed by the +0xd0 hook, or Setup's path when our resume was refused), pb_usb "playback" on top with the USB
+// input, usb_now the input is the USB one, pb_top "playback" on top, hid_ours its banner hidden by us, tried a hide
+// already asked for this flag.
+// IDLE -> (flag) WATCH, or DONE skipped when busy. WATCH: the USB input's screen on top -> ASKED (RQM_ACT); the flag
+// there before the switch (the input not the USB one yet, "playback" not on top): its banner hidden once in advance
+// (RQM_HIDE, as the tile's OK does before its switch: the screen then comes without it); "playback" on top with another
+// input while our hide holds: shown again (RQM_SHOW); RQ_WATCH_TICKS without the screen: DONE expired. ASKED: the media
+// centre's thread decides (DONE, or WATCH again when the screen went meanwhile). DONE: until the flag is cleared (by
+// us when OMUSIC was asked, else by Setup's path or the helper's 45 s). A banner we hid is shown again (RQM_SHOW) when the
+// flag goes without OMUSIC asked, or RQ_SHOW_TICKS after ASKED / DONE (our resume shows it, unseen, when it comes).
+#define RQ_TICK_MS 100u
+#define RQ_WATCH_TICKS 100u                /* 10 s for the USB input's screen to come after the flag */
+#define RQ_SHOW_TICKS 20u                  /* 2 s for our resume to show a banner we hid */
+#define RQ_SW_MS 10000u                    /* a switch pause of ours (1.5.6) this recent: the flag is the page's */
+#define RQM_ACT 0x16u                      /* to the media centre: OMUSIC over the USB input's screen (omenu.c rq_act) */
+#define RQM_HIDE 0x17u                     /* hide that input's banner before its screen comes (rq_hide) */
+#define RQM_SHOW 0x18u                     /* the banner we hid shown again, painted (pb_show 3) */
+enum { RQ_IDLE, RQ_WATCH, RQ_ASKED, RQ_DONE };
+enum { RQE_NONE, RQE_RESUMED, RQE_REFUSED, RQE_RESUME_ERR, RQE_EXPIRED, RQE_SKIPPED, RQE_GONE };   // H.om_auto_last
+struct rqact { u8 state, msg, end; };      // the state from now on; OM_MSG | msg to the media centre (0: none); how
+                                           // the flag ended at this tick (RQE_*, 0: not yet)
+static struct rqact rq_step(u32 state, u32 n, u32 flag, int busy, int pb_usb, int usb_now, int pb_top, int hid_ours,
+                            int tried)
+{
+    struct rqact a = { (u8)state, 0, 0 };
+    if (!flag) {
+        if (hid_ours && (state == RQ_ASKED || state == RQ_DONE) && n < RQ_SHOW_TICKS) return a;
+        if (hid_ours) a.msg = RQM_SHOW;
+        if (state == RQ_WATCH) a.end = RQE_GONE;
+        a.state = RQ_IDLE;
+        return a;
+    }
+    if (state == RQ_IDLE || state == RQ_WATCH) {
+        if (busy) { a.state = RQ_DONE; a.end = RQE_SKIPPED; if (hid_ours) a.msg = RQM_SHOW; return a; }
+        a.state = RQ_WATCH;
+        if (pb_usb) { a.state = RQ_ASKED; a.msg = RQM_ACT; return a; }
+        if (state == RQ_WATCH && n > RQ_WATCH_TICKS) {
+            a.state = RQ_DONE; a.end = RQE_EXPIRED; if (hid_ours) a.msg = RQM_SHOW;
+            return a;
+        }
+        if (hid_ours && pb_top) a.msg = RQM_SHOW;                    // "playback" on top with another input: shown again
+        else if (!usb_now && !pb_top && !hid_ours && !tried) a.msg = RQM_HIDE;
+        return a;
+    }
+    if (state == RQ_ASKED) {                                     // the media centre's thread never answered: given up
+        if (n > RQ_WATCH_TICKS) { a.state = RQ_DONE; a.end = RQE_EXPIRED; }
+        return a;
+    }
+    if (hid_ours && n >= RQ_SHOW_TICKS) a.msg = RQM_SHOW;            // DONE, the flag still set
+    return a;
+}
+// a switch pause of ours (oma_pause, 0 never) recent enough for the flag to be the page's own (see rq_step's busy)
+static int rq_sw_recent(u32 sw_at, u32 now) { return sw_at && now - sw_at < RQ_SW_MS; }
+// ---- stock now-playing: the playback app's own music page over the USB DAC input (flag file stock-nowplaying) -------
+// Off unless the patch's folder holds the flag file "stock-nowplaying" (read once at start for the hook, and at every
+// tick: removing it hides the page within a second). While the USB DAC input plays (current media type 25 AUDIO_IN,
+// input 5), the playback app's ID3V2 view (the page DLNA pushes and Roon use: 636 x 636 cover, title / artist /
+// album, times, progress bar, play state; firmware map 04 section 2.5) is shown over the input's screen and fed from
+// OPPO USB Music: the helper (dac71.sh, np_*) polls GET $SERVER/api/tv/nowplaying while the playback side's
+// $RUN/np/want exists and writes the answer to $RUN/np/np.txt and its cover to $RUN/np/<file>:
+//   np <version>                      changes whenever title / artist / album / cover change
+//   time <elapsed> <duration> <play>  seconds, seconds, 1 playing / 0 paused (counted on here between two reads)
+//   title <text> | artist <text> | album <text>   UTF-8, the rest of the line
+//   cover <file> <url>                a JPEG (baseline) or PNG, named by content; the helper downloads it
+// No np.txt (the server answered 204, or cannot be reached) = nothing of ours plays: the page is not shown.
+#define NP_TEXT 256                // bytes kept of a text line (UTF-8)
+#define NP_WMAX 102                // UTF-16 units handed to the firmware: pb_normal_id3v2_set_text_roon (0x8f6900) caps
+                                   // the length at 103 and copies into a 106-unit stack buffer of which it zeroes 103
+                                   // (memset 0xce): 102 keeps a zero after the text whatever the copy does
+#define NP_COVER_MAX (2u << 20)    // a cover file larger than this is not read
+struct np {
+    u8 ok, play, has_time;
+    u32 el, du;
+    char ver[40], cover[40];
+    char title[NP_TEXT], artist[NP_TEXT], album[NP_TEXT];
+};
+static void np_rest(const char *q, const char *e, char *d)   // the rest of a line (printable), not cut in a sequence
+{
+    while (q < e && (*q == ' ' || *q == '\t')) q++;
+    u32 k = 0;
+    for (; q < e && k + 1 < NP_TEXT; q++) if ((u8)*q >= 0x20 && (u8)*q != 0x7f) d[k++] = *q;
+    if (k && (u8)d[k - 1] >= 0x80) {                         // a sequence cut at the end: dropped whole
+        u32 j = k - 1;
+        while (j && ((u8)d[j] & 0xc0) == 0x80) j--;
+        u32 need = (u8)d[j] >= 0xf0 ? 4 : (u8)d[j] >= 0xe0 ? 3 : (u8)d[j] >= 0xc0 ? 2 : 1;
+        if (k - j < need) k = j;
+    }
+    d[k] = 0;
+}
+static int np_file_ok(const char *f)            // a cover file name: 1..39 of A-Za-z0-9._-, no ".."
+{
+    u32 n = 0;
+    for (; f[n]; n++) {
+        char c = f[n];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-')) return 0;
+        if (c == '.' && f[n + 1] == '.') return 0;
+    }
+    return n > 0 && n < 40;
+}
+static int parse_np(const char *buf, struct np *n)
+{
+    char t[4][40];
+    memset(n, 0, sizeof(*n));
+    for (const char *p = buf; *p; ) {
+        const char *e = p;
+        while (*e && *e != '\n') e++;
+        const char *q = tok(p, e, t[0], sizeof(t[0]));
+        if (!scmp(t[0], "title")) np_rest(q, e, n->title);
+        else if (!scmp(t[0], "artist")) np_rest(q, e, n->artist);
+        else if (!scmp(t[0], "album")) np_rest(q, e, n->album);
+        else {
+            for (u32 k = 1; k < 4; k++) q = tok(q, e, t[k], sizeof(t[k]));
+            if (!scmp(t[0], "np")) { for (u32 k = 0; k < sizeof(n->ver); k++) n->ver[k] = t[1][k]; }
+            else if (!scmp(t[0], "time") && t[3][0]) { n->el = atou(t[1]); n->du = atou(t[2]); n->play = t[3][0] == '1'; n->has_time = 1; }
+            else if (!scmp(t[0], "cover") && np_file_ok(t[1])) { for (u32 k = 0; k < sizeof(n->cover); k++) n->cover[k] = t[1][k]; }
+        }
+        p = *e ? e + 1 : e;
+    }
+    if (n->du && n->el > n->du) n->el = n->du;
+    n->ok = n->ver[0] && n->has_time && (n->title[0] || n->artist[0] || n->album[0]);
+    return n->ok;
+}
+// UTF-8 -> UTF-16 for the firmware's text setter (is_w2s = 1): BMP only (anything else, or a bad sequence, U+FFFD), at
+// most NP_WMAX units, zero-terminated (d holds NP_WMAX + 1); returns the units
+static u32 np_w16(u16 *d, const char *s)
+{
+    u32 k = 0;
+    while (*s && k < NP_WMAX) {
+        u32 c = (u8)*s++;
+        if (c >= 0xf0) { c = 0xfffd; while (((u8)*s & 0xc0) == 0x80) s++; }
+        else if (c >= 0xe0) { if (((u8)s[0] & 0xc0) == 0x80 && ((u8)s[1] & 0xc0) == 0x80) { c = (c & 0x0f) << 12 | ((u8)s[0] & 0x3fu) << 6 | ((u8)s[1] & 0x3fu); s += 2; } else c = 0xfffd; }
+        else if (c >= 0xc0) { if (((u8)s[0] & 0xc0) == 0x80) { c = (c & 0x1f) << 6 | ((u8)s[0] & 0x3fu); s++; } else c = 0xfffd; }
+        else if (c >= 0x80) c = 0xfffd;
+        d[k++] = (u16)c;
+    }
+    d[k] = 0;
+    return k;
+}
+// What one tick does (the playback app's thread): shown = our page is up; enabled = the flag file is there; input =
+// the USB DAC input is the current media; roon = Roon's own now-playing flag (0x134e509) is set; data = np.txt is
+// valid. NPA_DROP: Roon's stub took the same view over (it calls 0x949f0c from its own thread): forgotten without
+// any call, the view and its cover are Roon's now.
+enum { NPA_NONE, NPA_SHOW, NPA_UPDATE, NPA_HIDE, NPA_DROP };
+static int np_step(int shown, int enabled, int input, int roon, int data)
+{
+    if (roon) return shown ? NPA_DROP : NPA_NONE;
+    int want = enabled && input && data;
+    if (!shown) return want ? NPA_SHOW : NPA_NONE;
+    return want ? NPA_UPDATE : NPA_HIDE;
+}
+static int np_wanted(int enabled, int input, int roon) { return enabled && input && !roon; }   // the helper polls
+// The page's clock: counted on here every second while playing; np.txt's time taken when it differs by more than 2 s,
+// or when play / duration change (fresh: np.txt's time line differs from the one seen last)
+struct npclk { u32 el, du, play; };
+static void np_clock(struct npclk *c, const struct np *n, int fresh, u32 secs)
+{
+    if (c->play) { c->el += secs; if (c->du && c->el > c->du) c->el = c->du; }
+    if (!fresh) return;
+    i32 d = (i32)n->el - (i32)c->el;
+    if (d > 2 || d < -2 || n->play != c->play || n->du != c->du) { c->el = n->el; c->du = n->du; c->play = n->play; }
+}
+// The cover: bytes the firmware decodes itself (pb_normal_id3v2_set_image 0x8f7ae8: JPEG, or PNG by its magic, from
+// 0x19afa60 / length 0x19afa64; it reads the first 4 and the last 2 bytes first). The buffer comes from x_mem_alloc
+// and is the firmware's once given: pb_aud_normal_free_id3v2_info (0xaf0b10) frees it with x_mem_free (at the next
+// cover, on hide, or in the firmware's own file / DLNA playback); the patch keeps no pointer to it.
+static int np_cover_ok(const u8 *b, u32 n)
+{
+    if (n < 16 || n > NP_COVER_MAX) return 0;
+    if (b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff) return 1;
+    return b[0] == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G' && b[4] == 0x0d && b[5] == 0x0a && b[6] == 0x1a && b[7] == 0x0a;
+}
+// the old one freed by the firmware's own function, then ours in its place (as Roon's 0x949e5c does)
+static void np_cover_give(volatile u32 *pic, volatile u32 *len, u32 buf, u32 n, void (*free_info)(void))
+{
+    free_info();
+    *pic = buf; *len = n;
+}
+// the picture now in 0x19afa60 is still the one the patch gave (an address compared, never used): only then does the
+// patch have the firmware free it (on hide); a picture the firmware put there since is the firmware's
+static int np_ours(u32 pic, u32 gave) { return gave && pic == gave; }
+// The keys the page takes on the USB DAC input (the codes of map 04 section 2.8 that only show the "forbidden" icon
+// there): the arrows, OK, play / pause, next / previous and the colour keys; the words of scene.md's key list. STOP,
+// RETURN, DISPLAY, PAGE UP / DOWN and every other key stay the firmware's.
+static const char *np_keyword(u32 k)
+{
+    static const char *const ar[4] = { "left", "right", "up", "down" };
+    if (k >= 0x3f000 && k <= 0x3f003) return ar[k - 0x3f000];
+    switch (k) {
+    case 0x4f000: return "ok";
+    case 0x9f000: case 0x9f001: case 0x9f00d: return "toggle";
+    case 0x9f005: return "next";
+    case 0x9f006: return "prev";
+    case 0xbf000: return "red";
+    case 0xbf001: return "green";
+    case 0xbf002: return "yellow";
+    case 0xbf003: return "blue";
+    }
+    return 0;
+}
+// The playback app's thread argument copy (the 0x34 bytes app_main_loop 0xb6aeb0 reads its callbacks from at every
+// message: +0x00 init, +0x04 exit, +0x08 pause, +0x0c resume, +0x10 message handler) must hold the callbacks
+// playback_app_register (0x8be484, its literals 0x8be534..0x8be544) gives the application manager, else nothing is
+// written. The exit (+0x04) as read on the player (patch 1.5.3: the copy found by aee_copy_find below).
+static int np_rec_ok(const volatile u32 *f, u32 ours)
+{
+    return f[0] == 0x008bdffdu && f[1] == 0x008be261u && f[2] == 0x008bd42du && f[3] == 0x008bd2edu &&
+           (f[4] == 0x008bd715u || f[4] == ours);
+}
+// An AEE app's thread argument copy, by the pointers the firmware keeps (verified in its code; not heap adjacency:
+// the playback app's copy is not at its object + 0xc0, read on the player, 1.5.2). handle -> the AEE app object
+// (handle_get_type_obj, type 0x5c0 / 0x5c1, checked by the caller; aee_app_thread_create 0x6dd958: +0x04 the handle
+// 0x6ddaa0, +0x10 the message queue 0x6de510 (c_app_send_msg's, 0x6de498), +0x14 the OSAI thread record, stored by
+// x_thread_create at 0x77f0e8) -> the thread record (calloc(0x87 + 0x10) 0x77ef44, never freed while the thread runs:
+// +0x74 the entry 0x6dd524, +0x7c the argument's size 0x10, +0x80 the argument, copied there 0x77f1e8 and passed to
+// the entry 0x77ead8) = {object, handle, app_main_loop 0xb6aeb0, copy} -> the copy (malloc(0x34) 0x6ddac8, filled
+// 0x6ddae0 from what x_app_start 0xb6b28c builds: the five callbacks, +0x14 the queue, +0x18 its buffer, +0x1c the
+// size, +0x20 the name), app_main_loop's 2nd argument (0x6dd590), freed only when the thread ends (0x6dd59c).
+// Each pointer is read only once the structure it is in has passed its checks. rd(a): a word of the player's memory.
+// Returns the copy, or the step that refused (1 object, 2 record pointer, 3 record, 4 its argument, 5 copy pointer,
+// 6 queue cross-check: always below 0x10000).
+typedef u32 (*rd_fn)(u32);
+static int aee_ptr(u32 p) { return p >= 0x10000 && !(p & 3); }
+static u32 aee_copy_find(rd_fn rd, u32 h, u32 obj)
+{
+    if (!aee_ptr(obj) || rd(obj + 4) != h) return 1;
+    u32 t = rd(obj + 0x14);
+    if (!aee_ptr(t)) return 2;
+    if (rd(t + 0x74) != 0x006dd524u || rd(t + 0x7c) != 0x10) return 3;
+    if (rd(t + 0x80) != obj || rd(t + 0x84) != h || rd(t + 0x88) != 0x00b6aeb0u) return 4;
+    u32 c = rd(t + 0x8c);
+    if (!aee_ptr(c)) return 5;
+    if (rd(c + 0x14) != rd(obj + 0x10)) return 6;
+    return c;
+}

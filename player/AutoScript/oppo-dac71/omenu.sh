@@ -5,16 +5,24 @@
 # category), unless tile.off is there.
 # With bootmsg.off absent (Setup row "Boot Message"), a short message in the middle of the Home menu at start-up
 # ("OPPO Music · patch <version>"), when the helper asks for it (dac71.sh, after oppo-dv-mkv's own boot message).
-# usage: sh omenu.sh on | off | status | check | tile on | tile off | bootmsg
+# With omusic-app.on (off by default; for supervised tries), OPPO Music is also registered as an application of the
+# player's own, OMUSIC, and the tile's OK opens it instead: the same TV page, in OMUSIC's own thread and screen. With
+# the flag file stock-nowplaying (off by default), the player's own music page (the playback app's ID3V2 view) is shown
+# over the USB DAC input's screen with what OPPO USB Music plays; removing the file hides it within a second and the
+# next start does not hook anything for it. The two flags are independent.
+# usage: sh omenu.sh on | off | status | check | tile on | tile off | app on | app off | bootmsg
 #   on      load it now (dac71.sh does at every start, unless menu.off is there); removes menu.off
 #   off     from the next start on, no row (creates menu.off; the row in memory stays until then)
 #   status  what the loaded menu says (status 2 = on; tile 2 = the Home tile on, 0 = not wanted)
 #   check   is the running player program one the menu knows (reads only the program file)
 #   tile on | tile off   the Home tile from the next start on, or not (removes / creates tile.off)
+#   app on | app off     the OMUSIC application from the next start on, or not (creates / removes omusic-app.on)
 #   bootmsg the loaded menu shows its boot message now (once the Home menu is up, for 5 s; only once per start)
 # How: a 172-byte loader stub goes to the unused end of the player program's .bss page (0x1b0ec00); while a request is
 # pending, the program's nanosleep import (GOT 0x11d8b44, called only by x_thread_delay) points at it, and the first
-# thread that comes through maps 128 KiB RWX at 0x1b40000 and runs the menu's init; the slot is put back right after.
+# thread that comes through maps 192 KiB RWX at 0x1b40000 (to 0x1b70000: 64 KiB stay free before oppo-dv-mkv's
+# 0x1b80000; refused, nothing loaded, when any of it is in use or mmap puts it elsewhere) and runs the menu's init; the
+# slot is put back right after.
 # The init only hooks Setup's message handler and sends Setup a message: the row goes in in Setup's own thread
 # (with the Home tile: also the media centre's message handler and a message to it, for the tile in its thread).
 # With oppo-dv-mkv's Setup > Extras page installed, the menu waits for it first and goes after it (Extras's own code
@@ -25,7 +33,7 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
 case "$0" in */*) D=${0%/*} ;; *) D=. ;; esac; D=$(cd "$D" && pwd)
 CMD=$1; PROC=${OMENU_PROC:-/proc}; UB=${OMENU_UBI:-/mnt/ubi_boot}; LIMIT=${OMENU_WAIT:-240}
 LBIN=${OMENU_LBIN:-$D/omload.bin}; MBIN=${OMENU_MBIN:-$D/omenu.bin}
-XL=$((0x1b0ec00)); XLEND=$((0x1b0f000)); XM=$((0x1b40000)); XMLEN=$((0x20000)); GOT=$((0x11d8b44))
+XL=$((0x1b0ec00)); XLEND=$((0x1b0f000)); XM=$((0x1b40000)); XMLEN=$((0x30000)); GOT=$((0x11d8b44))
 XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
 # fingerprints (file offset:length:md5 of the running program; player/omenu/fp.py): the ELF and program headers
 # (the .bss end), the WGL / app calls used, the menu library, Setup's category list (creation, descriptor, callbacks
@@ -46,7 +54,16 @@ XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
 # their init, the audio-in display and its text setters and slide, the app's pause and resume of its root, the
 # application manager's pause before a resume, WGL's lock); RETURN at Setup's top level (its LEFT layer, the lists
 # under the category list); for the boot message: the media centre's app name, its full-screen frame and tile row as
-# created, the misc view's tip popup frame (where oppo-dv-mkv's boot message shows) as created
+# created, the misc view's tip popup frame (where oppo-dv-mkv's boot message shows) as created; for OMUSIC (only with omusic-app.on): the registration and
+# its checks, the AMB request, the AM's start, resume, system keys and its own record, remove from stack, the AEE app
+# object and handle grab (the budget read), the app loop, x_thread_create, the UI app's init calls (WGL client, delay
+# tolerance, screen, plane, reorder, canvas, colour mode, dispatch), AUD_MENU's record, init and WGL callback (the
+# model), the screen saver's message to the active app, a frame's background colour; for the stock now-playing page
+# (used only with the flag file stock-nowplaying, checked always): the playback app's registration, init and message
+# handler and its literals, the AEE app thread's creation (x_app_start's argument, the AEE object, the OSAI thread
+# record, the argument copy, the thread entry: the copy found by pointers), the current media type, Roon's flag,
+# Roon's now-playing show / exit (the model) and the ID3V2 view functions they and the patch call, the id3 picture's
+# free and the allocator, the screen saver message, the front display command, the audio input's key procs
 FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea707bb462c
 0x7384cc:4:8f8864c066528789a4678b5e9b1c5cc9 0x7382f0:4:964b9281e740bbf5bb9145d1fc2dd711
 0x7383c8:4:9655881e40ea182bd58d3ab3532ed5fb 0x7384d0:4:0c13236aaac518a395f048427147d4cc
@@ -113,10 +130,46 @@ FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea
 0x7a0cb2:550:5abef3f3c994854eff2447115f1096dd 0x79f500:84:03e1f83418a257a310ec60cf20c7483f
 0x6b80b4:64:eebeffaa9b14c1d5db9efe1d9eb95217 0x6aeec4:36:adb40b5456a143df1f56062f73d627b1
 0x81c4e2:56:93fbcb9c7e4d0e1f6b0790cb8a8c705d 0x81c6b4:36:3166d27f8d7636fa633b0ee936ee4409
-0x7a3e08:136:731882279debd4d7d4aa7c10b1a402b4 0xfafac3:7:c6d9f51e1a20e6fa6c04045518d172a1
+0x7a3e08:136:731882279debd4d7d4aa7c10b1a402b4 0x7a2450:296:0099434e91854c67aa4b9b8494db2546
+0x7a21e4:124:89dac7d46fd586a7007b6f157afec489 0x7a2292:54:d86e84ac0e87af8fb15584c0b79c4690
+0x7a2640:38:4748e4003d4597f347edfc209efd9240 0x7a21bc:34:3ccdf0f074225eaa0033bcd8e50e75df
+0x79f798:426:511214b1fc93a834402b42c158e3d08b 0x7a0b78:128:e7ddff90cc3454d93b31859d480eb6f4
+0x7a1ea4:142:93f9a4020b17d4a335d1c83a784604eb 0x79ff50:64:ea9d836ea31df1064c4098157c0556c6
+0x6d5960:160:b001ba4dffaf646d53dc039a0e32140c 0x6d5cc8:136:93876e69078aa5596a7cea201c77d8cb
+0xb63650:144:bec5fab7228d0b350a9740dea850494a 0xb631cc:96:cc7a5f6848714149dd7f3685b19a407a
+0xb62eb0:708:76422ee8af8a73479d9c67b712672138 0x776e9c:256:7edd183763c4cc739b424f4999bce5d9
+0x776a80:188:15d32b77036cd3c33ba2f038dfb48d56 0x7382f4:192:377ec1fde4ec65acf6ec5aa2de336cef
+0x6b4928:64:14fada268301ed9ddad4cab829dabf31 0x7384bc:4:63181c54556a982fc98a3950c66217cb
+0x6b6f9c:64:1c196514f2544a532ed8e32c951814cb 0x738234:4:0ed969432297ed6e68d3344d65f3cda3
+0x6b77cc:64:e24cd31b7f7bca4eb028c12c4bfc8dde 0x738240:4:a9559554b9443aa3672ac8edd7b693c1
+0x6b29e4:64:3f2cbb7b38d5fc5c12124812a6bef323 0x7384b0:4:11b15ee7a96f5bf84487eca08f1444ce
+0x6b6718:64:5933d51e2aa51f383931973518f8a781 0x6f4b68:120:e12d00fccc60ae8d8eb77de2359e1253
+0x6f4bf0:112:b2059aaa04fd64361359df46042a908b 0x6f4c64:4:b117d2ffabd58ee600b244e0086ec828
+0x4c94e8:8:fc76320dff78a82b845c08bd10ede0bd 0xa85d3c:162:9d77e949ef21ef448a85b3fd4643cab2
+0xa852cc:176:0b21eb7370f9480bf9d41d7557908fdf 0xa85888:46:440fbd5172bdeb2a1b6f5d9150f6958b
+0xa4d288:256:352436ed6b03fa8ea28c9a22deda3ecd 0x63bce0:64:7897179e741d786df63d7236b9b26f13
+0x8b6484:166:d44021c23fddc4ba6c991b7a30e50938 0x8b652c:44:f6fff60e71ed96c9c2b237f232f8e444
+0xb6322c:372:415d85500404cccbe56cd88a7b261ae2 0x6d5a00:356:387ae730add8b43ff0f69faa3b80d148
+0x6d6498:140:fe1f4e89ff881e99d697910ae09e2355 0x6d5524:152:1fb675f8d2ca3040f63426cca93543da
+0x7770a0:80:dc697f6ad7467f4561929ea2c649505f 0x7771e0:20:f631f5e42a02214fe32b5418b26e990f
+0x8b5ffc:488:0cc52def029da1cdbb74da21c874d19c 0x8b5714:1808:fcfc33a28ceca251d73936466c41d13b
+0x908620:48:302a7e919a9519c6f434543a441329d2 0x9415d4:8:124081aa9dd08de4f536c0c6193ac054
+0x941f0c:268:16748eef3095d744bdb96167806725af 0x941874:1440:1e4f3de2688a65745b9e88e160ec5956
+0x941e5c:80:98bdcd6369a0183124ab8392c14f6056 0x8ee900:964:5c244fc515ad307a4c8ea4d9cf626b2e
+0x8efae8:672:66d6caebd986a2b3d50434dc7fe73120 0x8ee804:10:2b8603559b85683402ffc601c67f1ac0
+0x90ad84:190:0534cce0a2a4992a5026dee771167bd9 0x8f2e48:154:d1e516256aee63d62e57b18c4e436f30
+0x8e86a8:134:54e6406400209a84dc9ec764e98ab213 0x8ee680:218:2d8ac9a2dee86e88834879899fbdf5b1
+0xae8b10:44:f7d65b5e46554fda2fbc1317a7720606 0x778d78:24:1f10b3cb558b8fb5f707eb2a94928695
+0x8d4234:92:1216d756647885a1156b4a02710c89cb 0x7d54c4:64:7b89e00703b7851437f69eef45a43cfb
+0xb14324:68:8ae4f01492aa2f12623589af8e93221a 0xb39328:332:35aa8b9366b1560877658c4676e52013
+0xaec8c6:10:46f7995f129fcf91d346f44af91635b0 0xfafac3:7:c6d9f51e1a20e6fa6c04045518d172a1
 0x964b40:92:67154e3249d6a79d06eb1ba23ef782f1 0x964d18:4:c9c8a7baddf90bfe5bd30bd0b6c3919d
 0x964f40:36:fc7b99845b85d3c07dfbee0fd3537c62 0x96502c:4:19ac72b0f910b63d47fb8d676884dba5
-0x80bcd0:80:6eb332c5acfaee06e6ce85e0919acc6c 0x80bdd0:4:a6aa121f075f6e571d56c86bad099603"
+0x80bcd0:80:6eb332c5acfaee06e6ce85e0919acc6c 0x80bdd0:4:a6aa121f075f6e571d56c86bad099603
+0x778af4:116:7f6c098e0a20298b4bcc812f7a13a5b4 0x778b68:16:5a0553b68ca6d909bf3b3482e44e4af8
+0x6b77cc:776:a1586de87064068a805bbd90933cc622 0x7a2268:42:6ee7fa918ff377e6be2865b6b0bebaa4
+0x7a0fc4:434:2dffddc50e8cc069857774c70817a352 0x79f22c:102:41dc43bd80390b0fc95d8e77dc15a11a
+0x8d98c8:96:f4e6e4948fa5fa3179a2a3b056d555c2"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 case "$CMD" in
@@ -126,8 +179,13 @@ tile) case "$2" in
   on) rm -f $D/tile.off && sync && log "tile on: the Home tile from the next start (when OPPO USB Music installed the patch: menu.conf app=music)"; exit 0;;
   *) log "usage: sh omenu.sh tile on | tile off"; exit 2;;
   esac;;
+app) case "$2" in
+  on) touch $D/omusic-app.on && sync && log "app on: OMUSIC registered from the next start (the Home tile's OK opens it; sh omenu.sh app off to go back)"; exit 0;;
+  off) rm -f $D/omusic-app.on && sync && log "app off: no OMUSIC from the next start (the tile opens the page in Setup again)"; exit 0;;
+  *) log "usage: sh omenu.sh app on | app off | bootmsg"; exit 2;;
+  esac;;
 on|status|check|reopen|bootmsg) ;;
-*) log "usage: sh omenu.sh on | off | status | check | reopen [0|1] | tile on | tile off | bootmsg"; exit 2;;
+*) log "usage: sh omenu.sh on | off | status | check | reopen [0|1] | tile on | tile off | app on | app off | bootmsg"; exit 2;;
 esac
 P=${OMENU_PID:-$(pid)}
 # at start the patch runs before the player program (the boot chain starts it later): wait for it, within the limit
@@ -142,7 +200,9 @@ rd32(){ dd if=$M bs=4 skip=$(($1 / 4)) count=1 2>/dev/null | hexdump -v -e '1/4 
 wr32(){ v=$2; printf "\\$(printf %03o $((v & 255)))\\$(printf %03o $((v >> 8 & 255)))\\$(printf %03o $((v >> 16 & 255)))\\$(printf %03o $((v >> 24 & 255)))" \
         | dd of=$M bs=4 seek=$(($1 / 4)) count=1 conv=notrunc 2>/dev/null; }   # one aligned 4-byte write
 # reopen [1|0]: the TV page opens when Setup is next resumed (the helper, after a playback the page started
-# switched the player to its USB input). A header word only: no fingerprint check, the menu's own header is checked.
+# switched the player to its USB input; with omusic-app.on also after one from the phone while the page was closed:
+# dac71.sh's reopen poller, patch 1.5.7; from 1.5.9 the menu's own reopen watch then opens OMUSIC by itself, no key).
+# A header word only: no fingerprint check, the menu's own header is checked.
 if [ "$CMD" = reopen ]; then
   [ "$(rd32 $XM)" = 1431194959 ] && [ "$(rd32 $((XM + 4)))" -ge 4 ] || { log "reopen: no TV page loaded"; exit 1; }
   wr32 $((XM + 232)) ${2:-1}; exit 0
@@ -201,7 +261,44 @@ pfst(){ [ "$(rd32 $((XM + 4)))" -ge 9 ] || return 0
   echo " scene $(rd32 $((XM + 264)))/$(rd32 $((XM + 268)))/$(rd32 $((XM + 272)))" \
        "decoded $(rd32 $((XM + 280))) in $(rd32 $((XM + 276))) max $(rd32 $((XM + 284))) batches $(rd32 $((XM + 308)))" \
        "hits $(rd32 $((XM + 292))) waited $(rd32 $((XM + 296))) done $(rd32 $((XM + 288)))" \
-       "cache $(rd32 $((XM + 300)))/$(rd32 $((XM + 304)))K helper $(sed -n 1p ${DAC71_RUN:-/tmp/oppo-dac71}/tv/timing 2>/dev/null | tr -cd ' a-z0-9')$(bmst)"; }
+       "cache $(rd32 $((XM + 300)))/$(rd32 $((XM + 304)))K helper $(sed -n 1p ${DAC71_RUN:-/tmp/oppo-dac71}/tv/timing 2>/dev/null | tr -cd ' a-z0-9')$(bmst)$(apst)$(npst)"; }
+# OMUSIC (version 12, +332..+400): app 0 off / 1 waiting / 2 registered / 3 refused, its error; app_mngr's handles left /
+# their low mark / apps before us, the registration's result; init runs / its error; resumes, pauses, messages, keys,
+# RETURN, system keys / HOME, screen saver, tile opens / fallbacks to the page
+apst(){ [ "$(rd32 $((XM + 4)))" -ge 12 ] || return 0
+  echo " app $(rd32 $((XM + 332))) err $(sgn $(rd32 $((XM + 336)))) handles $(rd32 $((XM + 340)))/$(rd32 $((XM + 344)))" \
+       "apps $(rd32 $((XM + 348))) reg $(sgn $(rd32 $((XM + 352)))) init $(rd32 $((XM + 356)))/$(sgn $(rd32 $((XM + 360))))" \
+       "resumes $(rd32 $((XM + 364))) pauses $(rd32 $((XM + 368))) msgs $(rd32 $((XM + 372))) keys $(rd32 $((XM + 376)))" \
+       "backs $(rd32 $((XM + 380))) syskeys $(rd32 $((XM + 384)))/$(rd32 $((XM + 388))) savers $(rd32 $((XM + 392)))" \
+       "opens $(rd32 $((XM + 396))) fallbacks $(rd32 $((XM + 400)))"; }
+# stock now-playing (version 12, +404..+452): np 0 not wanted (no flag file at start) / 1 waiting / 2 on / 3 failed,
+# its error, shown now, shows / hides / drops to Roon, track texts, covers given / last cover error, the image's last
+# result, keys, ticks; the firmware's audio playback state word 0x19afa74 (2: the elapsed time is not updated, 0x949994)
+npst(){ [ "$(rd32 $((XM + 4)))" -ge 12 ] || return 0
+  echo " np $(rd32 $((XM + 408))) err $(sgn $(rd32 $((XM + 412)))) shown $(rd32 $((XM + 416)))" \
+       "shows $(rd32 $((XM + 420)))/$(rd32 $((XM + 424)))/$(rd32 $((XM + 428))) tracks $(rd32 $((XM + 432)))" \
+       "covers $(rd32 $((XM + 436)))/$(sgn $(rd32 $((XM + 440)))) img $(sgn $(rd32 $((XM + 452)))) keys $(rd32 $((XM + 444))) ticks $(rd32 $((XM + 448)))" \
+       "aud $(rd32 $((0x19afa74)))$(omst)"; }
+# the TV page's host and the page in OMUSIC (version 13, +456..+496): host 0 none yet / 1 Setup / 2 OMUSIC (the tv ...
+# counters above count the page in either); in OMUSIC: opens, scenes, images, key requests, last error (-1..-6 its
+# widgets, -10 the open message, -11 no timer, -20 "setup" refused, -21 "reopen" refused, -22 / -23 below), ticks,
+# held keys' repeats dropped, "setup" (Setup over it), RETURN / "exit", "reopen" (back over the USB input's screen)
+omst(){ [ "$(rd32 $((XM + 4)))" -ge 13 ] || return 0
+  echo " host $(rd32 $((XM + 456))) om opens $(rd32 $((XM + 460))) scenes $(rd32 $((XM + 464))) images $(rd32 $((XM + 468)))" \
+       "keys $(rd32 $((XM + 472))) err $(sgn $(rd32 $((XM + 476)))) ticks $(rd32 $((XM + 480))) stale $(rd32 $((XM + 484)))" \
+       "setups $(rd32 $((XM + 488))) exits $(rd32 $((XM + 492))) reopens $(rd32 $((XM + 496)))$(swst)"; }
+# the switch to the USB audio input under OMUSIC's page (version 14, +500..+508): our pause was the switch's (banner
+# hidden, our resume asked), our resume came, the server's SETUP after it consumed (-22 above: our resume refused)
+swst(){ [ "$(rd32 $((XM + 4)))" -ge 14 ] || return 0
+  echo " switch $(rd32 $((XM + 500))) back $(rd32 $((XM + 504))) eaten $(rd32 $((XM + 508)))$(aust)"; }
+# the reopen watch (version 15, +512..+540; patch 1.5.9: the page closed, a playback from the phone, OMUSIC over the USB
+# input's screen with no key): 0 off / 1 asked / 2 on / 3 failed, its error (-1 message, -2 / -3 timer), OMUSIC asked,
+# refused or expired (-23 above: a_amb_resume_app refused), flags left to the page's own paths, banners hidden before
+# the switch, how the last flag ended (1 asked, 2 refused, 3 resume refused, 4 expired, 5 skipped, 6 cleared first) and
+# the last one's ms from the flag seen to OMUSIC asked
+aust(){ [ "$(rd32 $((XM + 4)))" -ge 15 ] || return 0
+  echo " watch $(rd32 $((XM + 512))) err $(sgn $(rd32 $((XM + 516)))) autos $(rd32 $((XM + 520))) fails $(rd32 $((XM + 524)))" \
+       "skips $(rd32 $((XM + 528))) hides $(rd32 $((XM + 532))) last $(rd32 $((XM + 536))) ms $(rd32 $((XM + 540)))"; }
 uptime_s(){ cut -d. -f1 /proc/uptime; }
 opt(){ [ -f $DV/options.txt ] && tr -d '\r' < $DV/options.txt | grep -v '^[[:space:]]*#' \
   | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z; }

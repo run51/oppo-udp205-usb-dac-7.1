@@ -332,6 +332,15 @@ static void test_input(void)
     a = in_step(IN_EXIT, 3, 1, 0, 0); CHECK(a.stop && a.msg == 0x12 && !a.fail);         // the screen again: HOME / back
     a = in_step(IN_EXIT, 41, 0, 0, 0); CHECK(a.stop && !a.msg && !a.fail);               // quietly
     a = in_step(IN_EXIT, 41, 0, 0, 1); CHECK(a.stop && a.msg == 0x13 && !a.fail);        // a banner still hidden: back
+    // IN_BACK (OMUSIC's pause for the page's switch): a guard only, never Setup, never HOME
+    a = in_step(IN_BACK, 1, 0, 0, 1); CHECK(!a.stop && !a.msg && a.mode == IN_BACK);     // our resume not come yet
+    a = in_step(IN_BACK, 2, 1, 0, 1); CHECK(!a.stop && !a.msg && a.mode == IN_BACK);     // the screen on top: no 0x11
+    a = in_step(IN_BACK, 2, 1, 1, 1); CHECK(!a.stop && !a.msg && a.mode == IN_BACK);     // Setup on top: still waits
+    a = in_step(IN_BACK, 3, 1, 0, 0); CHECK(a.stop && !a.msg && !a.fail);                // banner shown by our resume
+    a = in_step(IN_BACK, 1, 0, 1, 0); CHECK(a.stop && !a.msg && !a.fail);                // ... or by Setup's
+    a = in_step(IN_BACK, 8, 1, 0, 1); CHECK(!a.stop && !a.msg);                          // 2 s: still waiting
+    a = in_step(IN_BACK, 9, 1, 0, 1); CHECK(a.stop && a.msg == 0x13 && !a.fail);         // then the banner back, painted
+    a = in_step(IN_BACK, 9, 0, 0, 0); CHECK(a.stop && !a.msg && !a.fail);
 }
 
 // the TV page: the sample scene (tvsample/scene.txt, the one OPPO USB Music's tests use too), and the edge cases
@@ -552,9 +561,340 @@ static void test_tvcache(void)
     CHECK(batch_more(0, 5000) && batch_more(1, 0) && batch_more(1, TV_BATCH_MS - 1) && !batch_more(1, TV_BATCH_MS));
     CHECK(TV_FAST_MS < 250 && TV_READ_MS >= TV_FAST_MS && IC_N > TV_IMG);
 }
+// The reopen watch (patch 1.5.9): rq_step(state, n, flag, busy, pb_usb, usb_now, pb_top, hid_ours, tried)
+static int rq_is(struct rqact a, u32 st, u32 msg, u32 end) { return a.state == st && a.msg == msg && a.end == end; }
+static void test_rq(void)
+{
+    // no flag: nothing (the timer's usual tick)
+    CHECK(rq_is(rq_step(RQ_IDLE, 1, 0, 0, 1, 1, 1, 0, 0), RQ_IDLE, 0, 0));
+    CHECK(rq_is(rq_step(RQ_IDLE, 1, 0, 0, 0, 0, 0, 1, 1), RQ_IDLE, RQM_SHOW, 0));   // a show of ours not posted: again
+    // the phone's case: the flag with the USB input's screen on top -> OMUSIC asked at the same tick
+    CHECK(rq_is(rq_step(RQ_IDLE, 1, 1, 0, 1, 1, 1, 0, 0), RQ_ASKED, RQM_ACT, 0));
+    // the flag first, the screen not yet (input switched, "playback" still to come): watch, no hide (input USB)
+    CHECK(rq_is(rq_step(RQ_IDLE, 1, 1, 0, 0, 1, 0, 0, 0), RQ_WATCH, 0, 0));
+    CHECK(rq_is(rq_step(RQ_WATCH, 3, 1, 0, 1, 1, 1, 0, 0), RQ_ASKED, RQM_ACT, 0));
+    // the flag before the switch (another input, "playback" not on top): its banner hidden once in advance
+    CHECK(rq_is(rq_step(RQ_IDLE, 1, 1, 0, 0, 0, 0, 0, 0), RQ_WATCH, RQM_HIDE, 0));
+    CHECK(rq_is(rq_step(RQ_WATCH, 2, 1, 0, 0, 0, 0, 0, 1), RQ_WATCH, 0, 0));   // asked once (bars not shown: no retry)
+    CHECK(rq_is(rq_step(RQ_WATCH, 2, 1, 0, 0, 0, 0, 1, 1), RQ_WATCH, 0, 0));   // hidden: waits for the screen
+    CHECK(rq_is(rq_step(RQ_WATCH, 5, 1, 0, 1, 1, 1, 1, 1), RQ_ASKED, RQM_ACT, 0));   // the screen came without banner
+    // ... "playback" on top with another input while our hide holds: shown again at once, still watching
+    CHECK(rq_is(rq_step(RQ_WATCH, 5, 1, 0, 0, 0, 1, 1, 1), RQ_WATCH, RQM_SHOW, 0));
+    CHECK(rq_is(rq_step(RQ_WATCH, 5, 1, 0, 0, 0, 1, 0, 1), RQ_WATCH, 0, 0));   // (not hidden by us: no hide over it)
+    // the page's own flag (OMUSIC on top, its page open, our switch pause): skipped, left to Setup's / +0xd0's path
+    CHECK(rq_is(rq_step(RQ_IDLE, 1, 1, 1, 1, 1, 1, 0, 0), RQ_DONE, 0, RQE_SKIPPED));
+    CHECK(rq_is(rq_step(RQ_WATCH, 4, 1, 1, 0, 0, 0, 1, 1), RQ_DONE, RQM_SHOW, RQE_SKIPPED));   // OMUSIC came meanwhile
+    // no screen within 10 s: expired (a hide of ours shown again)
+    CHECK(rq_is(rq_step(RQ_WATCH, RQ_WATCH_TICKS, 1, 0, 0, 1, 0, 0, 0), RQ_WATCH, 0, 0));
+    CHECK(rq_is(rq_step(RQ_WATCH, RQ_WATCH_TICKS + 1, 1, 0, 0, 1, 0, 0, 0), RQ_DONE, 0, RQE_EXPIRED));
+    CHECK(rq_is(rq_step(RQ_WATCH, RQ_WATCH_TICKS + 1, 1, 0, 0, 0, 0, 1, 1), RQ_DONE, RQM_SHOW, RQE_EXPIRED));
+    CHECK(rq_is(rq_step(RQ_WATCH, RQ_WATCH_TICKS + 1, 1, 0, 1, 1, 1, 0, 0), RQ_ASKED, RQM_ACT, 0));   // the screen wins
+    // ASKED: the media centre's thread decides; nothing more posted; given up after 10 s without its answer
+    CHECK(rq_is(rq_step(RQ_ASKED, 2, 1, 1, 1, 1, 1, 0, 0), RQ_ASKED, 0, 0));
+    CHECK(rq_is(rq_step(RQ_ASKED, RQ_WATCH_TICKS + 1, 1, 0, 1, 1, 1, 0, 0), RQ_DONE, 0, RQE_EXPIRED));
+    // DONE with the flag (refused, skipped, expired): nothing again for that flag; our hide shown after 2 s
+    CHECK(rq_is(rq_step(RQ_DONE, 50, 1, 0, 1, 1, 1, 0, 0), RQ_DONE, 0, 0));
+    CHECK(rq_is(rq_step(RQ_DONE, RQ_SHOW_TICKS - 1, 1, 0, 1, 1, 1, 1, 1), RQ_DONE, 0, 0));
+    CHECK(rq_is(rq_step(RQ_DONE, RQ_SHOW_TICKS, 1, 0, 1, 1, 1, 1, 1), RQ_DONE, RQM_SHOW, 0));
+    // the flag cleared: back to IDLE; after OMUSIC asked (by us), our resume shows a hidden banner: 2 s for it
+    CHECK(rq_is(rq_step(RQ_DONE, 1, 0, 0, 1, 1, 1, 0, 0), RQ_IDLE, 0, 0));
+    CHECK(rq_is(rq_step(RQ_DONE, 1, 0, 0, 1, 1, 1, 1, 1), RQ_DONE, 0, 0));
+    CHECK(rq_is(rq_step(RQ_ASKED, 1, 0, 0, 1, 1, 1, 1, 1), RQ_ASKED, 0, 0));   // (its flag clear seen before its state)
+    CHECK(rq_is(rq_step(RQ_DONE, RQ_SHOW_TICKS, 0, 0, 1, 1, 1, 1, 1), RQ_IDLE, RQM_SHOW, 0));
+    // cleared while watching (Setup's path took it, or the helper's 45 s): IDLE, a hide of ours shown at once
+    CHECK(rq_is(rq_step(RQ_WATCH, 3, 0, 0, 0, 0, 0, 0, 0), RQ_IDLE, 0, RQE_GONE));
+    CHECK(rq_is(rq_step(RQ_WATCH, 3, 0, 0, 0, 0, 0, 1, 1), RQ_IDLE, RQM_SHOW, RQE_GONE));
+    // a switch pause of ours this recent: the flag is the page's (0: none since boot; the clock's wrap)
+    CHECK(rq_sw_recent(1001, 1001) && rq_sw_recent(1001, 1001 + RQ_SW_MS - 1));
+    CHECK(!rq_sw_recent(1001, 1001 + RQ_SW_MS) && !rq_sw_recent(0, 5) && !rq_sw_recent(0, 0));
+    CHECK(rq_sw_recent(0xffffff01u, 100));                             // across the u32 wrap: 355 ms
+}
+// the OMUSIC application: its record passes a_amb_register_app's checks (and the AM's start), the stock records
+// they were copied from pass too, the budget, the keys and the tile's route
+static void test_omapp(void)
+{
+    u8 r[OMA_REC];
+    const u32 cb[5] = { 0x1b40001, 0x1b40101, 0x1b40201, 0x1b40301, 0x1b40401 };
+    oma_record(r, cb, 0x1b40501);
+    CHECK(amb_record_ok(r) == 0);
+    CHECK(!memcmp(r + 8, "OMUSIC", 7) && get32(r, 0x1c) == cb[0] && get32(r, 0x2c) == cb[4] && get32(r, 0xd0) == 0x1b40501);
+    CHECK(get32(r, 0) == 0 && get32(r, 4) == 0 && get32(r, 0xc8) == 0 && get32(r, 0xcc) == 0 && get32(r, 0xd4) == 0);
+    CHECK(get32(r, 0x30) == 0xf && get32(r, 0x34) == 0 && get32(r, 0x38) == 0xa000 && r[0x3c] == 0xaf);
+    CHECK(get16(r, 0x6a) >= 0xf0 && get16(r, 0x68) >= 1 && get16(r, 0x5c) == 1 && get16(r, 0xc0) == 0 && get16(r, 0x5a) == 0x400);
+    // each limit of 0x7aa450 (-2) and of the AM's start (-3)
+    u8 b[OMA_REC];
+    memcpy(b, r, OMA_REC); put32(b, 0x38, 0x19001); CHECK(amb_record_ok(b) == -2);
+    memcpy(b, r, OMA_REC); put32(b, 0x38, 0x19000); CHECK(amb_record_ok(b) == 0);
+    memcpy(b, r, OMA_REC); b[0x3c] = 0x7c; CHECK(amb_record_ok(b) == -2);
+    memcpy(b, r, OMA_REC); put32(b, 0x24, 0); CHECK(amb_record_ok(b) == -2);
+    memcpy(b, r, OMA_REC); b[8] = 0; CHECK(amb_record_ok(b) == -2);
+    memcpy(b, r, OMA_REC); memset(b + 8, 'A', 17); CHECK(amb_record_ok(b) == -2);
+    memcpy(b, r, OMA_REC); put16(b, 0x5a, 0xc01); CHECK(amb_record_ok(b) == -2);
+    memcpy(b, r, OMA_REC); put16(b, 0x6a, 0xc01); CHECK(amb_record_ok(b) == -2);
+    memcpy(b, r, OMA_REC); put16(b, 0x5c, 0x11); CHECK(amb_record_ok(b) == -2);
+    memcpy(b, r, OMA_REC); put32(b, 0x4c, 0x1e00001); CHECK(amb_record_ok(b) == -2);
+    memcpy(b, r, OMA_REC); put32(b, 0x54, 1); CHECK(amb_record_ok(b) == -2);
+    memcpy(b, r, OMA_REC); put16(b, 0x5c, 0); CHECK(amb_record_ok(b) == -3);
+    memcpy(b, r, OMA_REC); put16(b, 0x68, 0); CHECK(amb_record_ok(b) == -3);
+    memcpy(b, r, OMA_REC); put32(b, 0x48, 0xa001); CHECK(amb_record_ok(b) == -3);
+    memcpy(b, r, OMA_REC); put16(b, 0x6a, 0x40); CHECK(amb_record_ok(b) == -3);   // AUD_MENU's: no screen saver
+    // AUD_MENU's own record (0xa8dd3c) passes 0x7aa450's checks; only its message size is below the saver's
+    memset(b, 0, OMA_REC); memcpy(b + 8, "AUD_MENU", 9);
+    for (int i = 0; i < 5; i++) put32(b, 0x1c + 4 * i, 0xa8d000u + (u32)i);
+    put32(b, 0x30, 0xf); put32(b, 0x38, 0x2000); b[0x3c] = 0xb4; put32(b, 0x48, 0xa000); put32(b, 0x4c, 0xa000);
+    put16(b, 0x3e, 0x14); put16(b, 0x5a, 0x80); put16(b, 0x5c, 1); put16(b, 0x5e, 4); put16(b, 0x60, 1);
+    put16(b, 0x62, 0x14); put16(b, 0x64, 0x40); put16(b, 0x68, 0x14); put16(b, 0x6a, 0x40); put16(b, 0xc0, 1);
+    put32(b, 0x70, 0x8f00a); put16(b, 0x74, 2);
+    CHECK(amb_record_ok(b) == -3);
+    put16(b, 0x6a, 0x100); CHECK(amb_record_ok(b) == 0);
+    // the AM's handle budget (32 in all; map 03's estimate today: 6 left, 19 apps)
+    CHECK(oma_budget(6, 6, 19) == 0 && oma_budget(4, 3, 19) == 0);
+    CHECK(oma_budget(3, 3, 19) == -7 && oma_budget(0, 0, 19) == -7);
+    CHECK(oma_budget(33, 0, 19) == -6 && oma_budget(6, 7, 19) == -6 && oma_budget(0xffff, 0xffff, 19) == -6);
+    CHECK(oma_budget(6, 6, 38) == 0 && oma_budget(6, 6, 39) == -8 && oma_budget(6, 6, 40) == -8 && oma_budget(6, 6, 0) == -8);
+    // keys: RETURN down leaves, its up / repeat are dropped, the rest go to the widgets; nothing while paused
+    CHECK(oma_key(0x103, OMA_KEY_RETURN, 0) == OMA_BACK && oma_key(0x104, OMA_KEY_RETURN, 0) == OMA_DROP);
+    CHECK(oma_key(0x105, OMA_KEY_RETURN, 0) == OMA_DROP && oma_key(0x103, OMA_KEY_RETURN, 1) == OMA_DROP);
+    CHECK(oma_key(0x103, 0x4f000, 0) == OMA_DISPATCH && oma_key(0x105, 0x3f003, 0) == OMA_DISPATCH);
+    CHECK(oma_key(0x104, 0x3f000, 0) == OMA_DISPATCH && oma_key(0x111, 0x3f000, 0) == OMA_DROP && oma_key(0x103, 0x3f000, 1) == OMA_DROP);
+    // system keys: not consumed; HOME takes us off the AM's stack
+    int rm = 7;
+    CHECK(oma_syskey(OMA_KEY_HOME, 0, &rm) == 1 && rm == 1);
+    CHECK(oma_syskey(OMA_KEY_SETUP, 0, &rm) == 1 && rm == 0);
+    CHECK(oma_syskey(0x8f000, 0, &rm) == 1 && rm == 0);
+    // ... but the server's SETUP after the switch we came back from (eat): consumed; HOME and POWER never
+    rm = 7; CHECK(oma_syskey(OMA_KEY_SETUP, 1, &rm) == 0 && rm == 0);
+    rm = 7; CHECK(oma_syskey(OMA_KEY_HOME, 1, &rm) == 1 && rm == 1);
+    rm = 7; CHECK(oma_syskey(0x8f000, 1, &rm) == 1 && rm == 0);
+    // the switch to the USB input: our pause with the page open, on the USB input now, not at our last resume
+    CHECK(om_switch_pause(1, 1, 0) == 1);
+    CHECK(!om_switch_pause(0, 1, 0) && !om_switch_pause(1, 0, 0));      // the grey page / another input: as before
+    CHECK(!om_switch_pause(1, 1, 1));                                   // already on it: RETURN, saver, Setup, HOME...
+    // the server's SETUP to consume: only back from that switch, its "reopen" there, within 30 s of our return
+    CHECK(om_eat_setup(OMB_BACK, 1, 0) && om_eat_setup(OMB_BACK, 1, 2500) && om_eat_setup(OMB_BACK, 1, OMB_EAT_MS - 1));
+    CHECK(!om_eat_setup(OMB_BACK, 1, OMB_EAT_MS) && !om_eat_setup(OMB_BACK, 1, 0xfffffff0u));   // late (or clock back)
+    CHECK(!om_eat_setup(OMB_BACK, 0, 100));                             // no "reopen": the user's SETUP
+    CHECK(!om_eat_setup(OMB_ASKED, 1, 100) && !om_eat_setup(0, 1, 100));   // not back yet / no switch
+    // the tile's OK: only registered (2), init not failed; before the first start only with the budget
+    CHECK(oma_route(2, 0, 1, 0, 0, TVH_NONE) == 1 && oma_route(2, 0, 0, 6, 6, TVH_NONE) == 1 && oma_route(2, 0, 0, 3, 3, TVH_NONE) == 0);
+    CHECK(oma_route(0, 0, 1, 6, 6, TVH_NONE) == 0 && oma_route(1, 0, 1, 6, 6, TVH_NONE) == 0 && oma_route(3, 0, 1, 6, 6, TVH_NONE) == 0);
+    CHECK(oma_route(2, -6, 1, 6, 6, TVH_NONE) == 0 && oma_route(2, 0, 0, 40, 6, TVH_NONE) == 0);
+    // ... and not once this boot's page is made of Setup's widgets (a fallback before); OMUSIC's own page: as before
+    CHECK(oma_route(2, 0, 1, 6, 6, TVH_SETUP) == 0 && oma_route(2, 0, 0, 6, 6, TVH_SETUP) == 0);
+    CHECK(oma_route(2, 0, 1, 0, 0, TVH_OMUSIC) == 1 && oma_route(2, -1, 1, 6, 6, TVH_OMUSIC) == 0);
+    // Setup's resume with the server's "reopen" (1.5.8): OMUSIC's page -> reopen; never opened -> first start + reopen
+    CHECK(om_reopen_how(TVH_OMUSIC, 2, 0, 1, 0, 0, 0) == OMR_REOPEN && om_reopen_how(TVH_OMUSIC, 2, 0, 0, 1, 0, 0) == OMR_REOPEN);
+    CHECK(om_reopen_how(TVH_NONE, 2, 0, 0, 0, 6, 6) == OMR_FIRST);      // the 1.5.7 case: registered, not started, budget ok
+    CHECK(om_reopen_how(TVH_NONE, 2, 0, 1, 1, 0, 0) == OMR_FIRST);      // started already (no page yet): no budget needed
+    CHECK(om_reopen_how(TVH_NONE, 2, 0, 0, 1, 6, 6) == OMR_REFUSED);    // budget unreadable: Setup's menu stays
+    CHECK(om_reopen_how(TVH_NONE, 2, 0, 0, 0, 3, 3) == OMR_REFUSED && om_reopen_how(TVH_NONE, 2, 0, 0, 0, 40, 6) == OMR_REFUSED);
+    CHECK(om_reopen_how(TVH_SETUP, 2, 0, 1, 0, 6, 6) == OMR_NONE);      // the page in Setup: its own path
+    CHECK(om_reopen_how(TVH_NONE, 1, 0, 0, 0, 6, 6) == OMR_NONE && om_reopen_how(TVH_NONE, 0, 0, 0, 0, 6, 6) == OMR_NONE);
+    CHECK(om_reopen_how(TVH_NONE, 2, -6, 1, 0, 6, 6) == OMR_NONE);      // init failed: not OMUSIC's
+    test_rq();
+    // off by default: the flag file decides
+    mkdir("/tmp/omenu-test-app", 0755);
+    unlink("/tmp/omenu-test-app/" OMA_FLAG);
+    CHECK(!flag_is("/tmp/omenu-test-app", OMA_FLAG));
+    wfile("/tmp/omenu-test-app/" OMA_FLAG, "");
+    CHECK(flag_is("/tmp/omenu-test-app", OMA_FLAG));
+    unlink("/tmp/omenu-test-app/" OMA_FLAG); rmdir("/tmp/omenu-test-app");
+}
+// the TV page whichever app hosts it: its keys (tv_keyact, the same for Setup's om_key and OMUSIC's process_msg), the
+// host decision Setup's resume follows (om_hosts), the stale repeats OMUSIC drops (key_stale), its requests' names
+static void test_omhost(void)
+{
+    u32 d = 0;
+    // page off: nothing taken (Setup's keys as before), but the up of the key it took down
+    CHECK(tv_keyact(0x103, 0x4f000, 0, &d) == TK_NO && d == 0);
+    CHECK(tv_keyact(0x103, 0x8f001, 1, &d) == TK_NO && d == 0);                 // SETUP (system key): never the page's
+    CHECK(tv_keyact(0x103, 0x10031, 1, &d) == TK_NO);                            // a digit: not the page's
+    CHECK(tv_keyact(0x103, 0x4f000, 1, &d) == TK_KEY && d == 0x4f000);           // OK down: handled, remembered
+    CHECK(tv_keyact(0x105, 0x4f000, 1, &d) == TK_TAKEN && d == 0x4f000);         // OK held: taken, nothing more
+    CHECK(tv_keyact(0x104, 0x4f000, 1, &d) == TK_TAKEN && d == 0);               // its up: taken, forgotten
+    CHECK(tv_keyact(0x103, 0x3f003, 1, &d) == TK_KEY && tv_keyact(0x105, 0x3f003, 1, &d) == TK_KEY);   // DOWN held: moves on
+    CHECK(tv_keyact(0x104, 0x3f003, 1, &d) == TK_TAKEN && d == 0);
+    CHECK(tv_keyact(0x103, 0x9f003, 1, &d) == TK_KEY && d == 0x9f003);           // RETURN closes the page (tv_key)...
+    CHECK(tv_keyact(0x104, 0x9f003, 0, &d) == TK_TAKEN && d == 0);               // ... its up still taken, page off
+    CHECK(tv_keyact(0x104, 0x9f003, 0, &d) == TK_NO);                            // a second up: not ours
+    CHECK(tv_keyact(0x104, 0x3f000, 1, &d) == TK_TAKEN);                         // an up the page did not see down
+    CHECK(tv_keyact(0x105, 0x9f005, 1, &d) == TK_TAKEN && tv_keyact(0x103, 0xbf000, 1, &d) == TK_KEY);   // next held, red
+    // om_hosts: Setup's resume is Setup's own when the page is OMUSIC's, or will be (registered, init not failed, none
+    // made yet); the published behaviour without the flag (app 0) or with the page in Setup
+    CHECK(om_hosts(TVH_OMUSIC, 2, 0) && om_hosts(TVH_NONE, 2, 0));
+    CHECK(!om_hosts(TVH_NONE, 0, 0) && !om_hosts(TVH_SETUP, 0, 0) && !om_hosts(TVH_SETUP, 2, 0));
+    CHECK(!om_hosts(TVH_NONE, 1, 0) && !om_hosts(TVH_NONE, 3, 0) && !om_hosts(TVH_NONE, 2, -6));
+    CHECK(om_hosts(TVH_OMUSIC, 2, -6));                                          // (cannot be: the page needs the init)
+    // key_stale: the firmware's rule, period 1 ms and 10 ms, tolerance 100; repeats only for OMUSIC (KS_RPT)
+    CHECK(!key_stale(0x105, 1000, 1100, 1, 100, KS_RPT) && key_stale(0x105, 1000, 1101, 1, 100, KS_RPT));
+    CHECK(!key_stale(0x105, 100, 110, 10, 100, KS_RPT) && key_stale(0x105, 100, 111, 10, 100, KS_RPT));
+    CHECK(!key_stale(0x103, 1000, 5000, 1, 100, KS_RPT) && key_stale(0x103, 1000, 5000, 1, 100, KS_DOWN | KS_RPT));
+    CHECK(!key_stale(0x104, 1000, 5000, 1, 100, KS_DOWN | KS_RPT));             // ups never (as the firmware)
+    CHECK(!key_stale(0x105, 0, 5000, 1, 100, KS_RPT));                           // tick 0: re-injected, never
+    CHECK(!key_stale(0x105, 1000, 5000, 1, 0xffffffffu, KS_RPT));                // tolerance -1: none
+    CHECK(key_stale(0x105, 0xfffffff0u, 0x54, 1, 100, KS_RPT) == 0 && key_stale(0x105, 0xfffffff0u, 0x55, 1, 100, KS_RPT) == 1);   // wraps
+    // requests: OMUSIC's own seq range and .tmp name, next to Setup's
+    u32 n = 0;
+    CHECK(oma_seq_next(&n) == OMA_SEQ0 + 1 && oma_seq_next(&n) == OMA_SEQ0 + 2);
+    n = OMA_SEQ0 - 1; CHECK(oma_seq_next(&n) == OMA_SEQ0 + 1 && n == 1);         // wraps inside its range
+    const char *run = "/tmp/omenu-test-omreq";
+    mkdir(run, 0755);
+    CHECK(write_req_as(run, OMA_SEQ0 + 7, "tv key ok h0-1", "req.otmp") == 0);
+    CHECK(write_req(run, 7, "status") == 0);
+    char b[64] = { 0 };
+    int fd = open("/tmp/omenu-test-omreq/req.500007", O_RDONLY);
+    CHECK(fd >= 0 && read(fd, b, sizeof(b) - 1) > 0 && !strcmp(b, "tv key ok h0-1\n"));
+    if (fd >= 0) close(fd);
+    CHECK(access("/tmp/omenu-test-omreq/req.000007", F_OK) == 0);
+    CHECK(access("/tmp/omenu-test-omreq/req.otmp", F_OK) != 0 && access("/tmp/omenu-test-omreq/req.tmp", F_OK) != 0);
+    unlink("/tmp/omenu-test-omreq/req.500007"); unlink("/tmp/omenu-test-omreq/req.000007"); rmdir(run);
+}
+// aee_copy_find against a fake player memory (the values of the playback app read on the player, 1.5.2: object
+// 0x4b866620, handle 0xb65c9, queue 0x4b85d850, copy 0x4b85d6d0; the thread record put at object + 0xc0 as inferred):
+// every read outside the fake memory counted, so a refused step must not have read through the pointer it refused
+#define FK_BASE 0x4b85d000u
+#define FK_WORDS 0x3000u
+static u32 fk_mem[FK_WORDS], fk_bad;
+static u32 fk_rd(u32 a)
+{
+    if (a < FK_BASE || a >= FK_BASE + 4 * FK_WORDS || (a & 3)) { fk_bad++; return 0xdeadbeef; }
+    return fk_mem[(a - FK_BASE) / 4];
+}
+static void fk_set(u32 a, u32 v) { fk_mem[(a - FK_BASE) / 4] = v; }
+enum { FK_OBJ = 0x4b866620u, FK_H = 0xb65c9u, FK_T = 0x4b8666e0u, FK_C = 0x4b85d6d0u, FK_Q = 0x4b85d850u };
+static void fk_aee(void)
+{
+    memset(fk_mem, 0, sizeof(fk_mem)); fk_bad = 0;
+    static const u32 cb[5] = { 0x008bdffd, 0x008be261, 0x008bd42d, 0x008bd2ed, 0x008bd715 };
+    fk_set(FK_OBJ + 4, FK_H); fk_set(FK_OBJ + 0x10, FK_Q); fk_set(FK_OBJ + 0x14, FK_T);
+    fk_set(FK_T + 0x74, 0x006dd524); fk_set(FK_T + 0x7c, 0x10);
+    fk_set(FK_T + 0x80, FK_OBJ); fk_set(FK_T + 0x84, FK_H); fk_set(FK_T + 0x88, 0x00b6aeb0); fk_set(FK_T + 0x8c, FK_C);
+    fk_set(FK_C - 4, 0x3d);
+    for (int i = 0; i < 5; i++) fk_set(FK_C + 4 * i, cb[i]);
+    fk_set(FK_C + 0x14, FK_Q); fk_set(FK_C + 0x18, 0x4b85d738); fk_set(FK_C + 0x1c, 0x114);
+}
+static void test_aee_copy(void)
+{
+    fk_aee(); u32 c = aee_copy_find(fk_rd, FK_H, FK_OBJ);
+    CHECK(c == FK_C && !fk_bad && np_rec_ok((const u32 *)&fk_mem[(c - FK_BASE) / 4], 0x1b41235));
+    CHECK(aee_copy_find(fk_rd, FK_H, 0) == 1 && aee_copy_find(fk_rd, FK_H, FK_OBJ + 2) == 1 && !fk_bad);
+    CHECK(aee_copy_find(fk_rd, FK_H + 1, FK_OBJ) == 1 && !fk_bad);                 // not that handle's object
+    fk_set(FK_OBJ + 0x14, 0); CHECK(aee_copy_find(fk_rd, FK_H, FK_OBJ) == 2 && !fk_bad);   // no thread yet
+    fk_set(FK_OBJ + 0x14, 0x8000); CHECK(aee_copy_find(fk_rd, FK_H, FK_OBJ) == 2 && !fk_bad);
+    fk_set(FK_OBJ + 0x14, FK_T + 1); CHECK(aee_copy_find(fk_rd, FK_H, FK_OBJ) == 2 && !fk_bad);
+    fk_aee(); fk_set(FK_T + 0x74, 0x006dd525); CHECK(aee_copy_find(fk_rd, FK_H, FK_OBJ) == 3 && !fk_bad);
+    fk_aee(); fk_set(FK_T + 0x7c, 0x14); CHECK(aee_copy_find(fk_rd, FK_H, FK_OBJ) == 3 && !fk_bad);
+    fk_aee(); fk_set(FK_T + 0x80, FK_OBJ + 0xc0); CHECK(aee_copy_find(fk_rd, FK_H, FK_OBJ) == 4 && !fk_bad);
+    fk_aee(); fk_set(FK_T + 0x84, 0xb65c8); CHECK(aee_copy_find(fk_rd, FK_H, FK_OBJ) == 4 && !fk_bad);
+    fk_aee(); fk_set(FK_T + 0x88, 0x006dd524); CHECK(aee_copy_find(fk_rd, FK_H, FK_OBJ) == 4 && !fk_bad);
+    fk_aee(); fk_set(FK_T + 0x8c, 0); CHECK(aee_copy_find(fk_rd, FK_H, FK_OBJ) == 5 && !fk_bad);
+    fk_aee(); fk_set(FK_T + 0x8c, FK_C + 2); CHECK(aee_copy_find(fk_rd, FK_H, FK_OBJ) == 5 && !fk_bad);
+    fk_aee(); fk_set(FK_C + 0x14, FK_Q + 0x10); CHECK(aee_copy_find(fk_rd, FK_H, FK_OBJ) == 6 && !fk_bad);   // another app's
+    fk_aee(); fk_set(FK_C + 4, 0); c = aee_copy_find(fk_rd, FK_H, FK_OBJ);       // found; the callbacks are np_rec_ok's
+    CHECK(c == FK_C && !np_rec_ok((const u32 *)&fk_mem[(c - FK_BASE) / 4], 0x1b41235));
+    // the copy at object + 0xc0 (as Setup's and the media centre's): found the same way
+    fk_aee(); fk_set(FK_T + 0x8c, FK_OBJ + 0xc0); fk_set(FK_OBJ + 0xc0 + 0x14, FK_Q); fk_set(FK_OBJ + 0x14, FK_OBJ + 0x200);
+    for (u32 k = 0x74; k <= 0x8c; k += 4) fk_set(FK_OBJ + 0x200 + k, fk_rd(FK_T + k));
+    CHECK(aee_copy_find(fk_rd, FK_H, FK_OBJ) == FK_OBJ + 0xc0 && !fk_bad);
+}
+// stock now-playing (omcore.h np_*): np.txt, the texts for the firmware, the show / hide decisions, the clock, the
+// cover's ownership (a fake of the firmware's 0x19afa60 / 0x19afa64 and of pb_aud_normal_free_id3v2_info), the keys
+static u32 fk_pic, fk_len, fk_freed[8], fk_nfree;
+static void fk_free(void) { if (fk_pic) { if (fk_nfree < 8) fk_freed[fk_nfree] = fk_pic; fk_nfree++; fk_pic = 0; fk_len = 0; } }
+static void test_np(void)
+{
+    struct np n;
+    static char b[4096];
+    // np.txt
+    CHECK(parse_np("np v1\ntime 30 200 1\ntitle Ma chanson\nartist L'artiste\nalbum Été\ncover c-12ab.jpg /api/tv/img/c-12ab.jpg\n", &n));
+    CHECK(n.ok && n.play && n.el == 30 && n.du == 200 && !strcmp(n.ver, "v1") && !strcmp(n.title, "Ma chanson"));
+    CHECK(!strcmp(n.artist, "L'artiste") && !strcmp(n.album, "Été") && !strcmp(n.cover, "c-12ab.jpg"));
+    CHECK(!parse_np("np v1\ntitle A\n", &n));                                   // no time line
+    CHECK(!parse_np("time 1 2 1\ntitle A\n", &n));                              // no version
+    CHECK(!parse_np("np v1\ntime 1 2 0\ncover c.jpg /x\n", &n) && !strcmp(n.cover, "c.jpg"));   // no text
+    CHECK(parse_np("np v2\ntime 500 200 0\nalbum X\n", &n) && n.el == 200 && !n.play && !n.cover[0]);   // elapsed <= duration
+    CHECK(parse_np("np v\ntime 1 0 1\ntitle T\ncover ../etc/x /a\n", &n) && !n.cover[0]);
+    CHECK(parse_np("np v\ntime 1 0 1\ntitle T\ncover a/b.jpg /a\n", &n) && !n.cover[0]);
+    CHECK(parse_np("np v\ntime 1 0 1\ntitle T\ncover a..b.jpg /a\n", &n) && !n.cover[0]);
+    CHECK(parse_np("np v\ntime 1 0 1\ntitle   spaced  \n", &n) && !strcmp(n.title, "spaced  "));
+    {   // a title longer than NP_TEXT: cut, never inside a UTF-8 sequence
+        u32 k = 0;
+        k += (u32)sprintf(b, "np v\ntime 0 0 1\ntitle ");
+        for (int i = 0; i < 200; i++) { b[k++] = (char)0xc3; b[k++] = (char)0xa9; }   // 400 bytes of "é"
+        strcpy(b + k, "\n");
+        CHECK(parse_np(b, &n) && strlen(n.title) == NP_TEXT - 2 && ((u8)n.title[NP_TEXT - 3] == 0xa9));
+        k = (u32)sprintf(b, "np v\ntime 0 0 1\ntitle a");
+        for (int i = 0; i < 100; i++) { b[k++] = (char)0xe2; b[k++] = (char)0x82; b[k++] = (char)0xac; }   // "€" x 100
+        strcpy(b + k, "\n");
+        CHECK(parse_np(b, &n) && strlen(n.title) == 253 && (u8)n.title[252] == 0xac);   // 1 + 84 x 3, the 85th cut off
+    }
+    // the texts handed to the firmware (is_w2s = 1): at most NP_WMAX units, under its cap of 103, zero after them
+    u16 w[NP_WMAX + 1];
+    CHECK(NP_WMAX < 103);
+    memset(b, 'x', 150); b[150] = 0;
+    CHECK(np_w16(w, b) == NP_WMAX && w[NP_WMAX] == 0 && w[NP_WMAX - 1] == 'x');
+    CHECK(np_w16(w, "Été") == 3 && w[0] == 0xc9 && w[1] == 't' && w[2] == 0xe9 && w[3] == 0);
+    CHECK(np_w16(w, "a\xf0\x9f\x8e\xb5" "b") == 3 && w[1] == 0xfffd && w[2] == 'b');   // outside the BMP
+    CHECK(np_w16(w, "a\xc3") == 2 && w[1] == 0xfffd);                            // a cut sequence
+    CHECK(np_w16(w, "\x80z") == 2 && w[0] == 0xfffd && w[1] == 'z');
+    CHECK(np_w16(w, "") == 0 && w[0] == 0);
+    { u32 k = 0; for (int i = 0; i < 120; i++) { b[k++] = (char)0xc3; b[k++] = (char)0xa9; } b[k] = 0; CHECK(np_w16(w, b) == NP_WMAX && w[NP_WMAX - 1] == 0xe9); }
+    // show / hide: shown, enabled, input, roon, data
+    CHECK(np_step(0, 1, 1, 0, 1) == NPA_SHOW);
+    CHECK(np_step(0, 0, 1, 0, 1) == NPA_NONE && np_step(0, 1, 0, 0, 1) == NPA_NONE && np_step(0, 1, 1, 0, 0) == NPA_NONE);
+    CHECK(np_step(0, 1, 1, 1, 1) == NPA_NONE);                                  // Roon's page: never over it
+    CHECK(np_step(1, 1, 1, 0, 1) == NPA_UPDATE);
+    CHECK(np_step(1, 0, 1, 0, 1) == NPA_HIDE);                                  // flag file removed
+    CHECK(np_step(1, 1, 0, 0, 1) == NPA_HIDE);                                  // input left or stopped
+    CHECK(np_step(1, 1, 1, 0, 0) == NPA_HIDE);                                  // nothing of ours plays
+    CHECK(np_step(1, 1, 1, 1, 1) == NPA_DROP && np_step(1, 0, 0, 1, 0) == NPA_DROP);   // Roon took the view over
+    CHECK(np_wanted(1, 1, 0) && !np_wanted(0, 1, 0) && !np_wanted(1, 0, 0) && !np_wanted(1, 1, 1));
+    // the clock
+    struct npclk c = { 10, 100, 1 };
+    parse_np("np v\ntime 10 100 1\ntitle T\n", &n);
+    np_clock(&c, &n, 0, 3); CHECK(c.el == 13);                                  // counted on
+    np_clock(&c, &n, 1, 0); CHECK(c.el == 10);                                  // 3 s off: taken from np.txt
+    parse_np("np v\ntime 12 100 1\ntitle T\n", &n);
+    np_clock(&c, &n, 1, 1); CHECK(c.el == 11);                                  // 1 s off: kept (no jumps)
+    parse_np("np v\ntime 12 100 0\ntitle T\n", &n);
+    np_clock(&c, &n, 1, 1); CHECK(c.el == 12 && !c.play);                       // paused: taken
+    np_clock(&c, &n, 0, 5); CHECK(c.el == 12);                                  // paused: not counted
+    c.el = 98; c.play = 1; np_clock(&c, &n, 0, 5); CHECK(c.el == 100);          // never past the duration
+    parse_np("np v\ntime 99 300 1\ntitle T\n", &n);
+    np_clock(&c, &n, 1, 0); CHECK(c.el == 99 && c.du == 300);                   // a new duration: taken
+    // the cover: what the firmware decodes, and who frees it
+    u8 jp[32] = { 0xff, 0xd8, 0xff, 0xe0 }, pn[32] = { 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a }, bad[32] = { 'G', 'I', 'F' };
+    CHECK(np_cover_ok(jp, 32) && np_cover_ok(pn, 32) && !np_cover_ok(bad, 32) && !np_cover_ok(jp, 15));
+    CHECK(!np_cover_ok(jp, NP_COVER_MAX + 1) && np_cover_ok(jp, NP_COVER_MAX));
+    fk_pic = 0x7000; fk_len = 99; fk_nfree = 0;                                 // a picture of the firmware's (DLNA) there
+    np_cover_give(&fk_pic, &fk_len, 0x1000, 500, fk_free);                       // ours: the old one freed by the firmware
+    CHECK(fk_nfree == 1 && fk_freed[0] == 0x7000 && fk_pic == 0x1000 && fk_len == 500);
+    np_cover_give(&fk_pic, &fk_len, 0x2000, 600, fk_free);                       // the next: ours freed, once
+    CHECK(fk_nfree == 2 && fk_freed[1] == 0x1000 && fk_pic == 0x2000 && fk_len == 600);
+    CHECK(np_ours(fk_pic, 0x2000) && !np_ours(fk_pic, 0x1000) && !np_ours(fk_pic, 0) && !np_ours(0, 0));
+    if (np_ours(fk_pic, 0x2000)) fk_free();                                      // hide: ours freed
+    CHECK(fk_nfree == 3 && fk_freed[2] == 0x2000 && !fk_pic && !fk_len);
+    fk_pic = 0x9000;                                                             // the firmware's own picture since
+    if (np_ours(fk_pic, 0x2000)) fk_free();
+    CHECK(fk_nfree == 3 && fk_pic == 0x9000);                                    // left alone
+    // the keys: the free ones only
+    CHECK(!strcmp(np_keyword(0x3f000), "left") && !strcmp(np_keyword(0x3f003), "down") && !strcmp(np_keyword(0x4f000), "ok"));
+    CHECK(!strcmp(np_keyword(0x9f000), "toggle") && !strcmp(np_keyword(0x9f001), "toggle") && !strcmp(np_keyword(0x9f00d), "toggle"));
+    CHECK(!strcmp(np_keyword(0x9f005), "next") && !strcmp(np_keyword(0x9f006), "prev") && !strcmp(np_keyword(0xbf003), "blue"));
+    CHECK(!np_keyword(0x9f002) && !np_keyword(0x9f003) && !np_keyword(0xaf00f) && !np_keyword(0xaf021) && !np_keyword(0x8f002));
+    // the playback app's record: its five callbacks, or ours in the handler's place
+    u32 rec[5] = { 0x008bdffd, 0x008be261, 0x008bd42d, 0x008bd2ed, 0x008bd715 };
+    CHECK(np_rec_ok(rec, 0x1b41235));
+    rec[4] = 0x1b41235; CHECK(np_rec_ok(rec, 0x1b41235));
+    rec[4] = 0x00962f85; CHECK(!np_rec_ok(rec, 0x1b41235));
+    rec[4] = 0x008bd715; rec[2] = 0; CHECK(!np_rec_ok(rec, 0x1b41235));
+    rec[2] = 0x008bd42d; rec[0] = 0x0094ab49; CHECK(!np_rec_ok(rec, 0x1b41235));   // the media centre's init
+    rec[0] = 0x008bdffd; rec[1] = 0; CHECK(!np_rec_ok(rec, 0x1b41235));          // the exit checked too (1.5.3)
+    test_aee_copy();
+}
 int main(void)
 {
-    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache(); test_bootmsg();
+    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache(); test_omapp(); test_omhost(); test_np(); test_bootmsg();
     printf("host tests: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

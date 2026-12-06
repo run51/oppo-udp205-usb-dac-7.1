@@ -1,6 +1,6 @@
 // The player patch's own category in the player's Setup menu (RAM only): "OPPO Music" when OPPO USB Music installed the
-// patch, "USB DAC 7.1" when the OPPO DAC 7.1 app did (menu.conf, written by the installing app). Loaded by
-// omenu.sh into a 64 KiB RWX region (0x1b40000) and started once through the loader stub (omload.c). It adds one
+// patch, "USB DAC 7.1" when the OPPO DAC 7.1 app did (menu.conf, written by the installing app). Loaded by omenu.sh
+// into a 192 KiB RWX region (0x1b40000..0x1b70000) and started once through the loader stub (omload.c). It adds one
 // row to Setup's category list and builds the page behind it with the Setup menu's own widget library (wgl_menu):
 // the same descriptors, columns, option lists and callbacks as Oppo's pages.
 //
@@ -20,6 +20,11 @@
 // At start-up (patch 1.5.1, unless bootmsg.off), a short message in the middle of the Home menu for 5 s, "OPPO Music ·
 // patch 1.5.1" (or "USB DAC 7.1 · ..."), made in the media centre's thread too, once the helper asks for it (after
 // oppo-dv-mkv's own boot message).
+// With the flag file omusic-app.on (off by default): OMUSIC, OPPO Music as an application of the player's own (omapp.h),
+// registered with the application manager from a thread of ours; the tile's OK resumes it instead, and the TV page is
+// then OMUSIC's, made and run in OMUSIC's own thread (patch 1.5.5; "the TV page's host" below).
+// With the flag file stock-nowplaying (absent by default): the playback app's own music page over the USB DAC input,
+// fed with what OPPO USB Music plays (see "stock now-playing" below and in omcore.h).
 // Addresses: RU 65-0131 player program and its jailbreak copies (RU, USA); omenu.sh checks every place it uses.
 typedef unsigned u32;
 typedef unsigned short u16;
@@ -40,7 +45,8 @@ typedef int i32;
 #define MENU_REG  ((int (*)(const void *, u32))0x0066e08c)      /* menu_reg_cb_entries(table, n): ARM */
 #define HIDE_ALL  ((int (*)(void))0x0083f01d)                   /* Setup: hide the page decorations (Thumb) */
 #define LINE      ((int (*)(u32, u32, u32, u32, u32))0x0083f78d) /* Setup: show a category line (level, row, row) */
-#define FRONT_TXT ((void (*)(u32))0x0088adad)                   /* Setup: text for the front display (Thumb) */
+#define FRONT_TXT ((void (*)(u32))0x0088adad)                   /* Setup: speaks an OSD message (text to speech; nothing when
+                                                                    TTS is off), not the front display */
 #define APP_SEND  ((int (*)(u32, u32, const void *, u32, void *, void *))0x00b6b6ec)   /* c_app_send_msg */
 #define HGET_OBJ  ((int (*)(u32, void *))0x00784c48)            /* handle_get_obj */
 #define HTYPE_OBJ ((int (*)(u32, u16 *, u32 *))0x00784ccc)      /* handle_get_type_obj */
@@ -132,7 +138,7 @@ typedef int i32;
 #define WGL_KEY_B 0x105u
 #define WGL_CMD   0x10bu                                         /* c_wgl_do_cmd: proc(h, 0x10b, cmd, {p1, p2}) */
 #define KEY_OK    0x4f000u
-#define KEY_RETURN 0x9f003u                                     /* BTN_RETURN (0x6b5d88's key names; STOP is 0x9f002) */
+#define KEY_RETURN 0x9f003u                                     /* BTN_RETURN (STOP is 0x9f002) */
 
 // ---- the TV page (in Setup's thread): widgets, images decoded from files ------------------------------------------------
 #define DEFPROC   ((int (*)(u32, u32, u32, u32))0x007401dc)     /* c_wgl_default_msg_proc, ARM */
@@ -160,7 +166,8 @@ typedef int i32;
 #define GPU_FLUSH ((int (*)(u32))0x004db944)                    /* x_glib_gpu_flush(ctx): the engine's work done */
 #define CMD_FONT  0x1007fc04u                                   /* text: font (WGL font info) */
 #define CMD_COLOR 0x1007fc02u                                   /* text: colours (2, {1, normal, disabled, highlighted}) */
-#define CMD_ALIGN 0x400f1400u                                   /* text: alignment (0x12 left, 0x22 centre, 0x32 right) */
+#define CMD_ALIGN 0x400f1400u                                   /* text: alignment (0x12 left, 0x22 centre, 0x42 right: the checker at 0x6b27b0
+                                                                    takes 0x11/12/14/21/22/24/41/42/44 only) */
 #define CMD_NOTE  0x10000803u                                   /* as Setup sends after creating a text */
 #define WGL_KEY_UP 0x104u
 
@@ -218,6 +225,8 @@ static i32 sys_unlink(const char *p) { return (i32)sc3(SYS_UNLINK, (u32)p, 0, 0)
 static i32 sys_access(const char *p, int m) { return (i32)sc3(SYS_ACCESS, (u32)p, (u32)m, 0); }
 static i32 sys_mkdir(const char *p, int m) { return (i32)sc3(SYS_MKDIR, (u32)p, (u32)m, 0); }
 static void sys_sync(void) { sc3(SYS_SYNC, 0, 0, 0); }
+#define SYS_LSEEK 19
+static i32 sys_lseek(i32 fd, i32 off, int whence) { return (i32)sc3(SYS_LSEEK, (u32)fd, (u32)off, (u32)whence); }
 #define SYS_GETTIMEOFDAY 78
 #define SYS_CLOCK_GETTIME 263
 
@@ -250,7 +259,10 @@ static u32 now_ms(void)
                                       highlighted (the tile's OK); to the media centre, OM_MSG | 0x10 put the tile in,
                                       | 0x11 the USB audio input's screen is on top (Setup over it), | 0x12 the server's
                                       exit (that screen again: HOME or back), | 0x13 show the input's banner again,
-                                      | 0x14 the boot message's tick */
+                                      | 0x14 the boot message's tick, | 0x15 start the reopen watch, | 0x16 the
+                                      watch: OMUSIC over the USB input's screen, | 0x17 the watch: hide that
+                                      input's banner before its screen comes, | 0x18 the watch: that banner shown
+                                      again (no OMUSIC after it) */
 int om_init(u32 a);
 struct ohdr {
     u32 magic;                     // +0   "OMNU"
@@ -295,15 +307,16 @@ struct ohdr {
     volatile u32 tv_reopen;        // +232 set by the helper (omenu.sh reopen): the next time Setup is resumed (the server
                                    //      sends the SETUP key) it opens the page, as the tile's OK does (a playback the
                                    //      page started switched the player to its USB input, whose own screen closed the
-                                   //      page; HOME there would leave the USB input and stop the sound); cleared when
-                                   //      done, or by the helper after 45 s
+                                   //      page; HOME there would leave the USB input and stop the sound); with OMUSIC
+                                   //      (1.5.9) the page closed, the reopen watch acts on it at once, no key (+512);
+                                   //      cleared when done, or by the helper after 45 s
     volatile i32 tv_input;         // +236 the tile's OK and the USB audio input: 0 not yet, 1 switching (waiting for the
                                    //      input's screen), 2 Setup asked over it, 3 already on it (as before), -1 its
                                    //      screen did not come within 10 s, -2 no USB audio input on this model
     volatile u32 tv_exits;         // +240 the server's "exit": page and USB input left (as HOME)
     volatile u32 tv_setups;        // +244 the server's "setup": Setup's own menu instead of the page
     volatile u32 tv_usbsetup;      // +248 Setup resumed over the USB input (its SETUP key): the page instead of its menu
-    volatile u32 tv_bnhide;        // +252 the tile's OK hid the USB input's banner (its two bars) before the switch
+    volatile u32 tv_bnhide;        // +252 the tile's OK (or OMUSIC's pause for the switch) hid the USB input's banner
     volatile u32 tv_bnshow;        // +256 how it was shown again the last time: 1 Setup resumed over it, 2 Setup not
                                    //      asked or refused, 3 the timer (Setup not on top within 10 s, or our resume
                                    //      hook missing)
@@ -321,24 +334,106 @@ struct ohdr {
     volatile u32 tv_cache_n;       // +300 decoded images kept (templates)
     volatile u32 tv_cache_kb;      // +304 their size, KiB
     volatile u32 tv_batches;       // +308 its decoding batches (one per tick, the page repainted after each)
-    // the boot message (header version 10, patch 1.5.1; omcore.h, bm_step):
+    // the boot message (header version 10, patch 1.5.1; omcore.h, bm_step; same place since):
     volatile u32 bm;               // +312 0 off, 1 armed, 2 asked, 3 on screen, 4 over, 5 dropped, 6 failed
     volatile u32 bm_req;           // +316 set by the helper (omenu.sh bootmsg): show it now (once the Home menu is up)
     volatile i32 bm_err;           // +320 which step failed (its widgets), or 0
     volatile u32 bm_shows;         // +324 times put on screen (twice when a tip came over it)
     volatile u32 bm_end;           // +328 how it ended: 1 its 5 s, 2 the Home menu left, 3 a second tip, 4 no Home
                                    //      menu within 2 min of the request, 5 no request within 5 min
+    // the OMUSIC application (omapp.h, header version 12; all 0 without the flag file omusic-app.on):
+    volatile u32 app;              // +332 0 off (no flag file), 1 the registration thread waits, 2 registered, 3 refused
+    volatile i32 app_err;          // +336 why refused: -2 no Home tile, -3 the tile never came, -4 / -5 app_mngr's AEE
+                                   //      object not found / not it, -6 its counters out of range, -7 too few handles
+                                   //      left, -8 apps table full, -9 the name is taken, -10 our record, -100 + the
+                                   //      thread's error, -200 + a_amb_register_app's
+    volatile u32 app_left;         // +340 app_mngr's AEE handles left when we registered (+0x72 of its object)
+    volatile u32 app_low;          // +344 their lowest since boot (+0x92)
+    volatile u32 app_napps;        // +348 apps registered before us (t_g_am +0x118)
+    volatile i32 app_ret;          // +352 a_amb_register_app's result
+    volatile u32 app_inits;        // +356 our init run by the AM (our first resume starts us)
+    volatile i32 app_init_err;     // +360 which init step failed (-1 WGL client, -3 screen, -4 plane, -5 canvas, -6 root,
+                                   //      -7 background, -8 text), 0 none
+    volatile u32 app_resumes;      // +364 resumed / paused by the AM
+    volatile u32 app_pauses;       // +368
+    volatile u32 app_msgs;         // +372 messages to our process_msg
+    volatile u32 app_keys;         // +376 keys dispatched to our widgets
+    volatile u32 app_backs;        // +380 RETURN: a_amb_pause_app
+    volatile u32 app_syskeys;      // +384 system keys seen by our +0xd0 hook; HOME among them
+    volatile u32 app_homes;        // +388
+    volatile u32 app_savers;       // +392 the screen saver's 0x10240 {4, ...}
+    volatile u32 app_opens;        // +396 the tile's OK resumed OMUSIC
+    volatile u32 app_fallbacks;    // +400 the tile's OK took the page in Setup instead (budget, init failed, resume refused)
+    // stock now-playing (header version 12; only with the flag file stock-nowplaying):
+    u32 prev_pb;                   // +404 the playback app's message handler before ours
+    volatile u32 np;               // +408 0 not wanted (no flag file at start), 1 waiting for the playback thread, 2 on,
+                                   //      3 failed
+    volatile i32 np_err;           // +412 which step failed (negative), or 0
+    volatile u32 np_shown;         // +416 the stock page is up (ours)
+    volatile u32 np_shows;         // +420 times shown
+    volatile u32 np_hides;         // +424 times hidden by us (input left or stopped, no data, flag removed, power off)
+    volatile u32 np_drops;         // +428 times Roon's stub took the view over while it was ours (left to Roon)
+    volatile u32 np_updates;       // +432 new track texts put on it
+    volatile u32 np_covers;        // +436 covers given to the firmware
+    volatile i32 np_cover_err;     // +440 last cover error: -1 open, -2 size, -3 x_mem_alloc, -4 read, -5 not JPEG / PNG
+    volatile u32 np_keys;          // +444 keys taken and sent to the server
+    volatile u32 np_ticks;         // +448 ticks handled in the playback thread
+    volatile i32 np_img;           // +452 pb_normal_id3v2_set_image's last result (0 ok; negative: the image library's)
+    // the TV page's host and the page in OMUSIC (header version 13, patch 1.5.5; the tv_* counters above count the page
+    // whichever app hosts it):
+    volatile u32 tv_host;          // +456 the app whose widgets the page is made of, this boot: 0 none yet, 1 Setup, 2 OMUSIC
+    volatile u32 om_opens;         // +460 the page opened in OMUSIC (at each of its resumes)
+    volatile u32 om_scenes;        // +464 scenes applied there
+    volatile u32 om_imgs;          // +468 images decoded there
+    volatile u32 om_keys;          // +472 key requests to the server from there ("tv key ...")
+    volatile i32 om_err;           // +476 last error: -1..-6 the page's widgets (tv_build's step), -10 the open message
+                                   //      not posted (the grey page stays), -11 no timer (the page shows, does not
+                                   //      tick), -20 the server's "setup": Setup not resumed, -21 the server's "reopen"
+                                   //      (Setup's resume): OMUSIC not resumed, -22 the switch to the USB input:
+                                   //      our resume refused (the banner shown again at once), -23 the reopen
+                                   //      watch: OMUSIC not resumed over the USB input's screen
+    volatile u32 om_ticks;         // +480 ticks handled in OMUSIC's thread
+    volatile u32 om_stale;         // +484 held keys' repeats dropped (older than the WGL tolerance, 100 ms)
+    volatile u32 om_setups;        // +488 the server's "setup" ("OPPO settings"): Setup resumed over OMUSIC
+    volatile u32 om_exits;         // +492 the page left by RETURN or the server's "exit" (OMUSIC paused)
+    volatile u32 om_reopens;       // +496 Setup's resume with the server's "reopen": Setup paused, OMUSIC resumed
+    // the switch to the USB audio input under OMUSIC's page (header version 14, patch 1.5.6; omapp.h oma_back):
+    volatile u32 om_switches;      // +500 our pause was that switch's: the input's banner hidden, our resume asked
+    volatile u32 om_backs;         // +504 that resume came (the banner shown again under us)
+    volatile u32 om_eats;          // +508 the server's SETUP after it consumed by our +0xd0 hook (no Setup over us)
+    // the reopen watch (header version 15, patch 1.5.9; omcore.h rq_step, rq_cb below): the page closed, a playback from
+    // the phone: the helper's reopen flag (+232) resumes OMUSIC over the USB input's screen, no SETUP key, no Setup
+    volatile u32 om_auto;          // +512 0 off (OMUSIC not registered), 1 asked of the media centre, 2 on, 3 failed
+    volatile i32 om_auto_err;      // +516 why failed: -1 the message to the media centre, -2 x_timer_create, -3 x_timer_start
+    volatile u32 om_autos;         // +520 OMUSIC asked over the USB input's screen by the flag alone
+    volatile u32 om_auto_fails;    // +524 refused (the page made in Setup this boot, budget, init failed; -23 above:
+                                   //      a_amb_resume_app) or expired (no USB input screen within 10 s): screen left as is
+    volatile u32 om_auto_skips;    // +528 flags left to the page's own paths (OMUSIC on top, its page open, our switch)
+    volatile u32 om_auto_hides;    // +532 the input's banner hidden before its screen came (the flag before the switch)
+    volatile u32 om_auto_last;     // +536 how the last flag ended: 1 OMUSIC asked, 2 refused, 3 a_amb_resume_app
+                                   //      refused, 4 expired, 5 skipped, 6 cleared before the screen came
+    volatile u32 om_auto_ms;       // +540 the last one asked: ms from the flag seen to OMUSIC asked
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
                __builtin_offsetof(struct ohdr, tile) == 172 && __builtin_offsetof(struct ohdr, prev_mc) == 180 &&
                __builtin_offsetof(struct ohdr, prev_resume) == 184 && __builtin_offsetof(struct ohdr, tv) == 204 &&
                __builtin_offsetof(struct ohdr, tv_reopen) == 232 && __builtin_offsetof(struct ohdr, tv_t_read) == 264 &&
-               __builtin_offsetof(struct ohdr, bm) == 312 && sizeof(struct ohdr) == 332, "omenu.sh, asm");
+               __builtin_offsetof(struct ohdr, bm) == 312 && __builtin_offsetof(struct ohdr, bm_end) == 328 &&
+               __builtin_offsetof(struct ohdr, app) == 332 && __builtin_offsetof(struct ohdr, app_init_err) == 360 &&
+               __builtin_offsetof(struct ohdr, prev_pb) == 404 && __builtin_offsetof(struct ohdr, np_img) == 452 &&
+               __builtin_offsetof(struct ohdr, tv_host) == 456 && __builtin_offsetof(struct ohdr, om_reopens) == 496 &&
+               __builtin_offsetof(struct ohdr, om_eats) == 508 && __builtin_offsetof(struct ohdr, om_auto) == 512 &&
+               __builtin_offsetof(struct ohdr, om_auto_ms) == 540 && sizeof(struct ohdr) == 544, "omenu.sh, asm");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
-    0x554e4d4f, 10, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    0x554e4d4f, 15, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
     "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,        // OMUSIC
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                       // stock now-playing
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                             // the page's host, the page in OMUSIC
+    0, 0, 0,                                                     // the switch under OMUSIC's page
+    0, 0, 0, 0, 0, 0, 0, 0 };                                    // the reopen watch
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -455,6 +550,7 @@ static void page_values(u32 h)
 // started by our callbacks (our category row or page shown, a request) and stopped when another row is highlighted,
 // when the page is no longer visible, or when Setup is not on top.
 static volatile u32 tick_on, tick_queued;
+static int tv_om(void) { return H.tv_host == TVH_OMUSIC; }   // the TV page is OMUSIC's (omapp.h), not Setup's
 static volatile u32 tv_on;      // the TV page is on screen (only Setup's thread changes it)
 static u32 tv_fast;             // the page's new images are being decoded: its tick every TV_FAST_MS, not 250 ms
 static u32 quiet;
@@ -497,13 +593,14 @@ static int update_values(void)  // menu.status read again; the values that chang
     return n;
 }
 static void tv_tick(void);
-static int tv_open(int from_tile);
+static int tv_open(int from_tile, u32 host);
+static int oma_go(void);
 static int hook_resume(void);
 int om_tvproc(u32 h, u32 msg, u32 key, u32 p2);
 static void tick(void)          // Setup's thread: OM_MSG | 2
 {
     tick_queued = 0;
-    if (tv_on) { if (!setup_on_top()) { tick_stop(); return; } if (!tick_on) tick_start(); tv_tick(); return; }
+    if (tv_on && !tv_om()) { if (!setup_on_top()) { tick_stop(); return; } if (!tick_on) tick_start(); tv_tick(); return; }
     if (!inserted || !setup_on_top() || !shown(GW(0x20)) || !shown(page_h)) { tick_stop(); return; }
     if (!tick_on) tick_start();
     if (!tick_due(&quiet, any_pending(&S))) return;
@@ -773,10 +870,10 @@ static int op_sel(u32 *c, u16 *p)
         if (r) H.set_err = r;
         request(i);
         DO_CMD(c[2], MC_CHECK, S.cur[i], 1);
-    } else if (i == R_TV && p[0] == 0) {           // "Now Playing": the TV page over Setup
-        SETVIS(c[2], 2);
+    } else if (i == R_TV && p[0] == 0) {           // "Now Playing": the TV page over Setup (OMUSIC's page: OMUSIC
+        SETVIS(c[2], 2);                           // resumed over Setup, which RETURN there comes back to)
         SETFOCUS(c[1], 0);
-        tv_open(0);
+        if (!om_hosts(H.tv_host, H.app, H.app_init_err) || (!oma_go() && !H.tv_host)) tv_open(0, TVH_SETUP);
         return 0;
     } else if (KIND[i] == K_ACTION && p[0] == 0) request(i);
     if (page_h && PIDX[i] >= 0) {
@@ -819,7 +916,25 @@ static int op_foc(u32 *c)
 }
 static int op_lose(u32 *c) { SETVIS(c[2], 2); return 0; }
 
-// ---- the TV page: a full-screen page over Setup, drawn from the helper's scene ---------------------------------------
+// ---- the TV page's host: Setup (published) or OMUSIC (omapp.h, flag file omusic-app.on) ---------------------------------
+// The same page code runs in the thread of the app that hosts it (H.tv_host, bound for the boot by the first tv_open
+// that builds the widgets: omcore.h om_hosts). What differs, here only: the root its frame hangs from (Setup's root
+// frame G+0x18, or OMUSIC's root oma_root), its timer (Setup's: tick_start, which posts to Setup and stops when Setup is
+// not on top; OMUSIC's: oma_tick_start, which posts to OMUSIC and is stopped by OMUSIC's pause), its requests' seq and
+// .tmp name (write_req_as), and how it goes away (tv_close, tv_tokens). With Setup as the host nothing of OMUSIC's runs:
+// every OMUSIC branch below is "H.tv_host == TVH_OMUSIC", which only OMUSIC's thread sets (omapp.h oma_open).
+static volatile u32 oma_h;                      // OMUSIC's app handle (its init's), 0 before
+static u32 oma_root, oma_txt;                   // OMUSIC's root frame and its grey page's text
+static u32 oma_seq;                             // OMUSIC's requests: OMA_SEQ0 + 1..
+static volatile u32 oma_ton;                    // OMUSIC's page timer runs
+static void oma_tick_start(void);
+static void oma_tick_stop(void);
+static u32 tv_root(void) { return tv_om() ? oma_root : GW(0x18); }
+static void tvt_start(void) { if (tv_om()) oma_tick_start(); else tick_start(); }
+static void tvt_stop(void) { if (tv_om()) oma_tick_stop(); else tick_stop(); }
+static u32 tvt_on(void) { return tv_om() ? oma_ton : tick_on; }
+
+// ---- the TV page: a full-screen page over Setup (or OMUSIC's own page), drawn from the helper's scene -------------
 // One frame (child of Setup's root frame G+0x18, focused while shown) over Setup's own frames (G+0x1c hidden while it
 // is shown), with pools of widgets made once: TV_IMG icons for images, TV_BOX icons for solid rectangles and bars,
 // TV_TXT texts, 4 icons for the highlight frame. The scene file (omcore.h) says what each slot shows; it is read at
@@ -864,6 +979,7 @@ static u32 tv_tpl(u32 w, u32 h, u32 argb)        // an image template of w x h o
     if (SURF_NEW(desc, &surf, "omenu", 0) || !surf) return 0;
     SURF_FILL(GL_CTX, surf, &c, 1);
     if (TPL_SURF_NEW(4, surf, &tpl)) tpl = 0;
+    GPU_FLUSH(GL_CTX);                           // the template's copy of the surface is a queued blit (0x6ae568)
     OBJ_FREE(surf);
     return tpl;
 }
@@ -873,7 +989,7 @@ static void tv_icon(u32 w, u32 tpl) { u32 v[4] = { 1, tpl, tpl, tpl }; DO_CMD(w,
 static void tv_move(u32 w, i32 x, i32 y, i32 cx, i32 cy) { int r[4] = { x, y, x + cx, y + cy }; WMOVE(w, r, 0); }
 static void tv_font(u32 w, u32 f)
 {
-    struct { u32 size, style, cmap; char name[32]; u8 custom, pad[3]; } fi;
+    struct { u32 size, style, cmap; char name[32]; u8 adv[2], pad[2]; } fi;   /* adv: a fixed advance width (i16), 0 = the glyphs' own */
     _Static_assert(sizeof(fi) == 0x30, "WGL font info");
     __aeabi_memclr(&fi, sizeof(fi));
     u32 face = f >= 6 ? 2 : f >= 3 ? 1 : 0;
@@ -890,15 +1006,17 @@ static void tv_req(const char *a, const char *b)  // "tv <a> [<b>]" for the help
     for (; *a && k < 40; ) line[k++] = *a++;
     if (b && *b) { line[k++] = ' '; for (; *b && k < 63; b++) line[k++] = *b; }
     line[k] = 0;
-    write_req(H.run, ++S.seq, line);
+    if (!tv_om()) { write_req(H.run, ++S.seq, line); return; }
+    if (!scmp(a, "key")) H.om_keys++;
+    write_req_as(H.run, oma_seq_next(&oma_seq), line, "req.otmp");
 }
 static int tv_build(void)
 {
     static const int R0[4] = { 0, 0, 1920, 1080 }, Z[4] = { 0, 0, 1, 1 };
-    u32 root = GW(0x18);
+    u32 root = tv_root();                        // Setup's root frame, or OMUSIC's (this thread's WGL client either way)
     if (!root || CREATE(root, 0x3c3, 1, 1, R0, (void *)om_tvproc, 0xff, 3, 0, &tv_frame) || !tv_frame) return -1;
     SETVIS(tv_frame, 2);
-    WINSERT(tv_frame, 0, 2, 0);                  // over Setup's own frames, whatever they show
+    WINSERT(tv_frame, 0, 2, 0);                  // over Setup's own frames, whatever they show (OMUSIC: its grey page)
     // Drawing order: x_wgl_create_widget (0x6b9dd0) puts a new child at the head of its container's list (+0x4c,
     // next +0x48); the list is drawn from the head, so the first child made ends up on top (seen on the TV:
     // image slot 0, the 1920x1080 background, hid everything made after it). So the widgets are made from the top
@@ -1104,6 +1222,7 @@ static i32 tv_decode(int n, u32 *out)
     }
     if (r) { TPL_FREE(tpl); return tv_img_code(n, 5, r); }
     H.tv_imgs++;
+    if (tv_om()) H.om_imgs++;
     *out = tpl;
     return 0;
 }
@@ -1263,7 +1382,7 @@ static void tv_apply(void)
         if (tv_at[i].font != x->font) { tv_font(w, x->font); tv_at[i].font = x->font; }
         if (tv_at[i].col != x->col || tv_at[i].font == 0xff) { tv_colour(w, x->col); tv_at[i].col = x->col; }
         if (tv_at[i].align != (u32)x->align + 1) {
-            DO_CMD(w, CMD_ALIGN, x->align == 1 ? 0x22 : x->align == 2 ? 0x32 : 0x12, 0);
+            DO_CMD(w, CMD_ALIGN, x->align == 1 ? 0x22 : x->align == 2 ? 0x42 : 0x12, 0);
             DO_CMD(w, CMD_NOTE, 0, 0);
             tv_at[i].align = (u32)x->align + 1;
         }
@@ -1277,6 +1396,7 @@ static void tv_apply(void)
     if (tv_cur < 0) tv_cur = item_find(&SC, SC.focus);
     tv_hl();
     H.tv_scenes++;
+    if (tv_om()) H.om_scenes++;
     H.tv_t_apply = now_ms() - t;
 }
 static int tv_read(void)                         // the scene file into SC; 1 if its seq changed
@@ -1307,7 +1427,7 @@ static void tv_rate(int fast)                    // the tick's period: TV_FAST_M
 {
     if ((u32)fast == tv_fast) return;
     tv_fast = (u32)fast;
-    if (tick_on) { tick_stop(); tick_start(); }
+    if (tvt_on()) { tvt_stop(); tvt_start(); }
 }
 static void tv_paint(u32 h, int first)           // the page repainted; first: a new scene's first repaint (timed)
 {
@@ -1348,15 +1468,19 @@ static void tv_tick(void)
     if (ch & 1) tv_clock();
     tv_paint(tv_frame, 0);
 }
-static int tv_open(int from_tile)
+// host: the app whose thread calls (TVH_SETUP: Setup's, TVH_OMUSIC: OMUSIC's); -20 when the page is the other one's
+static int tv_open(int from_tile, u32 host)
 {
+    if (H.tv_host && H.tv_host != host) return -20;
     if (tv_on) return 0;
     if (H.tv == 3) return H.tv_err;
-    if (!H.tv) { i32 r = tv_build(); if (r) { H.tv = 3; H.tv_err = r; return r; } H.tv = 1; }
-    tv_prevfocus = 0; GETFOCUS(&tv_prevfocus);
+    if (!H.tv) { H.tv_host = host; i32 r = tv_build(); if (r) { H.tv = 3; H.tv_err = r; return r; } H.tv = 1; }
+    tv_prevfocus = 0;
+    if (!tv_om()) GETFOCUS(&tv_prevfocus);
     tv_from = (u32)from_tile; tv_on = 1; tv_back = 0; tv_alive = 0; tv_seq[0] = 0; tv_downkey = 0;
     tv_req("on", lang() == 2 ? "fr" : "en");
-    SETVIS(GW(0x1c), 2);
+    if (!tv_om()) SETVIS(GW(0x1c), 2);
+    else if (oma_txt) SETVIS(oma_txt, 2);        // OMUSIC: its grey page's "OPPO Music" goes (its background stays under)
     WINSERT(tv_frame, 0, 2, 0);                  // on top of Setup's frames (they may be shown again under it)
     SETVIS(tv_frame, 0);
     SETFOCUS(tv_frame, 0);
@@ -1366,21 +1490,25 @@ static int tv_open(int from_tile)
     token_new(SC.setup, tv_setup_last, sizeof(tv_setup_last));
     tv_age = 0; tv_sync(1); tv_clock();
     tv_sec_at = tv_rd_at = now_ms();
-    tv_paint(GW(0x18), nw);
+    tv_paint(tv_root(), nw);
     tv_fast = (u32)pend_any(tv_ps, PS_PEND);
-    tick_stop(); tick_start();                   // 4 times a second while the page is on (faster while images wait)
+    tvt_stop(); tvt_start();                     // 4 times a second while the page is on (faster while images wait)
     H.tv_opens++;
     return 0;
 }
-static void tv_close(int how)                    // 0 Setup was resumed (just hide), 1 RETURN
+static void tv_close(int how)                    // 0 Setup was resumed (just hide; OMUSIC: paused), 1 RETURN
 {
     if (!tv_on) return;
     tv_on = 0;
-    tick_stop();
+    tvt_stop();
     tv_fast = 0; tv_cache_trim();
     if (how) tv_req("off", 0);                   // put away by another screen (the USB input's after a playback the
                                                  // page started): the helper keeps polling its last 30 s, so that it
                                                  // still reads the server's "reopen"
+    if (tv_om()) {                               // OMUSIC: the frame stays as it is (OMUSIC's pause hides the whole root,
+        if (how) { H.om_exits++; AMB_PAUSE(OMA_NAME); }   // its resume shows the page as left until it is opened
+        return;                                  // again: no grey flash); RETURN: the AM pauses us (async) and resumes
+    }                                            // what was under us (Home when the tile opened us)
     SETVIS(tv_frame, 2);
     SETVIS(GW(0x1c), 0);
     if (how && tv_from) AMB_PAUSE("SETUP");      // opened by the Home tile: back to the Home menu, as Setup's Exit
@@ -1402,9 +1530,16 @@ static void tv_hide(void)                        // the page put away, Setup's f
     SETVIS(tv_frame, 2);
     SETVIS(GW(0x1c), 0);
 }
+// OMUSIC: setup resumes Setup over OMUSIC (OMUSIC paused under it: leaving Setup resumes OMUSIC, which opens the page
+// again); exit pauses OMUSIC (what was under it comes back) and, on the USB input, gives that screen HOME as above.
 static int tv_tokens(void)                       // 1 if the page was put away
 {
     if (token_new(SC.setup, tv_setup_last, sizeof(tv_setup_last))) {
+        if (tv_om()) {                           // OMUSIC's pause hides the page when the AM gets to it
+            H.tv_setups++; H.om_setups++;
+            if (AMB_RESUME("SETUP") < 0) H.om_err = -20;
+            return 0;
+        }
         tv_hide();
         if (tv_prevfocus) SETFOCUS(tv_prevfocus, 0);
         REPAINT(GW(0x18), 0, 0);
@@ -1416,6 +1551,7 @@ static int tv_tokens(void)                       // 1 if the page was put away
     }
     if (token_new(SC.exit, tv_exit_last, sizeof(tv_exit_last))) {
         H.tv_exits++;
+        if (tv_om()) { u32 usb = AV_SOURCE == IN_USB; tv_close(1); if (usb) exit_input(); return 1; }
         if (AV_SOURCE != IN_USB) { tv_close(1); return 1; }
         tv_hide();
         REPAINT(GW(0x18), 0, 0);
@@ -1458,25 +1594,30 @@ static void tv_key(u32 key, const char *word)    // a key the page takes (tv_key
 // (tv_back), RETURN at Setup's top level (setup_back: the category list focused) opens the page again, as the tile or
 // "Now Playing" did (tv_from kept: the page's own RETURN / "exit" behave as before) and is taken, up included; inside
 // Setup's sub-levels, or if the page cannot open, Setup's own RETURN as before.
+// The page's key handling, whichever thread hosts it (omcore.h tv_keyact): 1 taken.
+static int tv_takekey(u32 msg, u32 k)
+{
+    int a = tv_keyact(msg, k, tv_on != 0, &tv_downkey);
+    if (a == TK_KEY) tv_key(k, tv_keyword(k));
+    return a != TK_NO;
+}
+// (OMUSIC's page: its keys come to OMUSIC, omapp.h; none of Setup's are taken here then.)
 int om_key(u32 type, const u32 *m)
 {
     if (type >= 0x10000 || !m || m[0] != 0 || m[1] < WGL_KEY_A || m[1] > WGL_KEY_B) return 0;
+    if (tv_om()) return 0;
     u32 k = m[2];
     if (m[1] == WGL_KEY_UP && k == tv_downkey && k) { tv_downkey = 0; return 1; }
     if (!tv_on && tv_back && k == KEY_RETURN && m[1] == WGL_KEY_A) {
         u32 f = 0;
         GETFOCUS(&f);
-        if (setup_back(tv_back, m[1], k, f, GW(0x2c)) && setup_on_top() && tv_open((int)tv_from) == 0 && tv_on) {
+        if (setup_back(tv_back, m[1], k, f, GW(0x2c)) && setup_on_top() && tv_open((int)tv_from, TVH_SETUP) == 0 && tv_on) {
             tv_downkey = k;
             H.tv_backs++;
             return 1;
         }
     }
-    const char *w = tv_keyword(k);
-    if (!tv_on || !w) return 0;
-    if (m[1] == WGL_KEY_A) { tv_downkey = k; tv_key(k, w); }
-    else if (m[1] == WGL_KEY_B && k >= 0x3f000 && k <= 0x3f003) tv_key(k, w);   // a held arrow moves on
-    return 1;
+    return tv_takekey(m[1], k);                  // a held arrow moves on (its repeats)
 }
 int om_tvproc(u32 h, u32 msg, u32 key, u32 p2)  // the page's frame: no keys here (om_key), the rest WGL's default
 {
@@ -1612,7 +1753,7 @@ int om_op(u32 op)
     u32 root = GW(0x2c);
     H.msgs++;
     if (op == 2) { tick(); return 0; }
-    if (op == 3) { if (tv_open(1)) { if (tv_frame) SETVIS(tv_frame, 2); SETVIS(GW(0x1c), 0); goto_row(); } return 0; }   // no page: Setup's menu shown again   // the Home tile's OK: the TV page (else our row)
+    if (op == 3) { if (tv_open(1, TVH_SETUP)) { if (tv_frame && !tv_om()) SETVIS(tv_frame, 2); SETVIS(GW(0x1c), 0); goto_row(); } return 0; }   // no page: Setup's menu shown again   // the Home tile's OK: the TV page (else our row)
     if (op != 1 || inserted || H.status != 1) return 0;
     if (!root) { fail(-11); return 0; }
     struct env e;
@@ -1692,6 +1833,13 @@ __attribute__((naked)) int om_msg(u32 h, u32 type, void *msg, u32 len)
         ".ltorg                     \n");
 }
 
+// ---- the OMUSIC application (off unless omusic-app.on is there) ------------------------------------------------------
+static void pb_hide(void);                       // the USB input's banner and its guard timer (below): OMUSIC's
+static void pb_show(u32 how);                    // pause for the switch to that input hides the banner (oma_back)
+static int in_start(u32 mode);
+static volatile u32 rq_hid;                      // the reopen watch hid the input's banner (below; our resume shows it)
+#include "omapp.h"
+
 // ---- the Home tile (in the media centre's thread, but for want_row, read in Setup's) -------------------------------
 // OPPO's Home has 8 local tiles; the 8th (column 7, mc+0x45c, with its icon mc+0xd40 and text mc+0xd60) is created at
 // every start but never reached: the keys wrap at column 6 and its select does nothing (the tile proc's tbb is 0..6).
@@ -1746,8 +1894,9 @@ static int om_text(u32 h, u32 msg, u32 cmd, u32 arg)   // tile 8's text widget: 
 // app's resume shows the banner as it left it when Setup goes away (as after Oppo's own SETUP key over that screen).
 // When Setup does not come over it (not asked: the screen gone; AMB_RESUME failing; the timer's 10 s; our resume
 // hook missing), the media centre's thread shows them again and repaints the display frame: the banner as it would
-// have been. WGL serializes calls from other threads than the widgets' own: x_wgl_set_visibility (0x6c00b4),
-// x_wgl_show and x_wgl_repaint take its lock (0x6b6ec4, the semaphore at *0x12b1544) and give it back (0x6b6eec).
+// have been. WGL's lock (0x6b6ec4 / 0x6b6eec, the semaphore at *0x12b1544) guards the widget tree only
+// and is released while widget procs and painting run (0x6b6f10): x_wgl_set_visibility (0x6c00b4), x_wgl_show and
+// x_wgl_repaint are safe to call from another thread, but a sequence of calls is not atomic.
 #define PBV       0x01348200u                                    /* the playback app's view (playback_view.c) */
 #define PW(o)     (*(volatile u32 *)(PBV + (o)))                 /* +0x14 its root, +0x1c the display frame, +0x128 /
                                                                     +0x12c the banner's top / bottom bars */
@@ -1759,7 +1908,8 @@ static u32 pb_bar(u32 i)                         // the top (0) / bottom (1) bar
     if (!h || !d || HGET_OBJ(d, &f) || !f || HTYPE_OBJ(h, &t, &o) || t != 0x3c3 || !o) return 0;
     return *(volatile u32 *)(o + 0x44) == f ? h : 0;   // the parent's object (as x_wgl's visibility walk, 0x6b5974)
 }
-static void pb_hide(void)                        // the media centre's thread, just before the switch
+static void pb_hide(void)                        // the media centre's thread, just before the switch (or OMUSIC's
+                                                 // pause for the page's switch, its thread: omapp.h oma_back)
 {
     if (pb_hid) return;                          // an earlier hide not undone yet: still hidden, still to be shown
     u32 m = 0;
@@ -1767,16 +1917,17 @@ static void pb_hide(void)                        // the media centre's thread, j
     if (m) H.tv_bnhide++;
     pb_hid = m;
 }
-static void pb_show(u32 how)                     // the bars the tile hid shown again: 1 Setup resumed over them
+static void pb_show(u32 how)                     // the bars hidden shown again: 1 Setup or OMUSIC resumed over them
 {                                                // (Setup's thread; the view's root is hidden), 2 / 3 the media
     u32 m = pb_hid;                              // centre's thread (painted: that screen may be the one on top)
+    rq_hid = 0;                                  // whoever hid them: not the reopen watch's any more
     if (!m) return;
     pb_hid = 0;
     for (u32 i = 0; i < 2; i++) if (m & (1u << i)) { u32 h = PW(0x128 + 4 * i); if (h) SETVIS(h, 0); }
     if (how != 1 && PW(0x1c)) REPAINT(PW(0x1c), 0, 0);
     H.tv_bnshow = how;
 }
-static u32 in_timer, in_ticks, in_mode, in_from;   // in_mode IN_OPEN / IN_WATCH / IN_EXIT; in_from: the input the tile
+static u32 in_timer, in_ticks, in_mode, in_from;   // in_mode IN_OPEN / IN_WATCH / IN_EXIT / IN_BACK; in_from: the input the tile
                                                    // switched from, plus 1 (0: none known)
 static volatile u32 in_on;
 static void input_cb(u32 timer, u32 arg)         // the timer thread
@@ -1799,6 +1950,76 @@ static int in_start(u32 mode)                    // the timer started for this m
 }
 static void exit_input(void) { in_start(IN_EXIT); }   // Setup's thread, after its pause (the watch after the tile's
                                                       // ask is over by then: it ends at the tick Setup is on top)
+// The reopen watch (patch 1.5.9; omcore.h rq_step): the page closed, a playback from the phone put the player on its
+// USB input, the helper set the reopen flag: OMUSIC resumed over that input's screen from the media centre's thread,
+// as the Home tile's OK does (oma_go: a_amb_resume_app, async; the AM pauses "playback", its root hidden, then resumes
+// us: oma_init builds the page the first time), and as Setup's path did over that same screen since 1.5.5 but with no
+// Setup to pause (no SETUP key: nothing of Setup shows). A player timer started once OMUSIC is registered (OM_MSG |
+// 0x15 from our registration thread: the timer made in the media centre's thread, as the boot message's), every
+// RQ_TICK_MS: one header word while no flag is set. Whatever refuses leaves the USB input's screen as it is (counted).
+static u32 rq_timer, rq_n, rq_last, rq_tried, rq_t0;
+static volatile u32 rq_state, rq_queued;
+static void rq_cb(u32 timer, u32 arg)            // the player's timer thread: memory reads, at most one message
+{
+    (void)timer; (void)arg;
+    u32 flag = H.tv_reopen, st = rq_state;
+    int hid = rq_hid && pb_hid;                  // (a show of ours not posted yet: tried again)
+    if ((!flag && st == RQ_IDLE && !hid) || rq_queued) return;
+    if (st != rq_last) { rq_last = st; rq_n = 0; }
+    int pbt = app_on_top("playback"), usb = AV_SOURCE == IN_USB;
+    int busy = app_on_top(OMA_NAME) || oma_bst || tv_on || rq_sw_recent(oma_swt, now_ms());
+    struct rqact a = rq_step(st, ++rq_n, flag, busy, pbt && usb, usb, pbt, hid, rq_tried);
+    if (st == RQ_IDLE && a.state != RQ_IDLE) rq_t0 = now_ms();
+    if (a.end) {
+        H.om_auto_last = a.end;
+        if (a.end == RQE_SKIPPED) H.om_auto_skips++;
+        else if (a.end == RQE_EXPIRED) H.om_auto_fails++;
+    }
+    if (a.state == RQ_IDLE) rq_tried = 0;
+    if (a.msg == RQM_HIDE) rq_tried = 1;
+    if (a.state != st) { rq_state = a.state; rq_last = a.state; rq_n = 0; }
+    if (!a.msg) return;
+    rq_queued = 1;
+    if (APP_SEND(H_MC, OM_MSG | a.msg, 0, 0, 0, 0)) { rq_queued = 0; if (a.msg == RQM_ACT) rq_state = RQ_WATCH; }
+}
+static void rq_start(void)                       // the media centre's thread: OM_MSG | 0x15, once
+{
+    if (rq_timer || H.om_auto != 1) return;
+    u32 t = 0;
+    if (TM_CREATE(&t) || !t) { H.om_auto_err = -2; H.om_auto = 3; return; }
+    rq_timer = t;
+    if (TM_START(t, RQ_TICK_MS, 2, rq_cb, 0)) { H.om_auto_err = -3; H.om_auto = 3; return; }
+    H.om_auto = 2;
+}
+static void rq_hide(void)                        // OM_MSG | 0x17: the flag before the switch, "playback" paused under
+{                                                // whatever is on top: its banner hidden as the tile's OK does
+    rq_queued = 0;
+    if (rq_state != RQ_WATCH || !H.tv_reopen || pb_hid || AV_SOURCE == IN_USB || app_on_top("playback")) return;
+    pb_hide();
+    if (pb_hid) { rq_hid = 1; H.om_auto_hides++; }
+}
+static void rq_refused(u32 end)                  // the screen left as it is: a banner we hid shown again at once
+{
+    H.om_auto_fails++; H.om_auto_last = end;
+    if (rq_hid) pb_show(2);
+}
+static void rq_act(void)                         // OM_MSG | 0x16: the USB input's screen on top with the flag
+{
+    rq_queued = 0;
+    if (rq_state != RQ_ASKED) return;
+    if (!H.tv_reopen || AV_SOURCE != IN_USB || !app_on_top("playback") || app_on_top(OMA_NAME)) {
+        rq_state = RQ_WATCH; return;             // changed meanwhile: the timer decides again (IDLE, DONE or ASKED)
+    }                                            // (OMUSIC registered: H.app 2, the tile there: menu.conf app=music)
+    u32 left = 0, low = 0;
+    int st = oma_started(), be = st ? 0 : am_budget_read(&left, &low);
+    int how = om_reopen_how(H.tv_host, H.app, H.app_init_err, st, be, left, low);
+    rq_state = RQ_DONE;
+    if (how != OMR_REOPEN && how != OMR_FIRST) { rq_refused(RQE_REFUSED); return; }   // the flag stays: Setup's path
+    H.tv_reopen = 0;                             // consumed (a SETUP key after it: Setup's own menu)
+    if (AMB_RESUME(OMA_NAME) < 0) { H.om_err = -23; rq_refused(RQE_RESUME_ERR); return; }
+    if (how == OMR_FIRST) H.app_opens++;         // its first start, as the tile's OK
+    H.om_autos++; H.om_auto_last = RQE_RESUMED; H.om_auto_ms = now_ms() - rq_t0;
+}
 static void setup_over(void)                     // Setup resumed with our page (the media centre's thread)
 {
     want_row = 1;
@@ -1812,6 +2033,9 @@ static void tile_ok(void)                        // what the Config tile does (0
     F_5549 = 0;
     if (r < 0) return;
     H.opens++;
+    if (oma_tile_ok()) return;                   // OMUSIC registered (omusic-app.on): resumed instead of the page
+    if (tv_om()) { setup_over(); return; }       // the page OMUSIC's, OMUSIC not resumed: Setup on our row (op 3 finds
+                                                 // the page OMUSIC's), no input switch
     if (C.music && AV_SOURCE != IN_USB) {
         if ((MODEL & ~2u) != 1) H.tv_input = -2;
         else {
@@ -2039,9 +2263,13 @@ static void bm_tick(void)                        // the media centre's thread: O
     }
     H.bm = a.state;
 }
-int om_mcop(u32 op)                              // the media centre's thread: OM_MSG | 0x10 .. 0x14
+int om_mcop(u32 op)                              // the media centre's thread: OM_MSG | 0x10 .. 0x18
 {
     if (op == 0x14) { bm_tick(); return 0; }     // the boot message's timer
+    if (op == 0x15) { rq_start(); return 0; }    // the reopen watch: OMUSIC registered
+    if (op == RQM_ACT) { rq_act(); return 0; }   // the watch: the USB input's screen on top with the flag
+    if (op == RQM_HIDE) { rq_hide(); return 0; } // the watch: the flag before the switch
+    if (op == RQM_SHOW) { rq_queued = 0; if (rq_hid) pb_show(3); return 0; }   // the watch: its hide, no OMUSIC after it
     if (op == 0x11) {                            // the USB audio input's screen is on top: Setup over it
         if (H.tile == 2 && AV_SOURCE == IN_USB && app_on_top("playback")) { H.tv_input = 2; setup_over(); }
         else pb_show(2);                         // that screen gone meanwhile: its banner as it would be
@@ -2063,8 +2291,18 @@ int om_mcop(u32 op)                              // the media centre's thread: O
     return 0;
 }
 // Setup's thread, after its resume: the tile asked for our row -> OM_MSG | 3 to Setup (after what the resume posted)
+// With the page OMUSIC's (om_hosts), Setup's resume is Setup's own: its menu, also on the USB input; the server's
+// "reopen" (a playback the page started switched the player to its USB input, whose screen came over OMUSIC, then the
+// server's SETUP key) pauses Setup and resumes OMUSIC over that screen (oma_reopen); with OMUSIC never opened since
+// boot (a playback from the phone, the TV on Home), its first start then the same (oma_reopen_first, patch 1.5.8:
+// before it the flag was cleared and Setup's menu stayed; refused by the budget: still so). Since 1.5.9 the reopen
+// watch (rq_*) acts on that flag first when the page was closed, with no key; this path stays for the server's SETUP
+// when one comes (the page open before the switch, or the watch refused). Only a tile's OK that could not
+// resume OMUSIC (want_row, before any page was made) still gives the page in Setup, as published.
+static int om_setup_only(void) { return om_hosts(H.tv_host, H.app, H.app_init_err) && (tv_om() || !want_row); }
 void resume_before(void)                         // Setup's resume is about to show its menu: hidden if the page comes
 {
+    if (om_setup_only()) return;
     if (!(C.music && (want_row || H.tv_reopen || AV_SOURCE == IN_USB) && H.tv != 3)) return;
     SETVIS(GW(0x1c), 2);
     if (H.tv == 1 && tv_frame) { WINSERT(tv_frame, 0, 2, 0); SETVIS(tv_frame, 0); }   // the page (as last left) on top
@@ -2074,7 +2312,11 @@ void resume_after(void)
 {
     tv_back = 0;                                // a new Setup session: RETURN closes Setup as usual
     pb_show(1);                                 // the input's banner the tile hid: its app paused under Setup, unseen
-    if (tv_on) tv_close(0);                     // Setup left with the page on (HOME...): it starts again without it
+    if (tv_on && !tv_om()) tv_close(0);         // Setup left with the page on (HOME...): it starts again without it
+    if (om_setup_only()) {
+        if (H.tv_reopen && C.music) { H.tv_reopen = 0; oma_reopen_first(); }   // also OMUSIC's first open (1.5.8)
+        if (!want_row) return;                   // (want_row with OMUSIC's page: a tile's OK whose resume of OMUSIC
+    }                                            // failed: op 3 finds the page OMUSIC's, Setup on our row)
     if (H.tv_reopen && C.music) { H.tv_reopen = 0; want_row = 1; }   // the server's SETUP key: back to the page
     if (C.music && AV_SOURCE == IN_USB && H.tv != 3 && !want_row) { want_row = 1; H.tv_usbsetup++; }   // the user's SETUP
                                                  // key over the USB input's screen: the page (its own "setup" for the menu)
@@ -2150,7 +2392,8 @@ static void mc_init(void)
     if (!flag_is(H.dir, FLAG[R_BOOT])) H.bm = BM_ARMED;
     if (H.tile != 1 && H.bm != BM_ARMED) return;
     if (!H_MC || HGET_OBJ(H_MC, &rec) || !rec) { mc_fail(-1); return; }
-    volatile u32 *m = (volatile u32 *)(rec + 0xc0);
+    volatile u32 *m = (volatile u32 *)(rec + 0xc0);   // its thread argument copy by heap adjacency (map 03 2.; as
+                                                      // published, checked: aee_copy_find reaches it by pointers)
     if (m[0] != MC_INIT || m[2] != MC_PAUSE || m[3] != MC_RESUME || m[4] != MC_MSG) { mc_fail(-2); return; }
     H.prev_mc = m[4];
     m[4] = (u32)om_mcmsg;
@@ -2158,12 +2401,314 @@ static void mc_init(void)
     if (r) { m[4] = H.prev_mc; mc_fail(-300 + r); }
 }
 
+// ---- stock now-playing (flag file stock-nowplaying): the playback app's ID3V2 page over the USB DAC input -----------
+// The firmware's own music page (map 04 section 2.5: the view DLNA pushes and Roon fill; omcore.h: the data, the keys,
+// the cover's ownership) shown over the USB DAC input's screen and fed with what OPPO USB Music plays. Every call on the
+// view runs in the playback app's own thread: its message handler (its thread argument copy + 0x10, 0x8bd715; found
+// by pointers, not at the object + 0xd0 as Setup's and the media centre's, see np_init) points to om_pbmsg,
+// which takes our messages (a 1 s player timer posts OM_MSG | 0x20; its callback only reads memory and posts), the
+// keys this page takes, and after every other message the stock handler has run checks that the input is still ours
+// (so the page goes the moment the input stops or changes, before a later message could show another playback's page).
+// Why that hook and not a code hook at pb_normal_audio_in_display's entry (0x8f45ac, map 04 5(a) 2.): that function
+// runs only when the input's banner is shown or hidden (DISPLAY, a format change), so it could neither tick each second
+// nor see keys; the handler word is the same technique the patch uses for Setup and the media centre (the same word of
+// their copies, checked and hooked the same way), written only when the copy's five words hold
+// playback_app_register's callbacks (np_rec_ok).
+// Show / hide reproduce playback_roon_turn_to_nowplaying_page (0x949f0c) and playback_roon_exit_nowplaying_page
+// (0x949fe4) call for call, without: Roon's flag 0x134e509 (it routes every key of any later playback to Roon), the
+// {3, 4} / {3, 3} "playback active / stopped" notices to Setup (the input's own playback state; Roon's {3, 4} even
+// carries an unset media type), and the PB_MSG_PBC_STT push to the phone app. The screen saver as Roon's stub keeps
+// it (0xac7408): held off (dmr_active_scrn_svr(0)) while playing, allowed when paused and when the page goes (the
+// input's own start allows it, 0x101c0).
+#define NP_FLAG    "stock-nowplaying"
+#define PB_H       (*(volatile u32 *)0x0134814c)                 /* the playback app's handle (playback_app_init 0x8bdffc
+                                                                    stores its 2nd argument there, as _mc_app_init H_MC) */
+#define PB_MEDIA   ((u32 (*)(void))0x00910621)                   /* pb_get_cur_media_type: 25 AUDIO_IN, 0x2d none */
+#define PB_UI      (*(volatile u32 *)0x01a9bf8c)                 /* g_pb_ui_state (a word: ldr at 0x8bd802), 0 normal */
+#define PB_ROON    (*(volatile u8 *)0x0134e509)                  /* Roon's now-playing flag (0x9495d4 returns it) */
+#define ID3_TEXT   ((int (*)(u32, const u16 *, u32, u32))0x008f6901)   /* pb_normal_id3v2_set_text_roon(field 9 header |
+                                                                    2 | 3 | 4, text, units, 1 = UTF-16) */
+#define ID3_IMAGE  ((int (*)(void))0x008f7ae9)                   /* pb_normal_id3v2_set_image: from 0x19afa60 / 64 */
+#define ID3_VIS    ((void (*)(u32))0x008f6805)                   /* pb_id3v2_view_set_visible(on): view show / hide */
+#define ID3_ITEM   ((int (*)(u32, u32, u32, u32))0x008fae49)     /* pb_id3v2_show_file_item(on, -, -, -) */
+#define ID3_LBCLR  ((int (*)(u32, u32, u32, u32))0x008f06a9)     /* the detail list cleared (0x1348cc0) */
+#define ID3_BUFICON ((int (*)(u32))0x008f6681)                   /* pb_normal_dmr_music_buffering_icon_show(on) */
+#define ID3_FREE   ((int (*)(void))0x00af0b11)                   /* pb_aud_normal_free_id3v2_info: x_mem_free(0x19afa60) */
+#define ID3_PIC    (*(volatile u32 *)0x019afa60)                 /* g_pb_id3v2_pic_data / _len */
+#define ID3_LEN    (*(volatile u32 *)0x019afa64)
+#define ID3_ROW    (*(volatile u8 *)0x019afa6c)                  /* the stacked rows' counter (strb at 0x949f58) */
+#define NP_TOTAL   ((int (*)(u32))0x00949b39)                    /* playback_roon_set_total_time(s) */
+#define NP_ELAPSED ((int (*)(u32))0x00949995)                    /* playback_roon_update_elapsed(s): texts, progress,
+                                                                    front display time (skipped while 0x19afa74 == 2) */
+#define NP_PLAYING ((int (*)(void))0x00949d6d)                   /* playback_roon_show_playing / _paused (icon, text, */
+#define NP_PAUSED  ((int (*)(void))0x00949dc9)                   /*  front display 10 / 0xb) */
+#define SCRN_SVR   ((int (*)(u32))0x008dc235)                    /* dmr_active_scrn_svr(allow): 0x101c0 / 0x101c1 */
+#define VFD_CMD    ((int (*)(u32, const u8 *))0x007dd4c5)        /* a_vfdmg_set_command(5, &on): 0x949f0c 1, 0x949fe4 0 */
+#define VFD_TRACK  (*(volatile u16 *)0x01342ab4)                 /* the front display's track number (strh 1, 0x949fc8) */
+#define MEM_ALLOC  ((u32 (*)(u32))0x00780d78)                    /* x_mem_alloc (ARM), freed by x_mem_free */
+#define MEM_FREE   ((void (*)(u32))0x00780d84)                   /* x_mem_free (ARM), what 0xaf0b10 calls */
+#define ID3_MAIN   (*(volatile u32 *)0x01348ca0)                 /* ID3V2_MAIN, the info frame, the detail frame and its */
+#define ID3_INFO   (*(volatile u32 *)0x01348ca4)                 /* scroll bar (0x949f0c: ca4 shown, cb4 / cbc hidden) */
+#define ID3_DETAIL (*(volatile u32 *)0x01348cb4)
+#define ID3_SCROLL (*(volatile u32 *)0x01348cbc)
+#define MEDIA_AUDIO_IN 25u
+int om_pbmsg(u32 h, u32 type, void *msg, u32 len);
+static char np_dir[48], np_buf[1280], np_cov_have[40];   // np.txt read up to 1279 bytes (scene.md: at
+                                                 // most 1279, texts cut at the 102 characters the player shows)
+static struct np NPN, NPO;                       // np.txt now, and as last applied
+static struct npclk NPC;
+static u32 np_timer, np_last, np_rem, np_seq, np_downkey, np_gave, np_cov_pending;
+static volatile u32 np_queued, np_want, np_shown;
+static u16 np_w[NP_WMAX + 1];
+static int np_path(char *p, u32 n, const char *f) { return pjoin(p, n, np_dir, f); }
+static void np_want_set(int on)                  // $RUN/np/want: the helper polls the server while it is there
+{
+    char p[96];
+    np_want = (u32)on;
+    if (np_path(p, sizeof(p), "want")) return;
+    if (on) { sys_mkdir(H.run, 0755); sys_mkdir(np_dir, 0755); i32 fd = sys_open(p, O_WRCT, 0644); if (fd >= 0) sys_close(fd); }
+    else sys_unlink(p);
+}
+static int np_input(void) { return AV_SOURCE == IN_USB && PB_MEDIA() == MEDIA_AUDIO_IN; }
+static void np_text(u32 field, const char *s) { u32 n = np_w16(np_w, s); ID3_TEXT(field, np_w, n, 1); }
+static void np_texts(void)                       // 0x949f0c's rows: counter 0, header = title, then title, artist, album
+{
+    ID3_ROW = 0;
+    np_text(9, NPN.title); np_text(2, NPN.title); np_text(3, NPN.artist); np_text(4, NPN.album);
+}
+static void np_free_ours(void) { if (np_ours(ID3_PIC, np_gave)) ID3_FREE(); np_gave = 0; }
+static void np_id3_free(void) { ID3_FREE(); }
+// the cover file into an x_mem_alloc buffer handed to the firmware: 1 given, 0 not there yet, < 0 an error
+static i32 np_cover_load(const char *file)
+{
+    char p[96];
+    if (np_path(p, sizeof(p), file)) return -1;
+    i32 fd = sys_open(p, O_RD, 0);
+    if (fd < 0) return 0;                        // the helper is still downloading it (it renames when complete)
+    i32 n = sys_lseek(fd, 0, 2), r = -2;
+    u32 buf = 0;
+    if (n >= 16 && (u32)n <= NP_COVER_MAX && sys_lseek(fd, 0, 0) == 0) {
+        buf = MEM_ALLOC((u32)n);
+        r = buf ? 0 : -3;
+        for (u32 k = 0; !r && k < (u32)n; ) { i32 g = sys_read(fd, (u8 *)buf + k, (u32)n - k); if (g <= 0) r = -4; else k += (u32)g; }
+        if (!r && !np_cover_ok((const u8 *)buf, (u32)n)) r = -5;
+    }
+    sys_close(fd);
+    if (r) { if (buf) MEM_FREE(buf); H.np_cover_err = r; return r; }
+    np_cover_give(&ID3_PIC, &ID3_LEN, buf, (u32)n, np_id3_free);
+    np_gave = buf;
+    H.np_covers++;
+    return 1;
+}
+// np.txt's cover as wanted: 1 if the view's image must be set again (a new cover given, or none any more)
+static int np_cover(void)
+{
+    if (!NPN.cover[0]) { int had = np_cov_have[0] != 0; np_cov_have[0] = 0; np_cov_pending = 0; if (had) np_free_ours(); return had; }
+    if (!scmp(NPN.cover, np_cov_have) && !np_cov_pending) return 0;
+    i32 r = np_cover_load(NPN.cover);
+    for (u32 k = 0; k < sizeof(np_cov_have); k++) np_cov_have[k] = NPN.cover[k];
+    np_cov_pending = r == 0;                     // looked for again at the next tick
+    return r == 1;
+}
+static void np_image(void) { H.np_img = ID3_IMAGE(); ID3_VIS(1); }   // as Roon's cover update (0x949eac)
+static void np_state(u32 play)                   // play state icon, front display, screen saver (Roon's stub)
+{
+    if (play) { NP_PLAYING(); SCRN_SVR(0); } else { NP_PAUSED(); SCRN_SVR(1); }
+}
+static void np_show(void)
+{
+    static const u8 one = 1;
+    if (!ID3_MAIN || !ID3_INFO || !ID3_DETAIL || !ID3_SCROLL || !PW(0x14)) { H.np_err = -30; return; }   // view not built
+    VFD_CMD(5, &one);
+    SETVIS(ID3_INFO, 0); SETVIS(ID3_DETAIL, 2); SETVIS(ID3_SCROLL, 2);
+    ID3_LBCLR(0, 0, 0, 0);
+    ID3_BUFICON(0);
+    np_texts();
+    ID3_ITEM(0, 0, 0, 0);
+    ID3_FREE(); np_gave = 0; np_cov_have[0] = 0; np_cov_pending = 0;   // as 0x949e5c: the old picture freed first
+    np_cover();
+    H.np_img = ID3_IMAGE();
+    ID3_VIS(1);
+    VFD_TRACK = 1;
+    NPC.el = NPN.el; NPC.du = NPN.du; NPC.play = NPN.play;
+    NP_TOTAL(NPC.du); NP_ELAPSED(NPC.el);
+    np_state(NPC.play);
+    np_last = now_ms(); np_rem = 0;
+    NPO = NPN;
+    np_shown = 1; H.np_shown = 1; H.np_shows++;
+}
+static void np_hide(void)
+{
+    static const u8 zero = 0;
+    VFD_CMD(5, &zero);
+    ID3_ITEM(1, 0, 0, 0);
+    ID3_VIS(0);
+    np_free_ours();                              // only while it is still the cover we gave
+    np_cov_have[0] = 0; np_cov_pending = 0;
+    SCRN_SVR(1);
+    np_shown = 0; H.np_shown = 0; H.np_hides++;
+}
+static void np_drop(void) { np_shown = 0; H.np_shown = 0; np_gave = 0; np_cov_have[0] = 0; np_cov_pending = 0; H.np_drops++; }
+static void np_update(void)
+{
+    u32 t = now_ms(), d = t - np_last + np_rem, s = udiv(d, 1000);
+    np_rem = d - s * 1000; np_last = t;
+    int fresh = NPN.el != NPO.el || NPN.du != NPO.du || NPN.play != NPO.play;
+    u32 du = NPC.du, play = NPC.play, el = NPC.el;
+    if (scmp(NPN.ver, NPO.ver)) { np_texts(); H.np_updates++; }
+    if (np_cover()) np_image();
+    np_clock(&NPC, &NPN, fresh, s);
+    if (NPC.du != du) NP_TOTAL(NPC.du);
+    if (NPC.el != el || NPC.du != du) NP_ELAPSED(NPC.el);
+    if (NPC.play != play) np_state(NPC.play);
+    else if (NPC.play && app_on_top("scrn_svr")) SCRN_SVR(0);   // as Roon's position update: woken while playing
+    NPO = NPN;
+}
+static void np_tick(void)                        // the playback app's thread, once a second
+{
+    H.np_ticks++;
+    int en = flag_is(H.dir, NP_FLAG), in = np_input(), roon = PB_ROON != 0, data = 0;
+    int w = np_wanted(en, in, roon);
+    if ((u32)w != np_want) np_want_set(w);
+    if (w) { char p[96]; if (!np_path(p, sizeof(p), "np.txt")) { readfile(p, np_buf, sizeof(np_buf)); data = parse_np(np_buf, &NPN); } }
+    switch (np_step((int)np_shown, en, in, roon, data)) {
+    case NPA_SHOW: np_show(); break;
+    case NPA_UPDATE: np_update(); break;
+    case NPA_HIDE: np_hide(); break;
+    case NPA_DROP: np_drop(); break;
+    }
+}
+// after each message the stock handler has run, while the page is up: still on the input (else hidden at once, before
+// a later message could start another playback whose page and cover the hide would take); before power-off as well
+// (pb_app_process_msg's 0x10002 case closes Roon's page too)
+void om_pbafter(u32 type, const u32 *m)
+{
+    (void)m;
+    if (!np_shown) return;
+    if (PB_ROON) { np_drop(); return; }
+    if (type == 0x10002 || type == 0x10004 || !np_input()) { np_hide(); if (np_want) np_want_set(0); }
+}
+// keys while the page is up, before the stock handler: {0, 0x103 down / 0x104 up / 0x105 repeat, key, -} as Setup's
+// (the playback handler's type 0, 0x8bd8xx); only in the normal UI state (no option menu or pop-up of the playback app)
+// and on the USB DAC input: the down goes to the server ("key <word>" for the helper), a held arrow again, the up of a
+// key taken down is taken too. 1 = taken.
+int om_pbkey(u32 type, const u32 *m)
+{
+    if (type != 0 || !m || m[0] != 0 || m[1] < WGL_KEY_A || m[1] > WGL_KEY_B) return 0;
+    u32 k = m[2];
+    if (m[1] == WGL_KEY_UP) { if (k && k == np_downkey) { np_downkey = 0; return 1; } return 0; }
+    const char *w = np_keyword(k);
+    if (!w || !np_shown || PB_UI != 0 || !np_input()) return 0;
+    if (m[1] == WGL_KEY_A || (k >= 0x3f000 && k <= 0x3f003)) {
+        char line[24];
+        u32 n = 0;
+        for (const char *p = "key "; *p; ) line[n++] = *p++;
+        for (; *w && n < sizeof(line) - 1; ) line[n++] = *w++;
+        line[n] = 0;
+        if (m[1] == WGL_KEY_A) np_downkey = k;
+        write_req(np_dir, ++np_seq, line);
+        H.np_keys++;
+    }
+    return 1;
+}
+static void np_cb(u32 timer, u32 arg)            // the player's timer thread: memory reads and at most one message
+{
+    (void)timer; (void)arg;
+    if (np_queued || !(AV_SOURCE == IN_USB || np_shown || np_want)) return;
+    np_queued = 1;
+    if (APP_SEND(PB_H, OM_MSG | 0x20, 0, 0, 0, 0)) np_queued = 0;
+}
+int om_pbop(u32 op)                              // the playback app's thread: OM_MSG | 0x20 a tick, | 0x21 the start
+{
+    if (op == 0x20) { np_queued = 0; if (H.np == 2) np_tick(); return 0; }
+    if (op != 0x21 || H.np != 1) return 0;
+    if (TM_CREATE(&np_timer) || !np_timer) { H.np_err = -20; H.np = 3; return 0; }
+    if (TM_START(np_timer, 1000, 2, np_cb, 0)) { H.np_err = -21; H.np = 3; return 0; }
+    H.np = 2;
+    return 0;
+}
+// The playback app's message handler (its thread argument copy + 0x10) points here: our message -> om_pbop; a message under 0x10000
+// -> om_pbkey first (taken: not passed on); every other one goes to the handler that was there (stock 0x8bd715), its
+// stack arguments passed on (its 5th argument is one), then om_pbafter(type, msg). Never unloaded.
+__attribute__((naked)) int om_pbmsg(u32 h, u32 type, void *msg, u32 len)
+{
+    __asm__ volatile(
+        "movw r12, #0x4f4d          \n"   /* OM_MSG >> 16 */
+        "cmp.w r12, r1, lsr #16     \n"
+        "bne 1f                     \n"
+        "push {r4, lr}              \n"
+        "uxth r0, r1                \n"
+        "bl om_pbop                 \n"
+        "movs r0, #0                \n"
+        "pop {r4, pc}               \n"
+        "1: cmp.w r1, #0x10000      \n"   /* under 0x10000: maybe a key (om_pbkey) */
+        "bhs 2f                     \n"
+        "push {r0, r1, r2, r3, r4, lr} \n"
+        "mov r0, r1                 \n"
+        "mov r1, r2                 \n"
+        "bl om_pbkey                \n"
+        "cmp r0, #0                 \n"
+        "pop {r0, r1, r2, r3, r4, lr} \n"
+        "beq 2f                     \n"
+        "movs r0, #0                \n"   /* taken by the page */
+        "bx lr                      \n"
+        "2: push {r4-r8, lr}        \n"
+        "ldrd r5, r6, [sp, #24]     \n"   /* the caller's stack arguments (4 words) */
+        "ldrd r7, r8, [sp, #32]     \n"
+        "sub sp, #16                \n"
+        "strd r5, r6, [sp]          \n"
+        "strd r7, r8, [sp, #8]      \n"
+        "mov r5, r1                 \n"   /* type and msg kept for om_pbafter (callee-saved) */
+        "mov r6, r2                 \n"
+        "ldr r12, =H                \n"
+        "ldr.w r12, [r12, #404]     \n"   /* H.prev_pb */
+        "blx r12                    \n"
+        "add sp, #16                \n"
+        "mov r4, r0                 \n"
+        "mov r0, r5                 \n"
+        "mov r1, r6                 \n"
+        "bl om_pbafter              \n"
+        "mov r0, r4                 \n"
+        "pop {r4-r8, pc}            \n"
+        ".ltorg                     \n");
+}
+// From om_init (the loader's thread), only with the flag file: the playback app's thread argument copy found by the
+// firmware's pointers (aee_copy_find: handle -> AEE object (type 0x5c0 / 0x5c1) -> its OSAI thread record -> the copy;
+// patch 1.5.2 took object + 0xc0, which is not the copy for this app: np 3 err -3, nothing written) and checked (its
+// five callbacks), the view built; its message handler word (copy + 0x10, re-read by app_main_loop at every message)
+// hooked with one aligned word store, our start message sent to it (the timer is made in its thread). np_err -41..-46:
+// the step of aee_copy_find that refused. Without the flag file nothing here runs: the player behaves exactly as
+// without this code.
+static u32 rd32(u32 a) { return *(volatile u32 *)a; }
+static void np_init(void)
+{
+    if (!flag_is(H.dir, NP_FLAG)) return;
+    H.np = 1;
+    if (pjoin(np_dir, sizeof(np_dir), H.run, "np")) { H.np_err = -1; H.np = 3; return; }
+    np_want_set(0);                              // a want file left by an earlier run of the player
+    u32 h = PB_H, obj = 0;
+    u16 ty = 0;
+    if (!h || HTYPE_OBJ(h, &ty, &obj) || !obj || (u16)(ty - 0x5c0) > 1) { H.np_err = -2; H.np = 3; return; }
+    u32 c = aee_copy_find(rd32, h, obj);         // its thread argument copy, by the firmware's pointers (omcore.h)
+    if (c < 0x10000) { H.np_err = -40 - (i32)c; H.np = 3; return; }
+    volatile u32 *f = (volatile u32 *)c;
+    if (!np_rec_ok(f, (u32)om_pbmsg)) { H.np_err = -3; H.np = 3; return; }
+    if (!ID3_MAIN || !ID3_INFO || !ID3_DETAIL || !ID3_SCROLL || !PW(0x14)) { H.np_err = -4; H.np = 3; return; }
+    if (f[4] == (u32)om_pbmsg) return;           // already (cannot happen: once per boot)
+    H.prev_pb = f[4];
+    f[4] = (u32)om_pbmsg;
+    int r = APP_SEND(h, OM_MSG | 0x21, 0, 0, 0, 0);
+    if (r) { f[4] = H.prev_pb; H.np_err = -300 + r; H.np = 3; }
+}
+
 // ---- init (once per boot, from the loader stub in some player thread: memory only, then a message to Setup) ---------
 // Only two writes outside our region: Setup's message handler (one aligned word, the old one kept for the jump) and
 // the message. Callbacks, the row, the patches and our widget are done by om_op in Setup's own thread: at once at
 // boot, else when Setup is opened next. The row is never taken out again (the menu library's delete calls back into
 // Setup's handler). With the Home tile: also the media centre's message handler and a message to it; the tile, its
-// patches and Setup's resume hook are done by om_mcop in the media centre's own thread.
+// patches and Setup's resume hook are done by om_mcop in the media centre's own thread. With the flag file
+// stock-nowplaying: also the playback app's message handler and a message to it (np_init; its timer is made in its
+// thread). With omusic-app.on: also our registration thread (oma_start, omapp.h; nothing hooked).
 int om_init(u32 arg)
 {
     (void)arg;
@@ -2186,5 +2731,10 @@ int om_init(u32 arg)
     H.prev_resume = SETUP_RESUME;               // om_resume's way on (hooked later, with the tile or the TV page)
     mc_init();                                  // the Home tile (app=music, no tile.off): its own status, H.tile;
                                                 // the boot message (no bootmsg.off): H.bm
+    // the two flag features are independent (each does nothing without its own flag file). Stock now-playing first:
+    // its record checks and its one-word hook on the playback app are done synchronously here, before OMUSIC's thread
+    // exists; that thread registers a new app of its own (no existing record touched) after the Home tile is in.
+    np_init();                                  // stock now-playing (flag file stock-nowplaying): its own status, H.np
+    oma_start();                                // OMUSIC, only with omusic-app.on: its registration thread, H.app
     return 0;                                   // H.status becomes 2 once the Setup thread has put the row in
 }

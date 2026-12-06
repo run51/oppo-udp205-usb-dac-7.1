@@ -118,6 +118,71 @@ PLACES = [
     (0x8244e2, 0x38, "Setup's RETURN: LEFT layer only for the lists under the category list"),
     (0x8246b4, 0x24, "its literals: 0x9f003 .. Setup's globals 0x134512c"),
     (0x7abe08, 0x88, "the category list's first / second level (MC_GET_SUB 0x10003010 once / twice)"),
+    # OMUSIC (omapp.h, only with omusic-app.on): registration (its record checks, the sync request and its reply, the
+    # AM's op 5, start and resume that read the record, its system-key event calling +0xd0, app_mngr's own record),
+    # remove from stack; the AEE (app object: +0x72 handles from the quota, +0xa0 the name; the handle grab and its low
+    # mark; the app loop calling our five callbacks); x_thread_create and its trampoline; the UI app's init calls
+    # (WGL client, delay tolerance, screen, plane, reorder, canvas, colour mode, dispatch) and AUD_MENU's (the model)
+    (0x7aa450, 0x128, "a_amb_register_app: the record's checks, op 5 sync"),
+    (0x7aa1e4, 0x7c, "amb_send_request: c_app_send_msg to app_mngr (0x13418dc), sync wait"),
+    (0x7aa292, 0x36, "amb reply nfy: ok / fail codes"), (0x7aa640, 0x26, "a_amb_remove_app_from_stack (op 0x12)"),
+    (0x7aa1bc, 0x22, "AMB: record by name (list head 0x13418d8)"),
+    (0x7a7798, 0x1aa, "_am_start_app: record fields -> AEE descriptor (+0x6a raised to 0x18), c_app_start"),
+    (0x7a8b78, 0x80, "_am_resume_app: name lookup (+0x118, +0x128 + 17 i), +0xcc only if set"),
+    (0x7a9ea4, 0x8e, "app_mngr's record: name app_mngr, handles 0x20"),
+    (0x7a7f50, 0x40, "_am_system_key_event: the active app's +0xd0 (0x7a7f6a), 0 = consumed"),
+    (0x6dd960, 0xa0, "AEE app object (0xb8): +0x70 / +0x72 / +0x74 from the quotas, +0x80.. copies"),
+    (0x6ddcc8, 0x88, "aee_grab_handle_resource: +0x72 handles left, +0x92 low mark"),
+    (0xb6b650, 0x90, "c_app_start: one handle from the calling AEE"),
+    (0xb6b1cc, 0x60, "AEE: queue of max message size + 0x14, message count non-zero"),
+    (0xb6aeb0, 0x2c4, "app_main_loop: init(name, h), exit, pause, resume, process_msg(h, type, data, len, paused)"),
+    (0x77ee9c, 0x100, "x_thread_create: arguments, stack, priority"), (0x77ea80, 0xbc, "thread trampoline: entry(arg or 0)"),
+    (0x7402f4, 0xc0, "c_wgl_register"), (0x6bc928, 0x40, "x_wgl_register"),
+    (0x7404bc, 4, "c_wgl_set_delay_tolerance (b 0x6bef9c)"), (0x6bef9c, 0x40, "x_wgl_set_delay_tolerance"),
+    (0x740234, 4, "c_wgl_dispatch_event (b 0x6bf7cc)"), (0x6bf7cc, 0x40, "x_wgl_dispatch_event"),
+    (0x740240, 4, "c_wgl_get_canvas (b 0x6ba9e4)"), (0x6ba9e4, 0x40, "x_wgl_get_canvas"),
+    (0x7404b0, 4, "c_wgl_set_canvas_colormode (b 0x6be718)"), (0x6be718, 0x40, "x_wgl_set_canvas_colormode"),
+    (0x6fcb68, 0x78, "c_gl_screen_open"), (0x6fcbf0, 0x70, "c_gl_plane_open"),
+    (0x6fcc64, 4, "c_gl_plane_reorder (b 0x4d14e8)"), (0x4d14e8, 8, "x_gl_plane_reorder: returns 0"),
+    (0xa8dd3c, 0xa2, "AUD_MENU's registration (the model record)"), (0xa8d2cc, 0xb0, "AUD_MENU's init (the model)"),
+    (0xa8d888, 0x2e, "AUD_MENU's WGL callback: 0x103..0x105 posted"),
+    (0xa55288, 0x100, "scrn_svr_msg_proc: 0x10240 {4, 8} (0xf0 bytes) to the active app"),
+    (0x643ce0, 0x40, "frame content command: colour target 1 = background"),
+    # stock now-playing (flag file stock-nowplaying): the playback app's registration (its AMB record's five callbacks),
+    # its init storing its handle (0x134814c), its message handler (keys {0, 0x103..0x105, key}, the UI state word, the
+    # 0x10240 / broadcast paths), the current media type, Roon's flag getter; the ID3V2 view's model sequence (Roon's
+    # show / exit page 0x949f0c / 0x949fe4) and every function it and the patch call: the text setter, the image from
+    # memory, show / hide, the file item, the list clear, the buffering icon, the time / progress / play state helpers,
+    # the id3 picture's free and the allocator pair, the screen saver message, the front display command; the audio
+    # input's key procs (the keys that only show "forbidden" there)
+    (0x8be484, 0xa6, "playback_app_register: init 0x8bdffd, exit, pause, resume, message handler 0x8bd715"),
+    (0x8be52c, 0x2c, "playback_app_register's literals: init, exit, pause, resume, message handler (0x8be534..0x8be544)"),
+    # (1.5.3) the way to the playback app's thread argument copy by pointers (aee_copy_find): x_app_start's 0x34-byte
+    # argument, aee_app_thread_create (object +0x04 handle, the copy, the thread's argument, record into +0x14), the
+    # queue at +0x10, the AEE thread entry, x_thread_create's record (argument at +0x80, stored into *handle)
+    (0xb6b22c, 0x174, "x_app_start: the argument (five callbacks, queue, buffer, size, name), size 0x34, the call"),
+    (0x6dda00, 0x164, "aee_app_thread_create: +0x04 handle, malloc + copy of the argument, {object, handle, main, copy}"),
+    (0x6de498, 0x8c, "the AEE object's queue +0x10: read (c_app_send_msg's) and set (x_app_start)"),
+    (0x6dd524, 0x98, "AEE thread entry: main(handle, copy), the copy freed when the thread ends"),
+    (0x77f0a0, 0x50, "x_thread_create: the thread list, the record stored into *handle"),
+    (0x77f1e0, 0x14, "x_thread_create: the argument copied to record + 0x80"),
+    (0x8bdffc, 0x1e8, "playback_app_init: its handle stored at 0x134814c"),
+    (0x8bd714, 0x710, "pb_app_process_msg: keys {0, 0x103..0x105, key}, g_pb_ui_state (word), 0x10240, broadcasts"),
+    (0x910620, 0x30, "pb_get_cur_media_type"), (0x9495d4, 0x8, "Roon's now-playing flag getter (0x134e509)"),
+    (0x949f0c, 0x10c, "playback_roon_turn_to_nowplaying_page / _exit_nowplaying_page (the model) and literals"),
+    (0x949874, 0x5a0, "Roon's progress, elapsed, total time, play state, playing, paused (0x949874 .. 0x949e14)"),
+    (0x949e5c, 0x50, "Roon's cover into the id3 picture (free, x_mem_alloc, copy)"),
+    (0x8f6900, 0x3c4, "pb_normal_id3v2_set_text_roon (cap 103, is_w2s, row counter 0x19afa6c, rows 0x1a9c5b4)"),
+    (0x8f7ae8, 0x2a0, "pb_normal_id3v2_set_image (JPEG / PNG from 0x19afa60 / 64, 636 x 636)"),
+    (0x8f6804, 0xa, "pb_id3v2_view_set_visible"), (0x912d84, 0xbe, "id3v2_view_show / id3v2_view_hide"),
+    (0x8fae48, 0x9a, "pb_id3v2_show_file_item"), (0x8f06a8, 0x86, "the detail list cleared"),
+    (0x8f6680, 0xda, "pb_normal_dmr_music_buffering_icon_show"),
+    (0xaf0b10, 0x2c, "pb_aud_normal_free_id3v2_info (x_mem_free, 0x19afa60 / 64 cleared)"),
+    (0x780d78, 0x18, "x_mem_alloc / x_mem_free (ARM)"),
+    (0x8dc234, 0x5c, "dmr_active_scrn_svr: 0x101c0 / 0x101c1 to scrn_svr"),
+    (0x7dd4c4, 0x40, "a_vfdmg_set_command"),
+    (0xb1c324, 0x44, "pb_aud_in_key_dispatch_proc"), (0xb41328, 0x14c, "pb_aud_in_normal_key_proc"),
+    (0xaf48c6, 0xa, "the audio playback state word 0x19afa74 (2: Roon's elapsed update skipped), its getter"),
     # the boot message (patch 1.5.1): the media centre's name in the application manager (its registration, above,
     # copies it), its 1920 x 1080 frame mc+0x418 (child of mc+0x414, hidden at creation, the literal of the view
     # 0x13e0588) and the tile row mc+0x42c (child of mc+0x41c, a child of mc+0x418; its literal 0x13e09b4); the misc
@@ -127,6 +192,19 @@ PLACES = [
     (0x96cd18, 4, "its literal: the view 0x13e0588"),
     (0x96cf40, 0x24, "Home: mc+0x42c, the tile row, created as a child of mc+0x41c"), (0x96d02c, 4, "its literal 0x13e09b4"),
     (0x813cd0, 0x50, "misc view: the tip popup frame created into 0x1344c74"), (0x813dd0, 4, "its literal 0x1344c74"),
+    # the TV page in OMUSIC (patch 1.5.5): the system tick the keys carry and its period (key_stale copies the
+    # tolerance rule of x_wgl_dispatch_event, fingerprinted whole); a_amb_resume_app / a_amb_pause_app's common
+    # request (no wait: callable from OMUSIC's and Setup's own threads); _am_pause_app taking the app off the stack
+    # first (wherever it is: oma_reopen's older entry) and that removal
+    (0x780af4, 0x74, "x_os_get_sys_tick (ARM): CLOCK_MONOTONIC in periods of 0x1309b24"),
+    (0x780b68, 0x10, "x_os_get_sys_tick_period (ARM)"),
+    (0x6bf7cc, 0x308, "x_wgl_dispatch_event: 0x103 / 0x105 older than the client's tolerance (+0x28) dropped"),
+    (0x7aa268, 0x2a, "amb_send_app_request (resume 2 / pause 3, no wait)"),
+    (0x7a8fc4, 0x1b2, "_am_pause_app: 0x7a722c first (stack mode 0), then the pause"),
+    (0x7a722c, 0x66, "the AM's stack: the first entry of an app taken off"),
+    # 1.5.6: the switch to the USB input under OMUSIC's page: the playback app asks the AM to resume "playback" (async)
+    # before it draws the input's screen, so OMUSIC's pause comes first (omapp.h oma_back)
+    (0x8e18c8, 0x60, "pb_start_media_in_playback(idx): idx != 0 resumes \"playback\" first"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)

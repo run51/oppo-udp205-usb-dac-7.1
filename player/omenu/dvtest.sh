@@ -9,7 +9,8 @@ mkdir -p $T/dv $T/proc
 cp ../AutoScript/oppo-dac71/dac71.sh $T/
 fail=0; ok(){ if eval "$1"; then echo "ok   $2"; else echo "FAIL $2"; fail=1; fi; }
 proc(){ mkdir -p $T/proc/$1; printf "$2" > $T/proc/$1/cmdline; echo "PPid:	${3:-1}" > $T/proc/$1/status; }
-run(){ DAC71_DV=$T/dv DAC71_PROC=$T/proc DAC71_DVSTEP=0.1 DAC71_BM_LIMIT=100000 sh $T/dac71.sh dvwait > $T/out 2>&1; }
+# (the limit above any host's uptime: 100000 s failed on a host up 37 h)
+run(){ DAC71_DV=$T/dv DAC71_PROC=$T/proc DAC71_DVSTEP=0.1 DAC71_BM_LIMIT=999999999 sh $T/dac71.sh dvwait > $T/out 2>&1; }
 # no oppo-dv-mkv: at once
 run; ok "[ ! -s $T/out ]" "oppo-dv-mkv not installed: no wait"
 touch $T/dv/dvmkv.sh
@@ -43,15 +44,16 @@ wait $B 2>/dev/null || true
 rm -rf $T/proc/201
 DAC71_DV=$T/dv DAC71_PROC=$T/proc DAC71_DVSTEP=0.1 DAC71_BM_LIMIT=0 sh $T/dac71.sh dvwait > $T/out 2>&1
 ok "grep -q 'still busy at 0 s' $T/out" "the uptime limit"
-[ $fail = 0 ] && # omenu.sh bootmsg: the request word only when the loaded menu's boot message is armed (header +312 = 1)
+# omenu.sh bootmsg: the request word only when the loaded menu's boot message is armed (header +312 = 1)
 mkdir -p $T/p/99; truncate -s $((0x1b40000)) $T/p/99/mem; cat ../AutoScript/oppo-dac71/omenu.bin >> $T/p/99/mem
 w32(){ printf "\\$(printf %03o $2)\\000\\000\\000" | dd of=$T/p/99/mem bs=1 seek=$((0x1b40000 + $1)) conv=notrunc 2>/dev/null; }
 r32(){ hexdump -s $((0x1b40000 + $1)) -n 4 -e '1/4 "%u"' $T/p/99/mem; }
 bm(){ OMENU_PROC=$T/p OMENU_PID=99 sh ../AutoScript/oppo-dac71/omenu.sh bootmsg; }
-ok "[ \$(r32 4) -ge 10 ] && [ \$(r32 312) = 0 ]" "omenu.bin: header version 10, boot message off until armed"
+ok "[ \$(r32 4) -ge 10 ] && [ \$(r32 312) = 0 ]" "omenu.bin: header version 10 or later, boot message off until armed"
+ok "[ \$(r32 4) = 15 ] && [ \$(r32 332) = 0 ] && [ \$(r32 408) = 0 ] && [ \$(r32 456) = 0 ] && [ \$(r32 496) = 0 ] && [ \$(r32 500) = 0 ] && [ \$(r32 508) = 0 ] && [ \$(r32 512) = 0 ] && [ \$(r32 540) = 0 ]" "omenu.bin: header version 15, OMUSIC (+332), stock now-playing (+408), the page's host (+456..+496), the switch under it (+500..+508), the reopen watch (+512..+540) off"
 ok "! bm >/dev/null && [ \$(r32 316) = 0 ]" "bootmsg: refused while off"
 w32 312 1; ok "bm | grep -q asked && [ \$(r32 316) = 1 ]" "bootmsg: armed -> the request word set"
 w32 316 0; w32 312 4; ok "bm | grep -q 'already asked (state 4)' && [ \$(r32 316) = 0 ]" "bootmsg: over -> nothing written"
-echo "dvtest: passed" || echo "dvtest: FAILED ($T)"
+[ $fail = 0 ] && echo "dvtest: passed" || echo "dvtest: FAILED ($T)"
 [ $fail = 0 ] && rm -rf $T
 exit $fail
