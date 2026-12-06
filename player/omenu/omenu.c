@@ -144,6 +144,14 @@ typedef int i32;
 #define DEFPROC   ((int (*)(u32, u32, u32, u32))0x007401dc)     /* c_wgl_default_msg_proc, ARM */
 #define GETFOCUS  ((int (*)(u32 *))0x007402d8)                  /* c_wgl_get_focus(&widget), ARM */
 #define AMB_PAUSE ((int (*)(const char *))0x007aa5e1)           /* a_amb_pause_app: Setup's Exit row does this */
+#define SCRN_SVR   ((int (*)(u32))0x008dc235)                    /* dmr_active_scrn_svr(allow): 0x101c0 / 0x101c1 */
+// the saver's own key path (1.5.18; omcore.h RQ_WK2_MS): its bytes, timer 3 and its message post (scrn_svr_view_event.c)
+#define SS_BYTES  ((const volatile u8 *)0x0166a669)             /* on screen, mode, timer 1 running, timer 2 running */
+#define SS_T3     (*(volatile u32 *)0x0166a65c)                 /* its timer 3 (the sweep's steps), 0xa54ce8 / 0xa54aac */
+#define SS_T3_MS  (*(volatile u32 *)0x012514b0)                 /* timer 3's period, as 0xa54aac(3) starts it */
+#define SS_T3_CB  ((void (*)(u32, u32))0x00a557ad)              /* its timers' callback (arg 3: timer 3), Thumb */
+#define SS_POST   ((int (*)(u32, u32, u32))0x00a5412d)          /* c_app_send_msg(saver, msg, data, len): 0 / -1, Thumb */
+#define THR_DELAY ((void (*)(u32))0x0077f2a8)                   /* x_thread_delay(ms), ARM */
 #define GL_CTX    (*(volatile u32 *)0x012b1530)                 /* the graphics context the fills use */
 #define SURF_NEW  ((int (*)(const u32 *, u32 *, const char *, u32))0x006fd568)   /* surface (desc: w, h, mode) */
 #define SURF_FILL ((int (*)(u32, u32, const u32 *, u32))0x006fe858)  /* fill a surface with a colour (ctx, surf, &c, 1) */
@@ -226,6 +234,9 @@ static i32 sys_access(const char *p, int m) { return (i32)sc3(SYS_ACCESS, (u32)p
 static i32 sys_mkdir(const char *p, int m) { return (i32)sc3(SYS_MKDIR, (u32)p, (u32)m, 0); }
 static void sys_sync(void) { sc3(SYS_SYNC, 0, 0, 0); }
 #define SYS_LSEEK 19
+#define SYS_FCNTL 55
+#define SYS_SOCKET 281
+#define SYS_BIND 282
 static i32 sys_lseek(i32 fd, i32 off, int whence) { return (i32)sc3(SYS_LSEEK, (u32)fd, (u32)off, (u32)whence); }
 #define SYS_GETTIMEOFDAY 78
 #define SYS_CLOCK_GETTIME 263
@@ -391,7 +402,8 @@ struct ohdr {
                                    //      tick), -20 the server's "setup": Setup not resumed, -21 the server's "reopen"
                                    //      (Setup's resume): OMUSIC not resumed, -22 the switch to the USB input:
                                    //      our resume refused (the banner shown again at once), -23 the reopen
-                                   //      watch: OMUSIC not resumed over the USB input's screen
+                                   //      watch: OMUSIC not resumed over the USB input's screen, -24 nor over the
+                                   //      screen saver (1.5.12)
     volatile u32 om_ticks;         // +480 ticks handled in OMUSIC's thread
     volatile u32 om_stale;         // +484 held keys' repeats dropped (older than the WGL tolerance, 100 ms)
     volatile u32 om_setups;        // +488 the server's "setup" ("OPPO settings"): Setup resumed over OMUSIC
@@ -413,6 +425,75 @@ struct ohdr {
     volatile u32 om_auto_last;     // +536 how the last flag ended: 1 OMUSIC asked, 2 refused, 3 a_amb_resume_app
                                    //      refused, 4 expired, 5 skipped, 6 cleared before the screen came
     volatile u32 om_auto_ms;       // +540 the last one asked: ms from the flag seen to OMUSIC asked
+    // the spectrum test (header version 16, patch 1.5.10; omcore.h spec_*, sp_* below; all 0 without the flag file
+    // spectrum-test.on): fake bars in the scene's "spectrum" box of OMUSIC's page, the page's tick every TV_FAST_MS
+    volatile u32 sp_state;         // +544 0 off, 1 the flag seen at the page's last open, 2 drawing, 3 failed
+    volatile i32 sp_err;           // +548 -1 a widget not made, -2 a template not made
+    volatile u32 sp_frames;        // +552 frames drawn (each: the bars moved, their box repainted)
+    volatile u32 sp_ms_sum;        // +556 ms spent in those frames (the box's synchronous repaint included)
+    volatile u32 sp_ms_max;        // +560 the longest frame (ms)
+    volatile u32 sp_dt_max;        // +564 the longest time between two frames (ms; the tick's period is TV_FAST_MS)
+    volatile u32 sp_late;          // +568 frames more than 2 periods after the one before
+    // the spectrum test's slow ticks (header version 17, patch 1.5.11; only while the flag file is there): which
+    // phase of the page's tick took the time (SPP_*: 0 spectrum frame, 1 clock texts / bar update, 2 their repaint,
+    // 3 scene.txt read and parsed, 4 a new scene applied, 5 image decoding, 6 the whole page repainted, 7 the rest)
+    volatile u32 sp_slow;          // +572 ticks that took more than SP_SLOW_MS
+    volatile u32 sp_waits;         // +576 ticks that came more than SP_WAIT_MS after the one before (that one quick):
+                                   //      our thread or the timer held by something else
+    volatile u32 sp_ri;            // +580 records written to the ring (the next one at sp_ri & 15)
+    volatile u32 sp_ph_max[8];     // +584 the longest ms of each phase in one tick
+    volatile u32 sp_ring[16][2];   // +616 the last 16 slow ticks / waits: ms since the page opened, phases << 16 | ms
+                                   //      (phases: bit k phase k took >= 10 ms, else the longest one; bit 8 a wait,
+                                   //      ms then the gap)
+    // the screen saver woken by a playback (header version 18, patch 1.5.12; omcore.h RQM_WAKE, rq_wake): the
+    // reopen flag with the saver on top resumes OMUSIC over it, as a key ends the saver
+    volatile u32 om_wake_seen;     // +744 flags that came with the saver on top
+    volatile u32 om_wakes;         // +748 OMUSIC asked over the saver
+    volatile u32 om_wake_last;     // +752 how the last one ended: 1 asked (1.5.17: the saver paused / OMUSIC asked over
+                                   //      Home), 2 refused (budget, page in Setup...), 3 a_amb_pause_app (saver) or
+                                   //      a_amb_resume_app (Home) refused (om_err -24); 1 s later (1.5.17): 4 OMUSIC on
+                                   //      top, 5 the saver still on top after the fallback too, 6 another app on top,
+                                   //      7 OMUSIC on top after the fallback (dmr_active_scrn_svr(0))
+    volatile u32 om_wake_ms;       // +756 ms from the flag seen to OMUSIC asked
+    // the spectrum's real levels (header version 19, patch 1.5.13; omcore.h sp_parse..., sp_drain below; UDP port
+    // 47281, scene.md): all 0 without the flag file spectrum-test.on
+    volatile u32 sp_src;           // +760 0 off, 1 UDP, 2 fake (spectrum-fake.on)
+    volatile i32 sp_sock;          // +764 1 open, 0 closed, < 0 socket's -errno, or -1000 - errno of fcntl / bind
+    volatile u32 sp_rx;            // +768 frames taken
+    volatile u32 sp_lost;          // +772 frames missing in the sequence (gaps)
+    volatile u32 sp_old;           // +776 frames dropped as old (seq not after the last one)
+    volatile u32 sp_bad;           // +780 datagrams with a bad magic, length or band count
+    volatile u32 sp_age;           // +784 ms since the last frame taken (at the last tick; 0xffffffff none yet)
+    volatile u32 sp_flags;         // +788 the last frame's flags | bands << 8
+    volatile u32 sp_still;         // +792 ticks with nothing moved (idle): no repaint
+    // (header version 20, patch 1.5.14) the reopen watch over the Home menu, SETUP keys eaten after our resumes
+    volatile u32 om_homes;         // +796 OMUSIC asked over the Home menu (the flag, the input already USB, 1 s)
+    volatile u32 om_eats_ours;     // +800 SETUP keys eaten within RQ_EAT_MS of a resume of ours or of a SETUP eaten
+    // the saver held off while a track plays in OMUSIC (header version 21, patch 1.5.15; omcore.h sh_step)
+    volatile u32 sh_state;         // +804 0 off (saver-hold.off, or the page not opened yet), 1 allowed, 2 held
+    volatile u32 sh_holds;         // +808 hold-offs sent (0x101c1, every 5 s while held)
+    volatile u32 sh_allows;        // +812 allows sent (0x101c0) when the hold ended
+    volatile u32 sh_held_s;        // +816 seconds held in all
+    // the spectrum's styles (header version 22, patch 1.5.16; scene.md "spectrum" 8th field)
+    volatile u32 sp_style;         // +820 the style drawn: 0 thin bars, 1 segments with tracks, 2 segments
+    volatile u32 sp_widgets;       // +824 widgets made for the spectrum (96, + 24 with style 1's tracks; never more;
+                                   //      1.5.21: 96, 192 once style 1 or 3 was drawn)
+    volatile u32 sp_tpls;          // +828 its templates alive (2, 3 with style 1's track): constant across style changes
+    volatile u32 sp_rebuilds;      // +832 style changes applied
+    // the saver's wake, its snapshots (header version 23, patch 1.5.18; omcore.h struct wsnap)
+    volatile u32 ws_n;             // +836 wakes snapshotted (the saver's or Home's), the stages of the last one in ws
+    struct wsnap ws[3];            // +840 / +948 / +1056: before our calls, 1 s after, 3 s after (the fallback's check)
+    // the spectrum's repaint (header version 24, patch 1.5.19)
+    volatile u32 sp_px;            // +1164 Kpx repainted by the frames (the moved bars' columns x the rows that changed)
+    // the spectrum's bars and colours (header version 25, patch 1.5.20)
+    volatile u32 sp_bars;          // +1168 the bars drawn (style at +820)
+    volatile u32 sp_recolours;     // +1172 colour changes applied (new templates swapped in, no widget made)
+    // the spectrum's widget calls (header version 26, patch 1.5.21: bars 4..48 in styles 1..3)
+    volatile u32 sp_moves;         // +1176 c_wgl_move / set_visibility calls of the frames counted at +552 (per frame:
+                                   //      2 a moved bar with its peak, x 2 in style 3; with +1164 the frame's cost model)
+    // the spectrum's segments (header version 27, patch 1.5.22: the scene's optional pitch)
+    volatile u32 sp_seg;           // +1180 styles 1..3: pitch | gap << 8 | rows << 16 (a half's in style 3; slice =
+                                   //      pitch - gap); 0 style 0
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
@@ -424,16 +505,36 @@ _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_off
                __builtin_offsetof(struct ohdr, prev_pb) == 404 && __builtin_offsetof(struct ohdr, np_img) == 452 &&
                __builtin_offsetof(struct ohdr, tv_host) == 456 && __builtin_offsetof(struct ohdr, om_reopens) == 496 &&
                __builtin_offsetof(struct ohdr, om_eats) == 508 && __builtin_offsetof(struct ohdr, om_auto) == 512 &&
-               __builtin_offsetof(struct ohdr, om_auto_ms) == 540 && sizeof(struct ohdr) == 544, "omenu.sh, asm");
+               __builtin_offsetof(struct ohdr, om_auto_ms) == 540 && __builtin_offsetof(struct ohdr, sp_state) == 544 &&
+               __builtin_offsetof(struct ohdr, sp_late) == 568 && __builtin_offsetof(struct ohdr, sp_slow) == 572 &&
+               __builtin_offsetof(struct ohdr, sp_ph_max) == 584 && __builtin_offsetof(struct ohdr, sp_ring) == 616 &&
+               __builtin_offsetof(struct ohdr, om_wake_seen) == 744 && __builtin_offsetof(struct ohdr, sp_src) == 760 &&
+               __builtin_offsetof(struct ohdr, om_homes) == 796 && __builtin_offsetof(struct ohdr, sh_state) == 804 &&
+               __builtin_offsetof(struct ohdr, sp_style) == 820 && __builtin_offsetof(struct ohdr, ws) == 840 &&
+               sizeof(struct wsnap) == 108 && __builtin_offsetof(struct ohdr, sp_px) == 1164 && __builtin_offsetof(struct ohdr, sp_moves) == 1176 &&
+               __builtin_offsetof(struct ohdr, sp_seg) == 1180 && sizeof(struct ohdr) == 1184,
+               "omenu.sh, asm");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
-    0x554e4d4f, 15, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    0x554e4d4f, 27, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
     "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,        // OMUSIC
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                       // stock now-playing
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,                             // the page's host, the page in OMUSIC
     0, 0, 0,                                                     // the switch under OMUSIC's page
-    0, 0, 0, 0, 0, 0, 0, 0 };                                    // the reopen watch
+    0, 0, 0, 0, 0, 0, 0, 0,                                      // the reopen watch
+    0, 0, 0, 0, 0, 0, 0,                                         // the spectrum test
+    0, 0, 0, { 0 }, { { 0 } },                                   // its slow ticks
+    0, 0, 0, 0,                                                  // the screen saver woken
+    0, 0, 0, 0, 0, 0, 0, 0, 0,                                   // the spectrum's real levels
+    0, 0,                                                        // the watch over Home, SETUPs eaten
+    0, 0, 0, 0,                                                  // the saver held off
+    0, 0, 0, 0,                                                  // the spectrum's styles
+    0, { { 0 } },                                                // the saver's wake, its snapshots
+    0,                                                           // the spectrum's repaint
+    0, 0,                                                        // its bars and colours
+    0,                                                           // its widget calls
+    0 };                                                         // its segments
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -1328,6 +1429,249 @@ static void tv_clock(void)                       // the texts that show the cloc
         else SETVIS(tv_wbox[i], 2);
     }
 }
+// ---- the spectrum test (patch 1.5.10; flag file spectrum-test.on, OMUSIC's page only) ------------------------------
+// The scene's "spectrum <x> <y> <w> <h> <bars> <colour>" (scene.md) draws n bars with a peak cap each, FAKE levels
+// (omcore.h spec_fake), at the tick's TV_FAST_MS (25 a second). Each bar and cap is an icon widget whose template is
+// one solid colour of the bar's full size (the caps: SP_PK px high), drawn from its top left and cut to the icon's size
+// (0x645a4c), so a frame only moves / resizes the icons (c_wgl_move, no repaint; c_wgl_set_visibility for empty ones)
+// and repaints the box alone, synchronously in our thread (c_wgl_repaint(tv_frame, box, 1): _paint_canvas 0x6b843c
+// composes the widgets under the box off screen, then one hardware copy of it to the front surface, map 02 §2). No
+// new firmware place. The 2 x SP_MAX icons are made at the first spectrum (lazily: without the flag nothing is made)
+// and put over the boxes, under the focus fill and the texts (c_wgl_insert after box 15). Timed in the header (+544).
+// (1.5.21) The pool is SP_ICONS bar icons and SP_ICONS peak icons (omcore.h sp_tpl_of): the upper set [0, SP_MAX) made
+// at the first spectrum, the lower set [SP_MAX, SP_ICONS) at the first style 1 or 3 (style 3's lower half, style 1's
+// tracks: before 1.5.21 icons 24 + i and 24 track icons of their own)
+static u32 sp_flag;                              // the flag file, read at each open of OMUSIC's page
+static u32 sp_w[SP_ICONS], sp_pw[SP_ICONS], sp_made, sp_last;
+static struct sptpls SPT;                        // (1.5.20) bars, peaks, track or lower bars, lower peaks (omcore.h sp_swap)
+// (1.5.21) the lower set made (style 1's tracks / style 3's lower half), the style the icons are stacked for (0xff
+// none yet)
+static u32 sp_lmade, sp_z = 0xff;
+static i32 sp_hs[SP_MAX], sp_ps[SP_MAX];         // what each bar / cap shows now (px), -1 unknown
+static struct sc_spec sp_cur;                    // the box the templates and the levels were made for
+static struct spgeom sp_g;
+static struct spdyn SPD;
+static i32 sp_tgt[SP_MAX];
+// The real levels' socket (1.5.13; omcore.h sp_parse / sp_accept / sp_idle / sp_targets): UDP port SP_PORT, made
+// non-blocking and close-on-exec (the player forks shells: a child must not keep the port) by raw syscalls, opened
+// when the spectrum box shows (sp_apply), drained every tick, closed with the page (tv_close) or the box. With the
+// flag file spectrum-fake.on the fake pattern instead, no socket.
+static u32 sp_fake;                              // spectrum-fake.on, read at each open of the page
+static u32 sh_on;                                // the saver hold (1.5.15): not saver-hold.off, read at each open
+static i32 sp_fd = -1;
+static struct sprx SPR;
+static struct spframe SPF;
+static u8 sp_buf[64] __attribute__((aligned(4)));
+static void sp_close(void) { if (sp_fd >= 0) { sys_close(sp_fd); sp_fd = -1; H.sp_sock = 0; } }
+static void sp_open(void)
+{
+    if (sp_fd >= 0 || sp_fake) return;
+    i32 fd = (i32)sc3(SYS_SOCKET, 2, 2, 0);      // AF_INET, SOCK_DGRAM
+    if (fd < 0) { H.sp_sock = fd; return; }
+    u32 sa[4] = { 2u | (u32)(SP_PORT >> 8 | (SP_PORT & 0xff) << 8) << 16, 0, 0, 0 };   // family 2, port (big-endian), any
+    i32 r = (i32)sc3(SYS_FCNTL, (u32)fd, 2, 1);  // F_SETFD FD_CLOEXEC
+    if (r >= 0) r = (i32)sc3(SYS_FCNTL, (u32)fd, 4, 0x800);   // F_SETFL O_NONBLOCK
+    if (r >= 0) r = (i32)sc3(SYS_BIND, (u32)fd, (u32)sa, 16);
+    if (r < 0) { sys_close(fd); H.sp_sock = r - 1000; return; }   // -1000 - errno: fcntl / bind (-1098 port in use)
+    sp_fd = fd; H.sp_sock = 1; SPR.have = 0;
+}
+static void sp_drain(u32 now)                    // every datagram waiting: the newest valid one kept in SPF
+{
+    struct spframe f;
+    for (int k = 0; k < 32 && sp_fd >= 0; k++) {
+        i32 r = sys_read(sp_fd, sp_buf, sizeof(sp_buf));
+        if (r < 0) break;                        // -EAGAIN: nothing more
+        if (sp_parse(sp_buf, r, &f)) { H.sp_bad++; continue; }
+        if (!sp_accept(&SPR, f.seq, now)) continue;
+        SPF = f; H.sp_rx++; H.sp_flags = f.flags | f.n << 8;
+    }
+    H.sp_lost = SPR.lost; H.sp_old = SPR.old;
+}
+static int sp_on(void) { return tv_om() && sp_flag && H.sp_state == 2 && SC.spec.on; }
+static void sp_hide(void)
+{
+    for (int i = 0; i < SP_MAX && sp_made; i++) { SETVIS(sp_w[i], 2); SETVIS(sp_pw[i], 2); sp_hs[i] = sp_ps[i] = -1; }
+    for (int i = SP_MAX; i < SP_ICONS && sp_lmade; i++) { SETVIS(sp_w[i], 2); SETVIS(sp_pw[i], 2); }
+    sp_cur.on = 0;                               // (1.5.16) shown again: made again (the tracks placed)
+}
+// the spectrum's templates (1.5.16): made and freed through these, counted (+828: constant across style changes)
+static u32 sp_tnew(u32 tpl) { if (tpl) H.sp_tpls++; return tpl; }
+// Style 1 / 2: a template of the bar's width in the colour with every pitch-th row band of sgap px made transparent
+// (rows r with r mod pitch >= seg: zero words, transparent whatever the surface's byte order). A bar's icon then shows
+// it from its top left cut to k * pitch - sgap px: k segments, aligned on the box's bottom. Solid if it cannot be cut.
+static u32 sp_stripes(u32 w, u32 h, u32 argb, i32 pitch, i32 seg)
+{
+    u32 tpl = tv_tpl(w, h, argb), surf = 0, info[16] = { 0 };
+    if (tpl && !TPL_SURF(tpl, &surf) && surf && !SURF_LOCK(GL_CTX, surf, 0, 0, info)) {
+        u8 *p = (u8 *)info[4];
+        for (u32 y = 0, r = 0; p && y < h; y++, r = r + 1 == (u32)pitch ? 0 : r + 1)
+            if (r >= (u32)seg) __aeabi_memclr(p + y * info[7], w * 4);
+        SURF_UNLOCK(surf, 0);
+    } else if (tpl) H.sp_err = -3;
+    return tpl;
+}
+// the icons stacked for the style: 0 over the boxes (under the focus fill and texts), 1 / 2 just over image slot 0
+// (the page's background: under every other image, box and text); within, from the bottom: tracks, bars, peaks
+// ((1.5.21) each insert goes just over ref, so the last one is the lowest: the lower set's bars, style 1's tracks,
+// end up under every upper bar, all bars under all peaks, as the separate tracks were)
+static void sp_stack(u32 style)
+{
+    u32 st = style ? 1 : 0, ref = st ? tv_wimg[0] : tv_wbox[TV_BOX - 1], n = sp_lmade ? SP_ICONS : SP_MAX;
+    if (sp_z == st) return;
+    for (u32 i = 0; i < n; i++) WINSERT(sp_pw[i], ref, 0, 0);
+    for (u32 i = 0; i < n; i++) WINSERT(sp_w[i], ref, 0, 0);
+    sp_z = st;
+}
+static void sp_fail(i32 e) { H.sp_err = e; H.sp_state = 3; sp_hide(); }
+static int sp_build(u32 lo)                      // our thread (tv_frame's client), once per set (1.5.21: lo the lower)
+{
+    static const int Z[4] = { 0, 0, 1, 1 };
+    for (u32 i = lo ? SP_MAX : 0; i < (lo ? SP_ICONS : SP_MAX); i++) {
+        if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &sp_w[i]) || !sp_w[i]) return -1;
+        SETVIS(sp_w[i], 2);
+        WINSERT(sp_w[i], tv_wbox[TV_BOX - 1], 0, 0);   // just over the boxes (a new child is at the bottom, 01 §6)
+        if (CREATE(tv_frame, 0x3c4, 0x201, 1, Z, 0, 0xff, 2, 0, &sp_pw[i]) || !sp_pw[i]) return -1;
+        SETVIS(sp_pw[i], 2);
+        WINSERT(sp_pw[i], tv_wbox[TV_BOX - 1], 0, 0);
+        if (i < SP_MAX) sp_hs[i] = sp_ps[i] = -1;
+        H.sp_widgets += 2;
+    }
+    if (lo) { sp_lmade = 1; sp_z = 0xff; }       // stacked again with them (sp_stack)
+    else { sp_made = 1; sp_z = 0; }
+    return 0;
+}
+static u32 sp_capcol(u32 c)                      // the caps: the bars' colour halfway to white, opaque
+{
+    u32 r = (c >> 16 & 0xff) + 0xff, g = (c >> 8 & 0xff) + 0xff, b = (c & 0xff) + 0xff;
+    return 0xff000000u | (r >> 1) << 16 | (g >> 1) << 8 | (b >> 1);
+}
+static void sp_tdrop(u32 tpl) { TPL_FREE(tpl); }
+// (1.5.20) the templates for a line: bars (striped in styles 1..3), peaks (a 4 px line in 1..3), style 1's track or
+// style 3's lower bars (dimmer), style 3's lower peaks; made new each time (a new colour: per track), sp_swap'ed in
+static void sp_tmake(const struct sc_spec *x, struct sptpls *t)
+{
+    u32 bw = (u32)sp_g.bw, a = x->col >> 24, pa = a + (a >> 1) > 255 ? 255 : a + (a >> 1);
+    u32 pc = (sp_capcol(x->col) & 0xffffff) | pa << 24;
+    __aeabi_memclr(t, sizeof *t);
+    if (!x->style) {
+        t->t[0] = sp_tnew(tv_tpl(bw, (u32)sp_g.top, x->col));
+        t->t[1] = sp_tnew(tv_tpl(bw, SP_PK, sp_capcol(x->col)));
+        return;
+    }
+    t->t[0] = sp_tnew(sp_stripes(bw, (u32)sp_g.top, x->col, sp_g.pitch, sp_g.seg));
+    t->t[1] = sp_tnew(tv_tpl(bw, (u32)sp_g.pkh, pc));
+    if (x->style == 1) t->t[2] = sp_tnew(sp_stripes(bw, (u32)seg_bar_h(&sp_g, sp_g.rows), (x->col & 0xffffff) | (a >> 2) << 24,
+                                                    sp_g.pitch, sp_g.seg));
+    if (x->style == 3) {
+        t->t[2] = sp_tnew(sp_stripes(bw, (u32)sp_g.top, sp_dim(x->col, 17), sp_g.pitch, sp_g.seg));
+        t->t[3] = sp_tnew(tv_tpl(bw, (u32)sp_g.pkh, sp_dim(pc, 20)));
+    }
+}
+static void sp_icons(u32 style)                  // every icon made on its template (omcore.h sp_tpl_of; 1.5.21)
+{
+    for (u32 i = 0; i < (sp_lmade ? SP_ICONS : SP_MAX); i++) {
+        tv_icon(sp_w[i], SPT.t[sp_tpl_of(style, i, 0)]); tv_icon(sp_pw[i], SPT.t[sp_tpl_of(style, i, 1)]);
+    }
+}
+static void sp_apply(void)                       // a new scene (tv_apply): the box, templates, levels again if it changed
+{
+    struct sc_spec *x = &SC.spec;
+    if (!tv_om() || !sp_flag || H.sp_state == 3) return;
+    if (!x->on) { sp_hide(); sp_close(); return; }
+    if (!sp_made && sp_build(0)) { sp_fail(-1); return; }
+    sp_open();                                   // the real levels' socket (not with spectrum-fake.on)
+    int ch = SPT.t[0] ? sp_change(&sp_cur, x) : SPC_GEOM;
+    if (ch == SPC_SAME) { H.sp_state = 2; return; }
+    struct sptpls nt;
+    if (ch == SPC_COLOUR) {                      // (1.5.20) a new track's colour: new templates, the bars where they are
+        sp_tmake(x, &nt);
+        if (sp_swap(&SPT, &nt, sp_need_tpls(x->style), (u32 *)&H.sp_tpls, sp_tdrop)) { H.sp_err = -4; return; }   // kept
+        sp_icons(x->style);
+        sp_cur.col = x->col; H.sp_recolours++;
+        return;                                  // (the page's full repaint follows in this tick)
+    }
+    if (sp_need_widgets(x->style, sp_lmade) && sp_build(1)) { sp_fail(-1); return; }
+    spec_geom(x, &sp_g);
+    sp_tmake(x, &nt);
+    if (sp_swap(&SPT, &nt, sp_need_tpls(x->style), (u32 *)&H.sp_tpls, sp_tdrop)) { sp_fail(-2); return; }
+    sp_icons(x->style);
+    sp_hide();
+    sp_stack(x->style);
+    if (x->style == 1)                           // the tracks (lower bar icons, 1.5.21): static, the box's full rows
+        for (u32 i = 0; i < x->n; i++) {
+            i32 th = seg_bar_h(&sp_g, sp_g.rows);
+            tv_move(sp_w[SP_MAX + i], sp_g.x0 + (i32)i * sp_g.slot, x->y + x->h - th, sp_g.bw, th);
+            SETVIS(sp_w[SP_MAX + i], 0);
+        }
+    spec_reset_style(&SPD, x->n, sp_g.top, x->style);
+    if (sp_cur.on && sp_cur.style != x->style) H.sp_rebuilds++;
+    sp_cur = *x; sp_last = now_ms();
+    H.sp_style = x->style; H.sp_bars = x->n;
+    H.sp_seg = (u32)sp_g.pitch | (u32)sp_g.sgap << 8 | (u32)sp_g.rows << 16;   // (1.5.22)
+    H.sp_state = 2;
+}
+static void sp_frame(int paint)                  // every tick while on: the levels stepped, the icons moved; paint: the
+{                                                // box repainted now (0: the page's own repaint follows in this tick)
+    if (!sp_on()) return;
+    u32 t = now_ms(), dt = t - sp_last, n = SC.spec.n;
+    sp_last = t;
+    if (H.sp_frames) { if (dt > H.sp_dt_max) H.sp_dt_max = dt; if (dt > 2 * TV_FAST_MS) H.sp_late++; }
+    if (sp_fake) for (u32 i = 0; i < n; i++) sp_tgt[i] = spec_fake(t, i, n, sp_g.top);
+    else {                                       // the real levels (1.5.13): the newest datagram, or idle
+        sp_drain(t);
+        sp_targets(SPF.lv, SPF.n, n, sp_g.top, sp_tgt, sp_idle(&SPR, SPF.flags, t));
+        H.sp_age = SPR.have ? t - SPR.at : 0xffffffffu;
+    }
+    spec_step(&SPD, sp_tgt, dt);
+    i32 st0 = SC.spec.style;
+    // (1.5.20) y1: the bars' base (style 3: the upper half's; its lower half the mirror around sp_g.mid, icons
+    // [SP_MAX + i]); ry0 / ry1: the rows that changed above that base (mirrored too in style 3)
+    i32 y1 = st0 ? sp_g.base : SC.spec.y + SC.spec.h, moved = 0, mx0 = 1920, mx1 = 0, ry0 = y1, ry1 = SC.spec.y, st = st0;
+    i32 mid = sp_g.mid, mir = st == 3;
+    u32 mv = 0;                                  // (1.5.21) widget calls (c_wgl_move / set_visibility) of this frame
+    for (u32 i = 0; i < n; i++) {
+        i32 h = SPD.lvl[i] >> 8, p = SPD.pk[i] >> 8, x = sp_g.x0 + (i32)i * sp_g.slot, m = 0;
+        if (st) { h = seg_rows(&sp_g, h); p = seg_peak_shown(h, seg_rows(&sp_g, p)); }   // in segments; a peak above it
+        if (h != sp_hs[i]) {
+            mv += (u32)(1 + mir) * (h > 0 && sp_hs[i] <= 0 ? 2 : 1);
+            i32 bt = sp_bar_top(&sp_g, st, y1, h);
+            sp_acc(&ry0, &ry1, sp_bar_top(&sp_g, st, y1, sp_hs[i]), bt);   // (1.5.19) the band that changed
+            if (h > 0) {
+                tv_move(sp_w[i], x, bt, sp_g.bw, y1 - bt);
+                if (mir) tv_move(sp_w[SP_MAX + i], x, 2 * mid - y1, sp_g.bw, y1 - bt);
+                if (sp_hs[i] <= 0) { SETVIS(sp_w[i], 0); if (mir) SETVIS(sp_w[SP_MAX + i], 0); }
+            } else { SETVIS(sp_w[i], 2); if (mir) SETVIS(sp_w[SP_MAX + i], 2); }
+            sp_hs[i] = h; m = 1;
+        }
+        if (p != sp_ps[i]) {
+            mv += (u32)(1 + mir) * (p > 0 && sp_ps[i] <= 0 ? 2 : 1);
+            i32 a, b, c, d;
+            sp_cap_rows(&sp_g, st, y1, sp_ps[i], &a, &b); sp_cap_rows(&sp_g, st, y1, p, &c, &d);
+            sp_acc(&ry0, &ry1, a, b); sp_acc(&ry0, &ry1, c, d);
+            if (p > 0) {
+                tv_move(sp_pw[i], x, c, sp_g.bw, d - c);
+                if (mir) { i32 e, f; sp_mirror(mid, c, d, &e, &f); tv_move(sp_pw[SP_MAX + i], x, e, sp_g.bw, f - e); }
+                if (sp_ps[i] <= 0) { SETVIS(sp_pw[i], 0); if (mir) SETVIS(sp_pw[SP_MAX + i], 0); }
+            } else { SETVIS(sp_pw[i], 2); if (mir) SETVIS(sp_pw[SP_MAX + i], 2); }
+            sp_ps[i] = p; m = 1;
+        }
+        if (m) { moved = 1; if (x < mx0) mx0 = x; if (x + sp_g.bw > mx1) mx1 = x + sp_g.bw; }
+    }
+    // (1.5.16) only the bars that moved: from the first to the last of them; (1.5.19) only the rows that changed;
+    // (1.5.20) style 3: those rows and their mirror, two repaints (not the unchanged rows between them)
+    if (ry0 < SC.spec.y) ry0 = SC.spec.y;
+    if (ry1 > y1) ry1 = y1;
+    if (paint && moved && ry1 > ry0) {
+        int r[4] = { mx0, ry0, mx1, ry1 };
+        REPAINT(tv_frame, (u32)r, 1);
+        H.sp_px += (u32)((mx1 - mx0) * (ry1 - ry0)) >> 10;
+        if (mir) { sp_mirror(mid, ry0, ry1, &r[1], &r[3]); REPAINT(tv_frame, (u32)r, 1); H.sp_px += (u32)((mx1 - mx0) * (ry1 - ry0)) >> 10; }
+    }
+    else if (paint) { H.sp_still++; return; }    // nothing moved (idle, bars down): no repaint, not a frame
+    u32 ms = now_ms() - t;
+    H.sp_frames++; H.sp_ms_sum += ms; H.sp_moves += mv;
+    if (ms > H.sp_ms_max) H.sp_ms_max = ms;
+}
 // A new scene: every slot as it says, at once. Image slots: unchanged ones stay as they are (shown, still to decode,
 // or failed); a picture in the cache is shown; any other one is left to decode (tv_decode_batch, from the next tick
 // on), its slot hidden meanwhile (or keeping its previous picture: img_keep)
@@ -1375,6 +1719,7 @@ static void tv_apply(void)
         tv_move(tv_wbox[i], x->x, x->y, x->w, x->h);
         SETVIS(tv_wbox[i], tv_ab[i].tpl && !x->bar ? 0 : 2);
     }
+    sp_apply();                                  // the spectrum test (only with its flag file, in OMUSIC)
     for (int i = 0; i < TV_TXT; i++) {
         struct sc_txt *x = &SC.txt[i];
         u32 w = tv_wtxt[i];
@@ -1440,7 +1785,34 @@ static void tv_paint(u32 h, int first)           // the page repainted; first: a
 // then read every TV_READ_MS). The page's seconds come from the kernel's clock. A new scene is applied and repainted
 // in its tick; its new images are decoded from the next tick on, one batch per tick, repainted after each batch: the
 // keys that came meanwhile are handled between two ticks (their messages are before the next tick's in Setup's queue).
-static void tv_tick(void)
+// The spectrum test's tick phases (1.5.10 on the TV: ~1.2 late frames a second, max 138 ms; 1.5.11 measures where
+// the time goes): sp_ph(k) gives phase k the ms since the last mark. Only while the flag file is there.
+enum { SPP_SPEC, SPP_CLOCK, SPP_CPAINT, SPP_READ, SPP_APPLY, SPP_DECODE, SPP_FULL, SPP_OTHER };
+#define SP_SLOW_MS 60
+#define SP_WAIT_MS 100
+static u32 sp_pm[8], sp_mark, sp_open_at, sp_prev_at, sp_prev_ms;
+static void sp_ph(int k) { if (sp_flag) { u32 t = now_ms(); sp_pm[k] += t - sp_mark; sp_mark = t; } }
+static void sp_rec(u32 at, u32 bits, u32 ms)
+{
+    volatile u32 *e = H.sp_ring[H.sp_ri & 15];
+    e[0] = at - sp_open_at; e[1] = bits << 16 | (ms > 0xffff ? 0xffff : ms);
+    H.sp_ri++;
+}
+// The clock's texts and bars repainted alone, synchronously (1.5.11, spectrum test only): before, the clock's second
+// repainted the whole page (REPAINT(tv_frame, 0, 0): wm_thread composes 1920 x 1080 with every widget), and the
+// spectrum's synchronous repaint of the next ticks waited for it on the canvas semaphore
+static void tv_clock_paint(void)
+{
+    for (int i = 0; i < TV_TXT + TV_BOX; i++) {
+        i32 x, y, w, h;
+        if (i < TV_TXT) { struct sc_txt *t = &SC.txt[i]; if (!t->on || !t->timed) continue; x = t->x; y = t->y; w = t->w; h = t->h; }
+        else { struct sc_box *b = &SC.box[i - TV_TXT]; if (!b->on || !b->bar) continue; x = b->x; y = b->y; w = b->w; h = b->h; }
+        int r[4];
+        if (rect_clip(r, x, y, w, h)) REPAINT(tv_frame, (u32)r, 1);
+    }
+}
+static void sh_tick(int page_on);                // the saver held off while playing (1.5.15; below)
+static void tv_tick2(void)
 {
     u32 now = now_ms();
     int sec = now - tv_sec_at >= 1000, ch = 0, rd = !tv_fast || now - tv_rd_at >= TV_READ_MS;
@@ -1449,24 +1821,57 @@ static void tv_tick(void)
         if (++tv_alive >= 10) { tv_alive = 0; tv_req("on", lang() == 2 ? "fr" : "en"); }
         if (tv_play && (!tv_du || tv_el < tv_du)) { tv_el++; ch = 1; }
         tv_age++;
+        if (tv_om()) sh_tick(1);
     }
     if (rd) {                                    // images whose file was not there: looked for again
         tv_rd_at = now;
         for (int n = 0; n < TV_IMG; n++) if (tv_ps[n] == PS_WAIT) tv_ps[n] = PS_PEND;
     }
-    if (rd && tv_read()) {
+    sp_ph(SPP_OTHER);
+    int nw = rd ? tv_read() : 0;
+    if (rd) sp_ph(SPP_READ);
+    if (nw) {
         tv_age = 0; tv_apply(); tv_sync(1);
         if (tv_tokens()) return;
-        tv_clock(); tv_paint(tv_frame, 1);       // on screen at once; its new images from the next tick on
-        tv_rate(pend_any(tv_ps, PS_PEND));
+        sp_ph(SPP_APPLY);
+        tv_clock(); sp_ph(SPP_CLOCK);
+        sp_frame(0); sp_ph(SPP_SPEC);
+        tv_paint(tv_frame, 1); sp_ph(SPP_FULL);  // on screen at once; its new images from the next tick on
+        tv_rate(pend_any(tv_ps, PS_PEND) || sp_on());
         return;
     }
     if (sec) { u32 e = tv_el; tv_sync(0); ch |= e != tv_el; }
+    sp_ph(SPP_OTHER);
     if (pend_any(tv_ps, PS_PEND) && tv_decode_batch()) ch |= 2;
-    tv_rate(pend_any(tv_ps, PS_PEND));
-    if (!ch) return;
-    if (ch & 1) tv_clock();
-    tv_paint(tv_frame, 0);
+    sp_ph(SPP_DECODE);
+    tv_rate(pend_any(tv_ps, PS_PEND) || sp_on());   // the spectrum test: TV_FAST_MS while its bars show
+    if (!ch) { sp_frame(1); sp_ph(SPP_SPEC); return; }   // (its box alone repainted)
+    if (ch & 1) { tv_clock(); sp_ph(SPP_CLOCK); }
+    if (ch == 1 && sp_on()) {                    // the spectrum test, the clock's second: its box and the clock's
+        sp_frame(1); sp_ph(SPP_SPEC);            // rectangles repainted alone, not the page
+        tv_clock_paint(); sp_ph(SPP_CPAINT);
+        return;
+    }
+    sp_frame(0); sp_ph(SPP_SPEC);
+    tv_paint(tv_frame, 0); sp_ph(SPP_FULL);
+}
+// Setup's thread, 4 times a second while the page is shown (every TV_FAST_MS while new images are decoded or the
+// spectrum test's bars show; scene.txt then read every TV_READ_MS). With the spectrum test's flag file, each tick is
+// timed by phase (header +572..).
+static void tv_tick(void)
+{
+    if (!sp_flag) { tv_tick2(); return; }
+    u32 t0 = now_ms();
+    if (sp_prev_at && t0 - sp_prev_at > SP_WAIT_MS && sp_prev_ms <= SP_SLOW_MS && sp_on()) {
+        H.sp_waits++; sp_rec(t0, 0x100, t0 - sp_prev_at);
+    }
+    for (int k = 0; k < 8; k++) sp_pm[k] = 0;
+    sp_mark = t0;
+    tv_tick2();
+    u32 ms = now_ms() - t0;
+    for (int k = 0; k < 8; k++) if (sp_pm[k] > H.sp_ph_max[k]) H.sp_ph_max[k] = sp_pm[k];
+    if (ms > SP_SLOW_MS) { H.sp_slow++; sp_rec(t0, sp_bits(sp_pm), ms); }
+    sp_prev_at = t0; sp_prev_ms = ms;
 }
 // host: the app whose thread calls (TVH_SETUP: Setup's, TVH_OMUSIC: OMUSIC's); -20 when the page is the other one's
 static int tv_open(int from_tile, u32 host)
@@ -1484,14 +1889,25 @@ static int tv_open(int from_tile, u32 host)
     WINSERT(tv_frame, 0, 2, 0);                  // on top of Setup's frames (they may be shown again under it)
     SETVIS(tv_frame, 0);
     SETFOCUS(tv_frame, 0);
+    if (tv_om()) {                               // the spectrum test's flag file (3, failed, stays so until the restart)
+        sp_flag = (u32)flag_is(H.dir, "spectrum-test.on");
+        sp_fake = (u32)flag_is(H.dir, "spectrum-fake.on");   // 1.5.13: the fake pattern for look tests
+        sh_on = !flag_is(H.dir, "saver-hold.off");          // 1.5.15: the saver held off while playing
+        if (!H.sh_state || !sh_on) H.sh_state = sh_on ? 1 : 0;
+        H.sp_src = !sp_flag ? 0 : sp_fake ? 2 : 1;
+        if (H.sp_state != 3) H.sp_state = !sp_flag ? 0 : H.sp_state ? H.sp_state : 1;
+    }
+    if (!sp_flag) sp_hide();
+    if (!sp_flag || sp_fake) sp_close();
     int nw = tv_read();
     if (nw) tv_apply();                          // its images from the cache at once, the others from the first tick on
     token_new(SC.exit, tv_exit_last, sizeof(tv_exit_last));      // the tokens the page opens with count as seen
     token_new(SC.setup, tv_setup_last, sizeof(tv_setup_last));
     tv_age = 0; tv_sync(1); tv_clock();
-    tv_sec_at = tv_rd_at = now_ms();
+    tv_sec_at = tv_rd_at = sp_last = sp_open_at = now_ms();   // (sp_last: the spectrum's first frame after a pause is not late)
+    sp_prev_at = 0;                              // (no wait counted across the pause)
     tv_paint(tv_root(), nw);
-    tv_fast = (u32)pend_any(tv_ps, PS_PEND);
+    tv_fast = (u32)(pend_any(tv_ps, PS_PEND) || sp_on());
     tvt_stop(); tvt_start();                     // 4 times a second while the page is on (faster while images wait)
     H.tv_opens++;
     return 0;
@@ -1501,6 +1917,8 @@ static void tv_close(int how)                    // 0 Setup was resumed (just hi
     if (!tv_on) return;
     tv_on = 0;
     tvt_stop();
+    sp_close();                                  // the spectrum's socket (1.5.13), opened again with the page
+    if (tv_om()) sh_tick(0);                     // the saver allowed again if we held it (1.5.15)
     tv_fast = 0; tv_cache_trim();
     if (how) tv_req("off", 0);                   // put away by another screen (the USB input's after a playback the
                                                  // page started): the helper keeps polling its last 30 s, so that it
@@ -1837,6 +2255,8 @@ __attribute__((naked)) int om_msg(u32 h, u32 type, void *msg, u32 len)
 static void pb_hide(void);                       // the USB input's banner and its guard timer (below): OMUSIC's
 static void pb_show(u32 how);                    // pause for the switch to that input hides the banner (oma_back)
 static int in_start(u32 mode);
+static volatile u32 rq_ask_at;                   // (1.5.14) now_ms | 1 of our last resume asked (rq_act, rq_wake,
+                                                 // oma_back) or SETUP eaten: SETUP keys within RQ_EAT_MS eaten, 0 none
 static volatile u32 rq_hid;                      // the reopen watch hid the input's banner (below; our resume shows it)
 #include "omapp.h"
 
@@ -1957,30 +2377,49 @@ static void exit_input(void) { in_start(IN_EXIT); }   // Setup's thread, after i
 // Setup to pause (no SETUP key: nothing of Setup shows). A player timer started once OMUSIC is registered (OM_MSG |
 // 0x15 from our registration thread: the timer made in the media centre's thread, as the boot message's), every
 // RQ_TICK_MS: one header word while no flag is set. Whatever refuses leaves the USB input's screen as it is (counted).
-static u32 rq_timer, rq_n, rq_last, rq_tried, rq_t0;
+static u32 rq_timer, rq_n, rq_last, rq_tried, rq_t0, rq_home_n, rq_kind;   // rq_kind: 1 the saver, 2 Home (RQM_WAKE)
+static volatile u32 rq_wk, rq_wk_at, rq_ss_tried;   // (1.5.17) the wake's check (omcore.h wk_step), when; the saver
+                                                 // paused once for this flag
+static volatile u32 rq_wk0, rq_t3;               // (1.5.18) the wake's time; the saver's timer 3 stopped by us
+static void ws_take(u32 k)                       // the wake's snapshot k (any thread: memory reads only)
+{
+    if (k < 3) ws_fill(&H.ws[k], (const volatile u8 *)AM, SS_BYTES, k ? now_ms() - rq_wk0 : 0);
+}
 static volatile u32 rq_state, rq_queued;
 static void rq_cb(u32 timer, u32 arg)            // the player's timer thread: memory reads, at most one message
 {
     (void)timer; (void)arg;
     u32 flag = H.tv_reopen, st = rq_state;
     int hid = rq_hid && pb_hid;                  // (a show of ours not posted yet: tried again)
+    if (rq_wk && !rq_queued && now_ms() - rq_wk_at >= (rq_wk == WK_FALLBACK ? RQ_WK2_MS : RQ_WK_MS)) {
+        ws_take(rq_wk == WK_FALLBACK ? 2 : 1);   // (1.5.18) 1 s after the wake, 2 s after the fallback (its calls: [1].r)
+        struct wkact w = wk_step(rq_wk, app_on_top(OMA_NAME), app_on_top(SS_NAME), (int)rq_t3);   // (1.5.17)
+        rq_wk = w.stage; rq_wk_at = now_ms();
+        if (w.end) H.om_wake_last = w.end;
+        if (w.end && !w.msg) rq_t3 = 0;          // (1.5.18) ended (woken, or another app): nothing to start again
+        if (w.msg) { rq_queued = 1; if (APP_SEND(H_MC, OM_MSG | w.msg, 0, 0, 0, 0)) { rq_queued = 0; rq_wk = WK_NONE; } }
+        return;
+    }
     if ((!flag && st == RQ_IDLE && !hid) || rq_queued) return;
     if (st != rq_last) { rq_last = st; rq_n = 0; }
-    int pbt = app_on_top("playback"), usb = AV_SOURCE == IN_USB;
+    int pbt = app_on_top("playback"), usb = AV_SOURCE == IN_USB, ss = app_on_top(SS_NAME), hm = app_on_top("mediac");
     int busy = app_on_top(OMA_NAME) || oma_bst || tv_on || rq_sw_recent(oma_swt, now_ms());
-    struct rqact a = rq_step(st, ++rq_n, flag, busy, pbt && usb, usb, pbt, hid, rq_tried);
+    rq_home_n = hm && usb ? rq_home_n + 1 : 0;   // (1.5.14) ticks of the Home menu on top on the USB input
+    struct rqact a = rq_step_hm(st, ++rq_n, flag, busy, pbt && usb, usb, pbt, hid, rq_tried, ss && !rq_ss_tried, rq_home_n);
+    if (ss && st == RQ_IDLE && a.state != RQ_IDLE) H.om_wake_seen++;
+    if (a.msg == RQM_WAKE) rq_kind = ss ? 1 : 2;
     if (st == RQ_IDLE && a.state != RQ_IDLE) rq_t0 = now_ms();
     if (a.end) {
         H.om_auto_last = a.end;
         if (a.end == RQE_SKIPPED) H.om_auto_skips++;
         else if (a.end == RQE_EXPIRED) H.om_auto_fails++;
     }
-    if (a.state == RQ_IDLE) rq_tried = 0;
+    if (a.state == RQ_IDLE) rq_tried = rq_ss_tried = 0;
     if (a.msg == RQM_HIDE) rq_tried = 1;
     if (a.state != st) { rq_state = a.state; rq_last = a.state; rq_n = 0; }
     if (!a.msg) return;
     rq_queued = 1;
-    if (APP_SEND(H_MC, OM_MSG | a.msg, 0, 0, 0, 0)) { rq_queued = 0; if (a.msg == RQM_ACT) rq_state = RQ_WATCH; }
+    if (APP_SEND(H_MC, OM_MSG | a.msg, 0, 0, 0, 0)) { rq_queued = 0; if (a.msg == RQM_ACT || a.msg == RQM_WAKE) rq_state = RQ_WATCH; }
 }
 static void rq_start(void)                       // the media centre's thread: OM_MSG | 0x15, once
 {
@@ -2018,7 +2457,61 @@ static void rq_act(void)                         // OM_MSG | 0x16: the USB input
     H.tv_reopen = 0;                             // consumed (a SETUP key after it: Setup's own menu)
     if (AMB_RESUME(OMA_NAME) < 0) { H.om_err = -23; rq_refused(RQE_RESUME_ERR); return; }
     if (how == OMR_FIRST) H.app_opens++;         // its first start, as the tile's OK
+    rq_ask_at = now_ms() | 1;                    // a SETUP key after it eaten (1.5.14)
     H.om_autos++; H.om_auto_last = RQE_RESUMED; H.om_auto_ms = now_ms() - rq_t0;
+}
+// (1.5.18, omcore.h RQ_WK2_MS) what _scrn_svr_iom_nfy_fct 0xa54d90 does for a key, in the media centre's thread: the
+// saver on screen -> timer 3 stopped (0xa54ce8(3)) and 100 ms for its queued steps; then 0x101c2 (0xa5412c) or, the
+// fallback, 0x101c1 (dmr_active_scrn_svr(0): pauses whatever its idle timer's byte says). r: what each returned.
+static void ss_kick(struct wsnap *w, int fb)
+{
+    u32 t = SS_T3;
+    int st = !SS_BYTES[0] ? 1 : !t ? 2 : TM_STOP(t);
+    if (st == 0) rq_t3 = 1;
+    THR_DELAY(100);
+    w->r[0] = st;
+    w->r[1] = fb ? SCRN_SVR(0) : SS_POST(0x101c2, 0, 0);
+}
+static void ss_t3_again(void)                    // RQM_SST3: left on top with its timer 3 stopped by us: as 0xa54aac(3)
+{
+    u32 t = SS_T3;
+    if (rq_t3 && t && SS_BYTES[0] && app_on_top(SS_NAME)) H.ws[2].r[0] = TM_START(t, SS_T3_MS, 2, SS_T3_CB, 3);
+    rq_t3 = 0;
+}
+// OM_MSG | 0x19 (patch 1.5.12, omcore.h RQM_WAKE): the screen saver on top with the flag: OMUSIC resumed over it
+// as rq_act does over the USB input's screen (the same budget / route checks); the AM pauses the saver as a key would
+static void rq_wake(void)
+{
+    rq_queued = 0;
+    if (rq_state != RQ_ASKED) return;
+    int ok = rq_kind == 2 ? app_on_top("mediac") && AV_SOURCE == IN_USB : app_on_top(SS_NAME);
+    if (!H.tv_reopen || !ok) { rq_state = RQ_WATCH; return; }   // gone meanwhile: decided again
+    rq_wk0 = now_ms(); rq_t3 = 0; H.ws_n++;
+    for (u32 k = 1; k < 3; k++) { H.ws[k].ms = 0; H.ws[k].nm[0][0] = 0; }
+    ws_take(0);
+    if (rq_kind != 2) {                          // (1.5.17) the saver: paused as a key does it, the flag kept
+        rq_ss_tried = 1;
+        ss_kick(&H.ws[0], 0);                    // (1.5.18) its key path, the pause by the saver's own thread
+        rq_state = RQ_WATCH;                     // what comes on top goes the usual way (OMUSIC: busy, skipped)
+        rq_ask_at = now_ms() | 1;
+        rq_wk = WK_PAUSED; rq_wk_at = now_ms();
+        H.om_wakes++; H.om_wake_last = RQE_RESUMED; H.om_wake_ms = now_ms() - rq_t0;
+        return;
+    }
+    u32 left = 0, low = 0;
+    int st = oma_started(), be = st ? 0 : am_budget_read(&left, &low);
+    int how = om_reopen_how(H.tv_host, H.app, H.app_init_err, st, be, left, low);
+    rq_state = RQ_DONE;
+    if (how != OMR_REOPEN && how != OMR_FIRST) { H.om_wake_last = RQE_REFUSED; H.om_auto_fails++; return; }
+    H.tv_reopen = 0;
+    int r = AMB_RESUME(OMA_NAME);
+    H.ws[0].r[1] = r;
+    if (r < 0) { H.om_err = -24; H.om_wake_last = RQE_RESUME_ERR; H.om_auto_fails++; return; }
+    if (how == OMR_FIRST) H.app_opens++;
+    rq_ask_at = now_ms() | 1;                    // a SETUP key after it eaten (1.5.14)
+    H.om_homes++;
+    rq_wk = WK_PAUSED; rq_wk_at = now_ms();      // (1.5.17) checked 1 s later too
+    H.om_wake_last = RQE_RESUMED; H.om_wake_ms = now_ms() - rq_t0;
 }
 static void setup_over(void)                     // Setup resumed with our page (the media centre's thread)
 {
@@ -2263,11 +2756,15 @@ static void bm_tick(void)                        // the media centre's thread: O
     }
     H.bm = a.state;
 }
-int om_mcop(u32 op)                              // the media centre's thread: OM_MSG | 0x10 .. 0x18
+int om_mcop(u32 op)                              // the media centre's thread: OM_MSG | 0x10 .. 0x1c
 {
     if (op == 0x14) { bm_tick(); return 0; }     // the boot message's timer
     if (op == 0x15) { rq_start(); return 0; }    // the reopen watch: OMUSIC registered
     if (op == RQM_ACT) { rq_act(); return 0; }   // the watch: the USB input's screen on top with the flag
+    if (op == RQM_WAKE) { rq_wake(); return 0; } // the watch: the screen saver on top with the flag (1.5.12)
+    if (op == RQM_SSFB) { rq_queued = 0; ss_kick(&H.ws[1], 1); return 0; }   // (1.5.17/18) the saver still there
+    if (op == RQM_SSOK) { rq_queued = 0; rq_t3 = 0; H.ws[2].r[1] = SCRN_SVR(1); return 0; }   // its idle timer again
+    if (op == RQM_SST3) { rq_queued = 0; ss_t3_again(); return 0; }   // (1.5.18) not left frozen
     if (op == RQM_HIDE) { rq_hide(); return 0; } // the watch: the flag before the switch
     if (op == RQM_SHOW) { rq_queued = 0; if (rq_hid) pb_show(3); return 0; }   // the watch: its hide, no OMUSIC after it
     if (op == 0x11) {                            // the USB audio input's screen is on top: Setup over it
@@ -2442,7 +2939,17 @@ static void mc_init(void)
                                                                     front display time (skipped while 0x19afa74 == 2) */
 #define NP_PLAYING ((int (*)(void))0x00949d6d)                   /* playback_roon_show_playing / _paused (icon, text, */
 #define NP_PAUSED  ((int (*)(void))0x00949dc9)                   /*  front display 10 / 0xb) */
-#define SCRN_SVR   ((int (*)(u32))0x008dc235)                    /* dmr_active_scrn_svr(allow): 0x101c0 / 0x101c1 */
+// The saver held off while a track plays in OMUSIC (1.5.15, omcore.h sh_step): OMUSIC's thread, at the page's
+// every second (page_on 1) and when the page closes (0: one allow if we held it)
+static u32 sh_held, sh_at;
+static void sh_tick(int page_on)
+{
+    u32 now = now_ms(), since = udiv(now - sh_at, 1000);
+    int a = sh_step((int)sh_on, app_on_top(OMA_NAME), page_on && tv_on, sh_playing(tv_play, tv_el, tv_du), (int)sh_held, since);
+    if (sh_held) H.sh_held_s++;
+    if (a == SH_HOLD) { SCRN_SVR(0); sh_held = 1; sh_at = now; H.sh_holds++; H.sh_state = 2; }
+    else if (a == SH_ALLOW) { SCRN_SVR(1); sh_held = 0; H.sh_allows++; H.sh_state = sh_on ? 1 : 0; }
+}
 #define VFD_CMD    ((int (*)(u32, const u8 *))0x007dd4c5)        /* a_vfdmg_set_command(5, &on): 0x949f0c 1, 0x949fe4 0 */
 #define VFD_TRACK  (*(volatile u16 *)0x01342ab4)                 /* the front display's track number (strh 1, 0x949fc8) */
 #define MEM_ALLOC  ((u32 (*)(u32))0x00780d78)                    /* x_mem_alloc (ARM), freed by x_mem_free */

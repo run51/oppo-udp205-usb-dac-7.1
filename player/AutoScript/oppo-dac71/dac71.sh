@@ -172,17 +172,22 @@ np_on(){ [ -f $NP/want ] && [ -f $D/stock-nowplaying ]; }
 # same line in the scene), while the flag file is gone, and with no server (server.conf read again every 5 s).
 # curl -m 2 only (never the OPPO's IP control port); after 5 failures in a row every 5 s, every 0.5 s again after a
 # success. Builtins otherwise (read, test): no cat/cut per round (busybox sleep takes fractions: sleep 0.1 above).
+# Patch 1.5.14: the request says the patch's version as an integer (?v=1514 for 1.5.14: major * 1000 + minor * 100 +
+# patch, from the version file; 0 when unreadable): from 1514 on the patch opens OMUSIC by itself on "reopen" in every
+# idle case and eats a SETUP key that follows, so the server may stop sending SETUP to it.
 RP_FAST=${DAC71_RP_FAST:-0.5}; RP_SLOW=${DAC71_RP_SLOW:-5}; RP=
+rp_ver(){ v=; [ -f $D/version ] && read v < $D/version; v=${v%%-*}; set -- $(echo "$v" | tr . ' ')
+  case "$1$2$3" in ''|*[!0-9]*) echo 0;; *) [ $# = 3 ] && echo $(( $1 * 1000 + $2 * 100 + $3 )) || echo 0;; esac; }
 rp_alive(){ [ -f $TV/alive ] || return 1; a=; read a < $TV/alive; case "$a" in ''|*[!0-9]*) return 1;; esac
   read u r < /proc/uptime; [ $(( ${u%.*} - a )) -lt 30 ]; }   # tv_alive with builtins only
 rp_poll(){
-  mkdir -p $TV; S=$(tv_server); bad=0
+  mkdir -p $TV; S=$(tv_server); bad=0; PV=$(rp_ver)
   while :; do
     t=$RP_FAST
     if [ -z "$S" ]; then t=$RP_SLOW; S=$(tv_server)
     elif [ -f $D/omusic-app.on ] && ! rp_alive; then
       rm -f $RUN/reopen.new
-      c=$(curl -s -m 2 -o $RUN/reopen.new -w '%{http_code}' "$S/api/tv/reopen" 2>/dev/null) || c=000
+      c=$(curl -s -m 2 -o $RUN/reopen.new -w '%{http_code}' "$S/api/tv/reopen?v=$PV" 2>/dev/null) || c=000
       case "$c" in
       200) bad=0; w=; r=; [ -f $RUN/reopen.new ] && read w r < $RUN/reopen.new; [ "$w" = reopen ] && tv_reopen "$r";;
       204) bad=0;;

@@ -15,8 +15,9 @@ import http.server, sys, time
 D = sys.argv[1]
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path != '/api/tv/reopen': self.send_response(404); self.end_headers(); return
+        if self.path.split('?')[0] != '/api/tv/reopen': self.send_response(404); self.end_headers(); return
         open(D + '/gets.log', 'a').write('%.2f\n' % time.monotonic())
+        open(D + '/paths.log', 'a').write(self.path + '\n')
         m = open(D + '/mode').read().split()
         if m[0] == '200':
             b = ('reopen ' + m[1] + '\n').encode(); self.send_response(200)
@@ -30,6 +31,7 @@ python3 -I $T/server.py $T & SP=$!
 n=0; while [ ! -s $T/port ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
 echo "SERVER=http://127.0.0.1:$(cat $T/port)" > $T/d/server.conf
 cp ../AutoScript/oppo-dac71/dac71.sh ../AutoScript/oppo-dac71/mchfix.sh $T/d/
+echo 1.5.14 > $T/d/version
 printf '#!/bin/sh\necho "$*" >> %s/omenu.log\n' $T > $T/d/omenu.sh
 export DAC71_D=$T/d DAC71_RUN=$T/run DAC71_RP_FAST=0.2 DAC71_RP_SLOW=1 DAC71_REOPEN_S=2
 sh $T/d/dac71.sh watch & WP=$!
@@ -43,6 +45,7 @@ c=$(in_win 2)
 ok "[ $c -ge 6 ] && [ $c -le 12 ]" "polls about every DAC71_RP_FAST with the flag file ($c in 2 s)"
 ok "[ ! -f $T/omenu.log ]" "204: nothing done"
 echo "200 123" > $T/mode; sleep 1
+ok "[ \"\$(sed -n 1p $T/paths.log)\" = '/api/tv/reopen?v=1514' ]" "the request carries the patch's version (?v=1514, patch 1.5.14)"
 ok "[ \"\$(cat $T/omenu.log)\" = 'reopen 1' ] && [ \"\$(cat $T/run/tv/reopen.last)\" = 123 ]" "a new token sets the flag once (reopen.last 123)"
 sleep 2
 ok "[ \"\$(grep -c 'reopen 1' $T/omenu.log)\" = 1 ] && grep -q 'reopen 0' $T/omenu.log" "the same token again: nothing; the flag cleared after DAC71_REOPEN_S"

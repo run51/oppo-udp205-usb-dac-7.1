@@ -2,6 +2,31 @@
 
 ## v3.40
 
+Player patch 1.5.22 (6 December 2026, same firmware; the Windows app is unchanged; versions 1.5.10 to 1.5.21 were
+test builds, never released):
+- optional, off by default, with OMUSIC: a **live spectrum** in the full-screen player of the OPPO Music TV page.
+  `sh /mnt/ubi_boot/oppo-dac71/omenu.sh spectrum on` (over SSH; or an empty file `spectrum-test.on` in that folder)
+  turns it on from the page's next open, `spectrum off` goes back. OPPO USB Music sends the levels by UDP (port 47281,
+  25 times a second, 4 to 48 bands) and the page draws them as bars: the thin bars, or the segmented "LED meter" bars
+  of the Zidoo look (with or without their track), or the mirrored bars; the scene sets the number of bars (4 to 48),
+  their colour (taken from the cover) and the height of a segment. Nothing is drawn without OPPO USB Music's levels
+  (they exist for what MPD plays through the Raspberry Pi, not for AirPlay, Roon, Spotify or Tidal Connect to the DAC).
+  The frames repaint only the rows that changed in the moved bars' columns. `spectrum fake` draws a test pattern
+  instead of the real levels;
+- the player's screen saver: it is held off while a track plays in OMUSIC (the firmware's own hold-off; `sh omenu.sh
+  saverhold off` gives the saver back), and it is woken, as a key would, when a playback starts or the page is opened
+  while it is on top;
+- OMUSIC opens over the Home menu too, when the input is already the USB one, without OPPO's Setup menu flashing
+  (the helper says `?v=1514` or newer to the server, which then sends no SETUP key);
+- tried on one player (UDP-205, RU 65-0131 jailbreak), with OPPO USB Music 1.0.31-beta and MPD on a Raspberry Pi:
+  the bars with PCM files and with DSD64 files, the three looks of the server's page, the delay between
+  sound and bars (set on the server), the screen saver woken by a playback, hold-off and return after a pause. Not
+  tried: other players or firmware versions, and the spectrum for sources other than MPD on the Raspberry Pi;
+- `sh omenu.sh status` also says the spectrum's state (`spectrum`, its frame counters: late frames, lost datagrams,
+  widgets in use); host tests 1228 checks, tvtest (Setup and OMUSIC), nptest, rptest, dvtest, cptest; header
+  version 27, the build is reproducible (`omenu.bin` md5 3f91e5c9...). See [docs/player-menu.md](docs/player-menu.md)
+  and [player/omenu/scene.md](player/omenu/scene.md).
+
 Player patch 1.5.9 (6 December 2026, same firmware; the Windows app is unchanged; versions 1.5.2 to 1.5.8 were
 test builds, never released):
 - fix: the TV page's right-aligned texts were drawn with the previous text's alignment (OPPO's widget library refused

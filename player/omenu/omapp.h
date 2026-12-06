@@ -36,6 +36,10 @@
 // thread resumes us over that screen, no SETUP key and no Setup (before: the server's SETUP, Setup's menu flashed, then
 // oma_reopen_first). A flag set before the switch also hides that screen's banner in advance (the screen then comes
 // without it until we are over it). Setup's paths above stay as they were for the server's SETUP when one comes.
+// The screen saver (1.5.12, omcore.h RQM_WAKE): it pauses us on its idle timer, also while the USB DAC input
+// plays (0x10240 {4, 8} first, counted in app_savers); a playback started then (the server's "reopen", the helper's
+// flag) resumes us over it from the media centre's thread (omenu.c rq_wake: the reopen watch's timer sees the saver on
+// top), as a key ends it; without a flag (paused, stopped) the saver stays.
 // Never a failure towards the AM: a failed pause blocks every app switch while we are on top, a failed resume makes
 // the AM auto-resume (and power the player off if that fails too), a failed init leaves an AEE thread ended with its
 // AM handle possibly kept. So init, pause, resume, exit and process_msg return 0; whatever fails is in the header
@@ -212,6 +216,7 @@ static void oma_back(void)                      // our pause, the switch's: the 
     pb_hide();
     if (AMB_RESUME(OMA_NAME) < 0) { H.om_err = -22; pb_show(2); return; }   // refused: the banner at once (painted)
     oma_bst = OMB_ASKED;
+    rq_ask_at = now_ms() | 1;                   // (1.5.14) the server's SETUP keys after it eaten (om_eat_ours)
     H.om_switches++;
 }
 static int oma_pause(u32 h_app)                 // the AM has already cut our keys; hidden at once (playback's pause:
@@ -283,10 +288,16 @@ static int oma_msg(u32 h_app, u32 type, const u32 *data, u32 len, u32 paused)
 // +0xd0 (AM thread, active app only, before the AM's own key handling): never blocks, no synchronous AMB call
 static int oma_syskey_cb(u32 key)
 {
-    int remove = 0, eat = om_eat_setup(oma_bst, H.tv_reopen, now_ms() - oma_bt), r = oma_syskey(key, eat, &remove);
+    u32 now = now_ms();
+    int ours = om_eat_ours(rq_ask_at, now);     // (1.5.14) within RQ_EAT_MS of a resume of ours or of a SETUP eaten
+    int remove = 0, eat = om_eat_setup(oma_bst, H.tv_reopen, now - oma_bt) || ours, r = oma_syskey(key, eat, &remove);
     H.app_syskeys++;
     if (remove) { H.app_homes++; AMB_REMOVE(OMA_NAME); }
-    if (!r) { H.om_eats++; H.tv_reopen = 0; oma_bst = 0; }   // the server's SETUP: consumed once, its "reopen" done
+    if (!r) {                                   // the server's SETUP: consumed, its "reopen" done; another one within
+        H.om_eats++; H.tv_reopen = 0; oma_bst = 0;   // RQ_EAT_MS of this one eaten too (a server sends one per token)
+        if (ours) H.om_eats_ours++;
+        rq_ask_at = now | 1;
+    }
     return r;
 }
 

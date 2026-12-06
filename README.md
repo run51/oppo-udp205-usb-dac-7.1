@@ -89,7 +89,7 @@ that show the signal chain, such as OPPO Music. If oppo-dv-mkv already runs its 
 started there), the patch leaves it alone. To keep it off, create an empty file `/mnt/ubi_boot/oppo-dac71/vidinfo.off`.
 Source: `player/vidinfo/` (static ARM build, `build.sh`).
 
-**Setup menu** (player patch 1.2, 1.5 for the tile and the TV page, 1.5.1 for the boot message, 1.5.9 for OMUSIC). The patch adds its own category to the player's Setup menu,
+**Setup menu** (player patch 1.2, 1.5 for the tile and the TV page, 1.5.1 for the boot message, 1.5.9 for OMUSIC, 1.5.22 for the spectrum). The patch adds its own category to the player's Setup menu,
 named *OPPO Music* when OPPO USB Music installed the patch and *USB DAC 7.1* otherwise: channels 3-8 on or off,
 vidinfo (and which one runs), automatic updates and a check now (when the patch has a server), a restart of the
 patch, its version and the DAC's firmware. It lives in the player's memory only and goes after oppo-dv-mkv's Extras

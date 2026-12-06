@@ -492,6 +492,8 @@ struct sc_img { u8 on; i32 x, y, w, h, sx, sy, sw, sh; char file[40]; };
 struct sc_box { u8 on, bar; i32 x, y, w, h; u32 col; u32 r; };   // r: corner radius (optional 8th field, patch 1.5)
 struct sc_txt { u8 on, font, align, timed; i32 x, y, w, h; u32 col; char text[TV_TEXT]; };
 struct sc_item { i32 x, y, w, h; char name[24]; u8 style; };   // style: 0 the frame, 'f' a fill behind its texts, 'n' none, 'o' a capsule frame
+struct sc_spec { u8 on, style, pitch; i32 x, y, w, h; u32 n, col; };   // "spectrum" (patch 1.5.10): its box, bars,
+                                     // colour, style (1.5.16: 0 thin bars, 1 / 2 segmented), (1.5.22) segment pitch (0 auto)
 struct scene {
     char seq[40], focus[24];      // seq: the "scene" line (the version)
     u32 el, du, play, hlcol, hlw, nitems, lines, ret_server;
@@ -508,6 +510,7 @@ struct scene {
     struct sc_box box[TV_BOX];
     struct sc_txt txt[TV_TXT];
     struct sc_item item[TV_ITEM];
+    struct sc_spec spec;          // drawn only with the flag file spectrum-test.on, in OMUSIC (omenu.c sp_*)
 };
 // one token of a line: copied (printable, no space) into out; returns the position after it
 static const char *tok(const char *p, const char *e, char *out, u32 n)
@@ -575,6 +578,42 @@ static void scene_clear(struct scene *s)
     memset(s, 0, sizeof(*s)); s->hlcol = 0xffffffff; s->hlw = 4; s->hlfill = 0x40ffffff; s->pngopt = 1; s->pngmap[0] = 0xff;
     s->hlring = -1;
 }
+// "spectrum <x> <y> <w> <h> <bars> <colour>" (t: the line's tokens): colour rrggbb (opaque) or aarrggbb; bars 4..SP_MAX;
+// the box inside the screen (it is repainted alone, 25 times a second) and wide enough for bars of at least 2 px
+#define SP_MAX 48
+#define SP_PK 4                    // the peak caps' height (px); the bars rise to h - SP_PK - SP_GAP at most
+#define SP_GAP 2
+// Patch 1.5.16: an optional 8th field, the style: 0 (absent) the thin bars above; 1 the segmented "LED meter"
+// look (a few wide bars of stacked horizontal segments, a faint track of the unlit segments, a thin peak line falling
+// slowly; drawn above the page's background image only: under the other images, boxes and texts), bars 4..SP_MAX1,
+// at least 8 px a slot, 32 px high; 2 the same without the track (cheaper to paint). (1.5.21) SP_MAX1 24 -> 48, as
+// many as style 0 and the datagram's bands: thinner bars (D at 44 bars: slots of 40 px, not 80)
+#define SP_MAX1 48
+// Patch 1.5.20: style 3, mirrored: the bars grow up AND down from the box's horizontal centre line (each half the
+// box's height less the centre gap), the lower half dimmer, a peak line each side; bars 4..SP_MAX1, 64 px high at least.
+// Styles 1..3 take the look of the owner's mock-up (thick segments: pitch h / 14 in 8..20 px, gap pitch / 4, a 4 px
+// peak line in the middle of its row, shown only above the bar)
+#define SP_STYLES 4
+// Patch 1.5.22: an optional 9th field after the style, the segment pitch in px (styles 1..3: thinner slices, the
+// Zidoo look; the owner found 14 rows of 20 px too thick): 1..3 taken as 4, over 20 as 20, 0 or absent the rule of
+// 1.5.20 (h / 14 in 8..20); not digits: the line is not drawn; ignored by style 0. spec_geom scales the slice and gap
+#define SP_PMIN 4
+#define SP_PMAX 20
+static void spec_parse(struct sc_spec *x, char t[][40])
+{
+    u32 k = 0;
+    while (t[6][k]) k++;
+    x->x = atoi_s(t[1]); x->y = atoi_s(t[2]); x->w = atoi_s(t[3]); x->h = atoi_s(t[4]); x->n = atou(t[5]);
+    x->col = hex32(t[6]) | (k == 6 ? 0xff000000u : 0);
+    x->style = (u8)(t[7][0] >= '0' && t[7][0] < '0' + SP_STYLES && !t[7][1] ? t[7][0] - '0' : t[7][0] ? 0xff : 0);
+    u32 pd = 0, pv = 0;                          // (1.5.22) the pitch: digits only, at most 3
+    while (t[8][pd] >= '0' && t[8][pd] <= '9' && pd < 4) pv = pv * 10 + (u32)(t[8][pd++] - '0');
+    if (t[8][pd] || pd > 3) x->style = 0xff;     // not a number: not drawn
+    x->pitch = (u8)(!pv ? 0 : pv < SP_PMIN ? SP_PMIN : pv > SP_PMAX ? SP_PMAX : pv);
+    x->on = (k == 6 || k == 8) && x->n >= 4 && x->n <= SP_MAX && x->x >= 0 && x->y >= 0 && x->w > 0 && x->h > SP_PK + SP_GAP + 8
+            && x->x + x->w <= 1920 && x->y + x->h <= 1080 && (u32)x->w >= x->n * 3;
+    if (x->style == 0xff || (x->style && (x->n > SP_MAX1 || (u32)x->w < x->n * 8 || x->h < (x->style == 3 ? 64 : 32)))) x->on = 0;
+}
 static int parse_scene(const char *buf, struct scene *s)
 {
     char t[13][40];
@@ -634,6 +673,7 @@ static int parse_scene(const char *buf, struct scene *s)
             else if (!scmp(t[0], "setup")) { for (u32 k = 0; k < sizeof(s->setup); k++) s->setup[k] = t[1][k]; s->setup[sizeof(s->setup) - 1] = 0; }
             else if (!scmp(t[0], "hlround") && t[1][0]) { s->hlround = atou(t[1]); if (s->hlround > 540) s->hlround = 540; }
             else if (!scmp(t[0], "hlring") && t[1][0]) { s->hlring = (i32)atou(t[1]); if (s->hlring > 540) s->hlring = 540; }
+            else if (!scmp(t[0], "spectrum") && t[6][0]) spec_parse(&s->spec, t);
             else if (!scmp(t[0], "probe") && t[3][0] && s->nprobe < TV_PROBE && n < TV_IMG) {
                 s->probe[s->nprobe].slot = n; s->probe[s->nprobe].x = atou(t[2]); s->probe[s->nprobe].y = atou(t[3]); s->nprobe++;
             }
@@ -687,6 +727,235 @@ static void tv_text(u16 *d, u32 n, const char *s, u32 el, u32 du)
 }
 // the bar's filled width
 static i32 bar_w(i32 w, u32 el, u32 du) { if (!du) return 0; if (el > du) el = du; return (i32)udiv((u32)w * el, du); }
+// ---- the spectrum (patch 1.5.10, flag file spectrum-test.on, OMUSIC only; omenu.c sp_*) ---------------------------
+// The scene's "spectrum" box holds n bars (one icon widget each, resized every tick) with a peak cap over each (one icon
+// each). The levels here are FAKE (spec_fake: a sine / noise pattern, no data feed) to judge the look, the smoothness
+// and the player's repaint rate; spectrum-study.md has the study and the data feed proposed. Geometry: n slots of
+// w / n px, a bar slot * 4 / 5 wide (the rest the gap; at least 1 px), the leftover px split on both sides.
+// Style 1 / 2 (1.5.16): slots of w / n px, a gap of slot / 16 (2..8 px) between the bars; segments every pitch =
+// max(4, h / 64) px, seg = pitch * 3 / 5 px high (at least 2), the rest a gap; rows = (h + gap) / pitch of them, the
+// top one kept for the peak line: a bar reaches top = (rows - 1) * pitch px of levels, shown in whole segments.
+// first bar's x, slot, bar width, max bar height (px, the level's range); styles 1..3: segment pitch, segment, gap
+// between segments, rows (per half in style 3), the peak line's height, the bars' base (y: style 1 / 2 the box's
+// bottom, style 3 the upper half's bottom = mid - hg; the lower half is its mirror around mid), mid, half centre gap
+struct spgeom { i32 x0, slot, bw, top, pitch, seg, sgap, rows, pkh, base, mid, hg; };
+static void spec_geom(const struct sc_spec *x, struct spgeom *g)
+{
+    g->slot = (i32)udiv((u32)x->w, x->n);
+    i32 gap = x->style ? (i32)udiv((u32)g->slot * 3, 20) : (i32)udiv((u32)g->slot, 5);   // (1.5.20) the mock-up's
+    if (gap < (x->style ? 2 : 1)) gap = x->style ? 2 : 1;
+    if (x->style && gap > 12) gap = 12;          // (1.5.21) kept for 48 bars: 3/20 of the slot scales with it (1760 px:
+                                                 // 22 bars 12 px, 44 bars 6, 48 bars 5; 1120 px / 48: 3; 8 px slots: 2)
+    g->bw = g->slot - gap;
+    g->x0 = x->x + (x->w - g->slot * (i32)x->n + gap) / 2;
+    g->top = x->h - SP_PK - SP_GAP;
+    g->pitch = g->seg = g->sgap = g->rows = g->pkh = g->hg = 0;
+    g->base = g->mid = x->y + x->h;
+    if (!x->style) return;
+    g->pitch = (i32)udiv((u32)x->h, 14);
+    if (g->pitch < 8) g->pitch = 8;
+    if (g->pitch > 20) g->pitch = 20;
+    if (x->pitch) g->pitch = x->pitch;           // (1.5.22) the scene's, 4..20
+    for (;;) {
+        // the gap between segments: auto pitch / 4 (1.5.20, kept as it was); a scene's pitch 2/7 of it rounded (~28 %:
+        // 4..7 px 2, 8 2, 9..12 3, 13..16 4..5, 20 6), never under 2 px; the slice the rest (at least 2 px at pitch 4)
+        if (x->pitch) g->sgap = (g->pitch * 2 + 3) / 7 < 2 ? 2 : (g->pitch * 2 + 3) / 7;
+        else g->sgap = g->pitch / 4 < 2 ? 2 : g->pitch / 4;
+        g->seg = g->pitch - g->sgap;
+        g->pkh = g->seg < 4 ? g->seg : 4;        // the peak line: 4 px (the slice's height under 4 px)
+        i32 avail = x->h;
+        if (x->style == 3) {                     // the centre gap: 2 hg (a 3 px line fits in it)
+            g->hg = g->sgap + 2; g->mid = x->y + x->h / 2; g->base = g->mid - g->hg;
+            avail = x->h / 2 - g->hg;
+        }
+        g->rows = (i32)udiv((u32)(avail + g->sgap), (u32)g->pitch);
+        // (1.5.22) a scene's pitch too big for the box (fewer than 3 rows, as the auto rule's least: style 3 at
+        // 64 px): one px less until 3 fit (at 4 px they always do: 32 px boxes 8 rows, style 3 at 64 px 7 a half)
+        if (!x->pitch || g->rows >= 3 || g->pitch <= SP_PMIN) break;
+        g->pitch--;
+    }
+    g->top = (g->rows - 1) * g->pitch;
+}
+// a level (px) in whole segments (rounded), and where a bar of k segments and its peak line of kp go (offsets up from
+// the box's bottom): the bar k * pitch - sgap px high, its last segment ending at the bottom; the peak line (seg px)
+// on row kp (0 = the lowest), never under the bar's top segment, none while kp is 0
+static i32 seg_rows(const struct spgeom *g, i32 px) { return px <= 0 ? 0 : (i32)udiv((u32)(px + g->pitch / 2), (u32)g->pitch); }
+static i32 seg_bar_h(const struct spgeom *g, i32 k) { return k > 0 ? k * g->pitch - g->sgap : 0; }
+static i32 seg_peak_up(const struct spgeom *g, i32 kp) { return (kp + 1) * g->pitch - g->sgap; }   // its top, above the bottom
+// (1.5.19) Where a bar / its peak line are on screen (y1: the box's bottom; h, p: px in style 0, segments in 1 / 2;
+// <= 0: hidden, the -1 of a bar not placed yet too), and the rows a frame changed: each moved bar adds the band between
+// its old and new tops, each moved peak its old and new lines. The frame's repaint is the moved bars' columns times
+// those rows, not the box's height: the falling bars of a quiet passage cost a few rows, not 216 (or 650).
+static i32 sp_bar_top(const struct spgeom *g, int st, i32 y1, i32 h) { return h <= 0 ? y1 : y1 - (st ? seg_bar_h(g, h) : h); }
+static void sp_cap_rows(const struct spgeom *g, int st, i32 y1, i32 p, i32 *a, i32 *b)
+{
+    if (p <= 0) { *a = *b = y1; return; }
+    if (st) { *a = y1 - seg_peak_up(g, p) + (g->seg - g->pkh) / 2; *b = *a + g->pkh; }   // (1.5.20) a line in its row
+    else { *a = y1 - p - SP_GAP - SP_PK; *b = *a + SP_PK; }
+}
+static void sp_acc(i32 *lo, i32 *hi, i32 a, i32 b)   // [min, max) of a and b into lo / hi; nothing when a == b
+{
+    if (a > b) { i32 t = a; a = b; b = t; }
+    if (a == b) return;
+    if (a < *lo) *lo = a;
+    if (b > *hi) *hi = b;
+}
+// (1.5.20) a peak shown only above its bar (styles 1..3, in rows): else none
+static i32 seg_peak_shown(i32 h, i32 p) { return p > h ? p : 0; }
+// the mirror of the rows [a, b) around mid (style 3's lower half)
+static void sp_mirror(i32 mid, i32 a, i32 b, i32 *c, i32 *d) { *c = 2 * mid - b; *d = 2 * mid - a; }
+// the lower half's colours (the mock-up: bars at 0.42 / 0.8 of the upper alpha, the peak 0.6 / 0.97)
+static u32 sp_dim(u32 argb, u32 num) { return (argb & 0xffffff) | ((argb >> 24) * num >> 5) << 24; }
+// What a new spectrum line changes (1.5.20): nothing, only the colour (a new track's: the templates made again in the
+// new colour, swapped in, the old ones freed; no widget made, the bars keep their levels), or the box / bars / style
+// (the bars hidden and placed again)
+enum { SPC_SAME, SPC_COLOUR, SPC_GEOM };
+static int sp_change(const struct sc_spec *o, const struct sc_spec *n)
+{
+    if (!o->on || o->x != n->x || o->y != n->y || o->w != n->w || o->h != n->h || o->n != n->n || o->style != n->style
+        || o->pitch != n->pitch) return SPC_GEOM;     // (1.5.22) a new pitch: the striped templates made again
+    return o->col != n->col ? SPC_COLOUR : SPC_SAME;
+}
+// The icon pool (1.5.21): bars [0, SP_MAX) and their peaks (one icon each, a striped template: never one per
+// segment), made at the first spectrum; the lower set [SP_MAX, 2 SP_MAX) of both, made the first time style 1 or 3
+// is drawn: style 3's lower half (icon SP_MAX + i mirrors icon i), style 1's tracks (bar icon SP_MAX + i, static;
+// its peak icons unused, hidden). Widgets: 2 SP_MAX (96), 4 SP_MAX (192) once style 1 or 3 was drawn; never more.
+#define SP_ICONS (2 * SP_MAX)
+// the template (index into struct sptpls) icon i (0 .. SP_ICONS - 1; peak: its peak icon) shows in a style: upper
+// bars 0, upper peaks 1; lower: style 3 its own two (2, 3), style 1 the track (2) and, for its unused peak icons, the
+// peaks' (1); styles 0 / 2 the upper ones. Every icon made points to a live template (none to a freed one)
+static u32 sp_tpl_of(u32 style, u32 i, u32 peak)
+{
+    if (i < SP_MAX || (style != 1 && style != 3)) return peak ? 1 : 0;
+    return style == 3 ? (peak ? 3 : 2) : (peak ? 1 : 2);
+}
+// The templates in use (bars, peaks, style 1's track or style 3's lower bars, style 3's lower peaks) replaced by a new
+// set: the new ones first (the icons point to them), then the old ones freed; any of the new set missing: all of it
+// freed, the old set kept. Returns 0, or -1 (nothing changed). made: templates alive (+828).
+struct sptpls { u32 t[4]; };
+static int sp_swap(struct sptpls *cur, struct sptpls *nw, u32 need, u32 *made, void (*fr)(u32))
+{
+    u32 ok = 1;
+    for (u32 k = 0; k < need; k++) if (!nw->t[k]) ok = 0;
+    struct sptpls *gone = ok ? cur : nw;
+    for (u32 k = 0; k < 4; k++) if (gone->t[k]) { fr(gone->t[k]); gone->t[k] = 0; (*made)--; }
+    if (!ok) return -1;
+    *cur = *nw;
+    return 0;
+}
+// Levels in px << 8. A bar rises to its target at once and falls by h per SP_FALL_MS; its peak stays SP_HOLD_MS, then
+// falls by h per SP_PFALL_MS, never under its bar. dt: ms since the last step (clamped: a late tick is not a jump).
+#define SP_FALL_MS 700
+#define SP_PFALL_MS 1400
+#define SP_HOLD_MS 500
+// What a style needs (1.5.16): templates alive (bars, peaks, style 1's track) and widgets still to make ((1.5.21) the
+// lower set for style 1 or 3 the first time: lower_made 0). A style change frees the old templates first: their count
+// stays this.
+static u32 sp_need_tpls(u32 style) { return style == 1 ? 3 : style == 3 ? 4 : 2; }   // style 3: + the lower half's two
+static u32 sp_need_widgets(u32 style, u32 lower_made) { return (style == 1 || style == 3) && !lower_made ? SP_ICONS : 0; }
+// Style 1 / 2: the peak line held SP_HOLD1_MS, then falling by h per SP_PFALL1_MS (slower)
+#define SP_HOLD1_MS 800
+#define SP_PFALL1_MS 2500
+struct spdyn { u32 n; i32 h; u32 hold_ms, pfall_ms; i32 lvl[SP_MAX], pk[SP_MAX]; u32 hold[SP_MAX]; };
+static void spec_reset(struct spdyn *d, u32 n, i32 h)
+{
+    memset(d, 0, sizeof(*d)); d->n = n; d->h = h; d->hold_ms = SP_HOLD_MS; d->pfall_ms = SP_PFALL_MS;
+}
+static void spec_reset_style(struct spdyn *d, u32 n, i32 h, u32 style)
+{
+    spec_reset(d, n, h);
+    if (style) { d->hold_ms = SP_HOLD1_MS; d->pfall_ms = SP_PFALL1_MS; }
+}
+static void spec_step(struct spdyn *d, const i32 *tgt, u32 dt)
+{
+    if (dt > 200) dt = 200;
+    i32 fall = (i32)udiv((u32)d->h * dt << 8, SP_FALL_MS), pfall = (i32)udiv((u32)d->h * dt << 8, d->pfall_ms);
+    for (u32 i = 0; i < d->n && i < SP_MAX; i++) {
+        i32 t = tgt[i] < 0 ? 0 : tgt[i] > d->h ? d->h : tgt[i];
+        t <<= 8;
+        if (t >= d->lvl[i]) d->lvl[i] = t; else { d->lvl[i] -= fall; if (d->lvl[i] < t) d->lvl[i] = t; }
+        if (d->lvl[i] >= d->pk[i]) { d->pk[i] = d->lvl[i]; d->hold[i] = d->hold_ms; }
+        else if (d->hold[i] > dt) d->hold[i] -= dt;
+        else { d->hold[i] = 0; d->pk[i] -= pfall; if (d->pk[i] < d->lvl[i]) d->pk[i] = d->lvl[i]; }
+    }
+}
+// the phases a slow tick is put down to (1.5.11): every phase of pm[8] (ms) that took 10 ms or more, else the
+// longest one
+static u32 sp_bits(const u32 *pm)
+{
+    u32 bits = 0, top = 0;
+    for (u32 k = 0; k < 8; k++) { if (pm[k] >= 10) bits |= 1u << k; if (pm[k] > pm[top]) top = k; }
+    return bits ? bits : 1u << top;
+}
+// x, y, w, h as a rectangle {l, t, r, b} cut to the screen; 0 when nothing is left (c_wgl_repaint refuses it)
+static int rect_clip(int *r, i32 x, i32 y, i32 w, i32 h)
+{
+    r[0] = x < 0 ? 0 : x; r[1] = y < 0 ? 0 : y; r[2] = x + w > 1920 ? 1920 : x + w; r[3] = y + h > 1080 ? 1080 : y + h;
+    return r[2] > r[0] && r[3] > r[1];
+}
+// The real levels (patch 1.5.13): UDP datagrams from OPPO USB Music to the player's port SP_PORT, 25 a second
+// while the scene has a spectrum box (scene.md): "OMSP", seq (u32 big-endian), n (u8, bands 4..48), flags (u8, bit 0
+// audio flowing), n levels (u8 0..255); a longer datagram is taken (its tail ignored), a shorter one is bad. The page
+// drains its non-blocking socket every tick and keeps the newest frame. Idle (targets 0: the bars fall and stay down)
+// without a valid frame for SP_IDLE_MS or with flags bit 0 clear. Sequence: a frame older than or equal to the last
+// one taken (signed 32-bit difference: wraps) is dropped as old; a jump forward counts the frames between as lost;
+// after SP_IDLE_MS without any, any seq is taken (the server restarted).
+#define SP_PORT 47281
+#define SP_IDLE_MS 1000
+#define SP_HDR 10
+struct spframe { u32 seq; u32 n, flags; u8 lv[SP_MAX]; };
+static int sp_parse(const u8 *b, i32 len, struct spframe *f)   // 0, -1 bad magic, -2 bad length / band count
+{
+    if (len < 4 || b[0] != 'O' || b[1] != 'M' || b[2] != 'S' || b[3] != 'P') return -1;
+    if (len < SP_HDR) return -2;
+    u32 n = b[8];
+    if (n < 4 || n > SP_MAX || (u32)len < SP_HDR + n) return -2;
+    f->seq = (u32)b[4] << 24 | (u32)b[5] << 16 | (u32)b[6] << 8 | b[7];
+    f->n = n; f->flags = b[9];
+    for (u32 i = 0; i < n; i++) f->lv[i] = b[SP_HDR + i];
+    return 0;
+}
+struct sprx { u32 have, seq, at, lost, old; };  // a frame taken, its seq and time (ms); frames lost, dropped as old
+static int sp_accept(struct sprx *r, u32 seq, u32 now)   // 1 take this frame, 0 drop it (old)
+{
+    if (r->have && now - r->at <= SP_IDLE_MS) {
+        i32 d = (i32)(seq - r->seq);
+        if (d <= 0) { r->old++; return 0; }
+        r->lost += (u32)d - 1;
+    }
+    r->have = 1; r->seq = seq; r->at = now;
+    return 1;
+}
+static int sp_idle(const struct sprx *r, u32 flags, u32 now) { return !r->have || now - r->at > SP_IDLE_MS || !(flags & 1); }
+// the bars' targets (px, 0..top) from nb bands: bar i the loudest of its bands (bands i * nb / nbars .. (i + 1) * nb /
+// nbars, at least one); all 0 when idle
+static void sp_targets(const u8 *lv, u32 nb, u32 nbars, i32 top, i32 *tgt, int idle)
+{
+    for (u32 i = 0; i < nbars && i < SP_MAX; i++) {
+        u32 a = udiv(i * nb, nbars), b = udiv((i + 1) * nb, nbars), m = 0;
+        if (b <= a) b = a + 1;
+        for (u32 k = a; k < b && k < nb; k++) if (lv[k] > m) m = lv[k];
+        tgt[i] = idle || !nb ? 0 : (i32)udiv(m * (u32)top, 255);
+    }
+}
+// a sine of the phase p (1024 a turn), -256..256 (two parabolas)
+static i32 spec_sin(u32 p) { i32 x = (i32)(p & 511); i32 y = (x * (512 - x)) >> 8; return p & 512 ? -y : y; }
+// the fake level of bar i of n at t ms, 0..h: louder low bars, a kick every 512 ms on the lowest quarter, two waves
+// across the bars, noise changing every 32 ms
+static i32 spec_fake(u32 t, u32 i, u32 n, i32 h)
+{
+    u32 r = udiv(i << 10, n);                                    // the bar's place, 0..1023
+    i32 v = 560 - (i32)(r >> 1);                                 // the tilt: 560 .. 49
+    u32 env = 255 - ((t & 511) >> 1); env = env * env >> 8;      // the kick's envelope, 0..254
+    if (r < 256) v += (i32)(env * (256 - r) >> 7);               // up to +508 on the lowest bar
+    v += spec_sin((t * 602 >> 10) + r * 2) * 3 >> 2;             // +-192, one turn in ~1.7 s, two across the bars
+    v += spec_sin((t * 1500 >> 10) - r * 5) >> 2;                // +-64, faster, the other way
+    u32 z = (t >> 5) * 2654435761u + i * 40503u; z ^= z >> 15; z *= 2246822519u; z ^= z >> 13;
+    v += (i32)(z & 255) - 128;                                   // noise +-128
+    if (v < 0) v = 0;
+    if (v > 1023) v = 1023;
+    return (v * h) >> 10;
+}
 // the item the highlight goes to from item cur with an arrow (0 left, 1 right, 2 up, 3 down): the nearest one whose
 // centre lies in that direction (distance along it, plus twice the distance across it); -1 if none
 static int item_next(const struct scene *s, int cur, int dir)
@@ -967,6 +1236,7 @@ static int batch_more(int done, u32 elapsed) { return !done || elapsed < TV_BATC
 // 0x10240 message, which then cannot be sent: the saver never starts over AUD_MENU; ours must let it), stack 0xa000,
 // priority 0xaf (Setup's), handles 0x400 (room for the TV page's ~110 widgets and templates later), no system key.
 #define OMA_NAME "OMUSIC"
+#define SS_NAME "scrn_svr"                 /* the screen saver app (its AM name, 0xa5416e) */
 #define OMA_FLAG "omusic-app.on"           /* in the patch's folder: the app is registered at the next start */
 #define OMA_REC 0xd8
 #define OMA_KEY_HOME 0x8f002u              /* BTN_MEDIACENTER (IP control's #HOM) */
@@ -1115,12 +1385,145 @@ static int om_reopen_how(u32 host, u32 app, i32 init_err, int started, int budge
 #define RQM_ACT 0x16u                      /* to the media centre: OMUSIC over the USB input's screen (omenu.c rq_act) */
 #define RQM_HIDE 0x17u                     /* hide that input's banner before its screen comes (rq_hide) */
 #define RQM_SHOW 0x18u                     /* the banner we hid shown again, painted (pb_show 3) */
+#define RQM_WAKE 0x19u                     /* the screen saver on top: OMUSIC resumed over it (omenu.c rq_wake) */
+// The screen saver (patch 1.5.12). The saver (scrn_svr, msg proc 0xa55288 case 0) starts over the active app on
+// its idle timer, also over OMUSIC while the USB DAC input plays (its hold-offs are DLNA, Roon, gapless, HDMI-in, and
+// "something plays without the audio-in bit 0x10": the USB DAC input has that bit), pausing us (0x10240 {4, 8} first).
+// A key ends it: _scrn_svr_iom_nfy_fct 0xa54d90 posts 0x101c2, whose case pauses "scrn_svr" (a_amb_pause_app), and
+// the AM's stack resumes what was under it. A playback started from the phone / the TV page then left the saver on
+// screen. Now the same one flag (the helper's reopen flag: the server's "reopen" for that playback) with the saver on
+// top (ss_top) asks the media centre's thread at once to resume OMUSIC over it (RQM_WAKE): the AM pauses the saver
+// (scrn_svr_app_pause 0xa53c94 puts back the canvas mode and view, restarts its idle timer through 0xa54e84) as for a
+// key, the firmware's own precedent being bd_exit_scrn_svr_app 0xaa7990 (a_amb_resume_app("mediac") over the saver).
+// Once per flag (DONE until it is cleared); nothing without a flag, so a paused / stopped player keeps its saver.
+// Patch 1.5.14: also the Home menu ("mediac") on top with the input already the USB one (the server's idle case:
+// the player stopped on the USB input, nothing switches, no screen comes), once that has lasted RQ_HOME_TICKS (a
+// switch's "playback" screen comes within it and goes the usual way); the same RQM_WAKE. Any other app on top
+// (Setup, menus, an upgrade...) is left alone. And every SETUP key within RQ_EAT_MS of a resume of ours (rq_act,
+// rq_wake, oma_back) or of a SETUP eaten is eaten (om_eat_ours): servers that still send SETUP after "reopen" (once
+// per token: twice in the 1.5.13 saver test, the second one opened Setup's menu) cannot show Setup's menu.
+// The saver held off while a track plays (patch 1.5.15): the saver also starts over OMUSIC while the USB DAC
+// input plays (its hold-offs do not cover audio inputs). While OMUSIC is the app on top, its page open and the page's
+// clock says playing (the scene's "time ... 1", counted on by the page, stopped at the track's end), the page's
+// second sends the firmware's own hold-off every SH_EVERY_S s (dmr_active_scrn_svr(0) 0x8dc234: 0x101c1 to
+// "scrn_svr", which stops its idle timer, as the playback app does for Roon and our stock now-playing does); once that
+// no longer holds (paused, stopped, the track over, OMUSIC paused or not on top, the page closed) one allow (0x101c0:
+// the idle timer started again), so the saver comes as before when nothing plays. Flag file saver-hold.off: never.
+// sh_step: SH_NONE, SH_HOLD (send 0x101c1), SH_ALLOW (send 0x101c0); held: the last one sent was a hold; since: s since.
+#define SH_EVERY_S 5u
+enum { SH_NONE, SH_HOLD, SH_ALLOW };
+static int sh_step(int enabled, int om_top, int page_on, int playing, int held, u32 since)
+{
+    if (enabled && om_top && page_on && playing) return !held || since >= SH_EVERY_S ? SH_HOLD : SH_NONE;
+    return held ? SH_ALLOW : SH_NONE;
+}
+static int sh_playing(u32 play, u32 el, u32 du) { return play && (!du || el < du); }
+#define RQ_HOME_TICKS 10u                  /* 1 s of the Home menu on top on the USB input with the flag */
+// Patch 1.5.17, the saver woken the way a key does it. 1.5.12..1.5.16 resumed OMUSIC over the saver
+// (a_amb_resume_app): on the TV the saver kept sweeping on screen while OMUSIC was resumed under it (its keys went to
+// the page). A key makes the saver pause ITSELF: _scrn_svr_iom_nfy_fct 0xa54d90 posts 0x101c2, whose case in
+// scrn_svr_msg_proc 0xa55288 (saver on screen, 0x166a669) calls a_amb_pause_app("scrn_svr"); its pause callback
+// 0xa53c94 restores the canvas mode and view and restarts its idle timer (0xa54e84), and the AM's stack resumes the
+// app under it. Now RQM_WAKE does that same a_amb_pause_app("scrn_svr") (from the media centre's thread), once per
+// flag, keeping the flag: whatever then comes on top goes the usual way (OMUSIC under the saver: on top by the stack;
+// the USB input's screen: RQM_ACT; Home on the USB input: after 1 s). wk_step, RQ_WK_MS after it: OMUSIC on top ->
+// WKE_WOKE; the saver still on top -> the firmware's other way, dmr_active_scrn_svr(0) 0x8dc234 (0x101c1, whose case
+// also pauses an active saver itself: Roon's position updates and our stock now-playing wake it so), then RQ_WK_MS
+// later WKE_FB_WOKE / WKE_STILL and in every end but STILL dmr_active_scrn_svr(1) (0x101c0: its idle timer again, the
+// 0x101c1 having stopped it); another app on top -> WKE_OTHER (the watch goes on with the flag).
+#define RQ_WK_MS 1000u
+// Patch 1.5.18. 1.5.17 on the TV (the input-switch case): "saver flags 1 wakes 1 last 5", the saver still the AM's
+// app on top 1 s after a_amb_pause_app and after the 0x101c1 fallback. Every way in ends at the AM's _am_pause_app
+// 0x7a8fc4 (a key: 0x101c2 -> the saver's own a_amb_pause_app; 0x101c1: the same; our call: the same; 1.5.12's resume
+// of OMUSIC: the AM pauses the active saver first), and that pause is x_app_pause 0xb6b3d0 = x_msg_q_send of the
+// pause op into the saver's queue (11 tries 10 ms apart, then the AM gives up: the saver stays the app on top) and
+// the saver's pause callback 0xa53c94 (0x166a669 cleared first, then its views: -1 there and the AM re-activates it).
+// The one thing a key does that none of ours did: _scrn_svr_iom_nfy_fct 0xa54d90 first stops timer 3 (0x166a65c,
+// 0xa54ce8(3): the sweep's steps, x_timer_start every 0x12514b0 ms, each a message into that same queue, cb 0xa557ad
+// arg 3 -> case 1 0xa547da) and sleeps 100 ms, and only then posts 0x101c2 (0xa5412c: c_app_send_msg to 0x166a64c).
+// RQM_WAKE now does exactly that from the media centre's thread (ss_kick: timer 3 stopped when the saver is on screen,
+// x_thread_delay(100), 0xa5412c(0x101c2)), and the fallback RQ_WK_MS later the same with 0x101c1 (paused whatever
+// 0x166a66b says: 0x101c2 only pauses with the idle timer not running). The check RQ_WK2_MS after the fallback (3 s
+// after the wake); the saver still on top then with timer 3 stopped by us: started again as 0xa54aac(3) does
+// (RQM_SST3), not left frozen. Every stage records a snapshot (struct wsnap) for the status.
+#define RQ_WK2_MS 2000u
+#define RQM_SSFB 0x1au                     /* to the media centre: the key path again, then dmr_active_scrn_svr(0) */
+#define RQM_SSOK 0x1bu                     /* dmr_active_scrn_svr(1) */
+#define RQM_SST3 0x1cu                     /* (1.5.18) the saver's timer 3 started again (left on top) */
+enum { WK_NONE, WK_PAUSED, WK_FALLBACK };
+enum { WKE_WOKE = 4, WKE_STILL, WKE_OTHER, WKE_FB_WOKE };   // H.om_wake_last after 1 s (1..3: RQE_*)
+struct wkact { u8 stage, end, msg; };
+static struct wkact wk_step(u32 stage, int om_top, int ss_top, int t3)   // t3: we stopped the saver's timer 3
+{
+    struct wkact a = { WK_NONE, 0, 0 };
+    if (stage == WK_PAUSED) {
+        if (om_top) a.end = WKE_WOKE;
+        else if (ss_top) { a.stage = WK_FALLBACK; a.msg = RQM_SSFB; }
+        else a.end = WKE_OTHER;
+    } else if (stage == WK_FALLBACK) {
+        a.end = om_top ? WKE_FB_WOKE : ss_top ? WKE_STILL : WKE_OTHER;
+        a.msg = !ss_top ? RQM_SSOK : t3 ? RQM_SST3 : 0;
+    }
+    return a;
+}
+// The wake's snapshots (header version 23, +840: [0] before our calls, [1] RQ_WK_MS after (before the fallback), [2]
+// RQ_WK2_MS after the fallback). From the AM (t_g_am 0x13412c4; _am_pause_app 0x7a8fc4, auto-resume 0x7a8f00): +0x118
+// apps, +0x11c the root app, +0x120 the app on top, +0x128 + 17 i names, +0xc8 + 2 i resumed counts (u16; 0: the
+// pause is a no-op), +0x54c stack mode (0: the paused app removed from the stack first), +0x554 + 4 j the stack (the
+// paused apps, j < +0x5f8 depth, the last one on top: auto-resumed by a pause). sv: the saver's bytes 0x166a669 (on
+// screen), 66a (mode), 66b (idle timer 1 running), 66c (timer 2 running). r: what our calls returned at that stage.
+#define WS_NONE 0x7fffffff
+struct wsnap {                             // 108 bytes
+    u32 ms;                                // ms since the wake
+    i32 r[2];                              // [0] x_timer_stop of timer 3 (1: not on screen, 2: no timer), [1] the post
+    u8 act, root, depth, mode;             // AM +0x120, +0x11c, +0x5f8, +0x54c (low bytes)
+    u8 stk[4];                             // the stack from its top, 0xff none
+    u16 res_ss, res_om;                    // resumed counts of scrn_svr / OMUSIC (0xffff: not registered)
+    u8 sv[4];                              // 0x166a669 .. 0x166a66c
+    char nm[5][16];                        // the app on top, then stk[0..3] ("" none)
+};
+static int am_id(const volatile u8 *am, const char *name)   // an app's id by its name, -1 none
+{
+    u32 n = *(const volatile u32 *)(am + 0x118);
+    for (u32 i = 0; i < n && i < 0x28; i++) {
+        const volatile char *s = (const volatile char *)(am + 0x128 + 17 * i);
+        u32 k = 0;
+        while (k < 16 && s[k] == name[k] && name[k]) k++;
+        if (k < 16 && s[k] == name[k]) return (int)i;
+    }
+    return -1;
+}
+static void ws_name(char *d, const volatile u8 *am, u32 id)
+{
+    u32 k = 0;
+    if (id < 0x28) for (; k < 15 && am[0x128 + 17 * id + k]; k++) d[k] = (char)am[0x128 + 17 * id + k];
+    for (; k < 16; k++) d[k] = 0;
+}
+static void ws_fill(struct wsnap *s, const volatile u8 *am, const volatile u8 *sv, u32 ms)
+{
+    u32 act = *(const volatile u32 *)(am + 0x120), dep = *(const volatile u32 *)(am + 0x5f8);
+    s->ms = ms; s->r[0] = s->r[1] = WS_NONE;
+    s->act = (u8)act; s->root = (u8)*(const volatile u32 *)(am + 0x11c);
+    s->depth = (u8)dep; s->mode = (u8)*(const volatile u32 *)(am + 0x54c);
+    ws_name(s->nm[0], am, act);
+    for (u32 j = 0; j < 4; j++) {
+        u32 id = j < dep && dep <= 40 ? *(const volatile u32 *)(am + 0x554 + 4 * (dep - 1 - j)) : 0xff;
+        s->stk[j] = (u8)(id < 0x28 ? id : 0xff);
+        ws_name(s->nm[1 + j], am, id);
+    }
+    int a = am_id(am, SS_NAME), b = am_id(am, OMA_NAME);
+    s->res_ss = a < 0 ? 0xffff : *(const volatile u16 *)(am + 0xc8 + 2 * a);
+    s->res_om = b < 0 ? 0xffff : *(const volatile u16 *)(am + 0xc8 + 2 * b);
+    for (u32 k = 0; k < 4; k++) s->sv[k] = sv[k];
+}
+#define RQ_EAT_MS 6000u
+static int om_eat_ours(u32 at, u32 now) { return at && now - at < RQ_EAT_MS; }
 enum { RQ_IDLE, RQ_WATCH, RQ_ASKED, RQ_DONE };
 enum { RQE_NONE, RQE_RESUMED, RQE_REFUSED, RQE_RESUME_ERR, RQE_EXPIRED, RQE_SKIPPED, RQE_GONE };   // H.om_auto_last
 struct rqact { u8 state, msg, end; };      // the state from now on; OM_MSG | msg to the media centre (0: none); how
                                            // the flag ended at this tick (RQE_*, 0: not yet)
-static struct rqact rq_step(u32 state, u32 n, u32 flag, int busy, int pb_usb, int usb_now, int pb_top, int hid_ours,
-                            int tried)
+static struct rqact rq_step_hm(u32 state, u32 n, u32 flag, int busy, int pb_usb, int usb_now, int pb_top, int hid_ours,
+                               int tried, int ss_top, u32 home_n)
 {
     struct rqact a = { (u8)state, 0, 0 };
     if (!flag) {
@@ -1134,6 +1537,8 @@ static struct rqact rq_step(u32 state, u32 n, u32 flag, int busy, int pb_usb, in
         if (busy) { a.state = RQ_DONE; a.end = RQE_SKIPPED; if (hid_ours) a.msg = RQM_SHOW; return a; }
         a.state = RQ_WATCH;
         if (pb_usb) { a.state = RQ_ASKED; a.msg = RQM_ACT; return a; }
+        if (ss_top) { a.state = RQ_ASKED; a.msg = RQM_WAKE; return a; }   // the screen saver over everything (1.5.12)
+        if (usb_now && home_n >= RQ_HOME_TICKS) { a.state = RQ_ASKED; a.msg = RQM_WAKE; return a; }   // Home (1.5.14)
         if (state == RQ_WATCH && n > RQ_WATCH_TICKS) {
             a.state = RQ_DONE; a.end = RQE_EXPIRED; if (hid_ours) a.msg = RQM_SHOW;
             return a;
@@ -1148,6 +1553,16 @@ static struct rqact rq_step(u32 state, u32 n, u32 flag, int busy, int pb_usb, in
     }
     if (hid_ours && n >= RQ_SHOW_TICKS) a.msg = RQM_SHOW;            // DONE, the flag still set
     return a;
+}
+static struct rqact rq_step_ss(u32 state, u32 n, u32 flag, int busy, int pb_usb, int usb_now, int pb_top, int hid_ours,
+                               int tried, int ss_top)
+{
+    return rq_step_hm(state, n, flag, busy, pb_usb, usb_now, pb_top, hid_ours, tried, ss_top, 0);
+}
+static struct rqact rq_step(u32 state, u32 n, u32 flag, int busy, int pb_usb, int usb_now, int pb_top, int hid_ours,
+                            int tried)
+{
+    return rq_step_ss(state, n, flag, busy, pb_usb, usb_now, pb_top, hid_ours, tried, 0);
 }
 // a switch pause of ours (oma_pause, 0 never) recent enough for the flag to be the page's own (see rq_step's busy)
 static int rq_sw_recent(u32 sw_at, u32 now) { return sw_at && now - sw_at < RQ_SW_MS; }

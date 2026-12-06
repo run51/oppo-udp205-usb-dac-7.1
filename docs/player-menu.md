@@ -1,6 +1,6 @@
 # The player patch's Setup menu
 
-Player patch 1.5.9 (the Setup category since 1.2, the Home tile and the TV page since 1.5, the boot message since 1.5.1, OMUSIC since 1.5.9). Source: `player/omenu/`; on the player:
+Player patch 1.5.22 (the Setup category since 1.2, the Home tile and the TV page since 1.5, the boot message since 1.5.1, OMUSIC since 1.5.9, the spectrum since 1.5.22). Source: `player/omenu/`; on the player:
 `/mnt/ubi_boot/oppo-dac71/omenu.sh`, `omload.bin`, `omenu.bin`, `tile.png`.
 
 The player patch adds its own category to the player's **Setup** menu, next to OPPO's categories (and next to
@@ -170,6 +170,25 @@ Tried on one player; not tried yet: the audio while OMUSIC is on top and the scr
 The flag file `stock-nowplaying` (absent by default, created by nothing) would show the player's own music page over
 the USB DAC input instead; that code is inactive and was never tried on a player
 ([player/omenu/stock-nowplaying-checklist.md](../player/omenu/stock-nowplaying-checklist.md)).
+
+## The spectrum (optional, off by default, with OMUSIC)
+
+In the full-screen player of the OPPO Music page the scene can ask for level bars: the line
+`spectrum <x> <y> <w> <h> <bars> <colour> <style> [<pitch>]` (see [../player/omenu/scene.md](../player/omenu/scene.md)).
+`sh omenu.sh spectrum on` (creates `spectrum-test.on`) lets the page draw it from its next open; `spectrum off` removes
+the file. Without the file the line is ignored.
+
+- The levels come from OPPO USB Music by UDP to port 47281 of the player: a datagram `OMSP`, a sequence number, the
+  number of bands (4 to 48), a flags byte (bit 0: audio playing) and one level byte per band (255 = a full-scale sine in
+  that band), 25 a second, at most 58 bytes. The bands are spread over the bars (more bands than bars: the loudest;
+  fewer: a band covers several bars). `spectrum real` (the default) draws them; `spectrum fake` draws a test pattern.
+- Styles: 0 thin bars; 1 segmented with a track; 2 segmented without a track; 3 mirrored around a centre line. In styles
+  1 to 3 the optional pitch (4 to 20 px) sets the height of one segment (the gap is
+  2/7 of it, 2 px at least): a small pitch gives the thin slices of the Zidoo look.
+- Only the rows that changed in the moved bars' columns are repainted. `omenu.sh status` shows the counters (frames,
+  late frames, datagrams lost, widgets in use, pitch, slice, gap, rows).
+- The screen saver is held off while a track plays in OMUSIC (`saverhold off` gives it back) and woken when a playback
+  starts or the page is opened under it.
 
 ## Where it goes in Setup
 

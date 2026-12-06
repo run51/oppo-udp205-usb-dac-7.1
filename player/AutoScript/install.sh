@@ -11,10 +11,9 @@
 #                               omenu.sh, omload.bin, omenu.bin (the patch's own row in the player's Setup menu, RAM
 #                               only, loaded by dac71.sh from the next start; menu.log), tile.png (with app=music, the
 #                               icon of its Home menu tile), and the flag files the menu or the user set: mch.off,
-#                               vidinfo.off, update.off, menu.off, tile.off, bootmsg.off (menu.pending: its fail-safe
-#                               count), omusic-app.on and stock-nowplaying (on-switches, absent by default: OPPO Music
-#                               as an application of the player's own, the player's own music page over the USB DAC
-#                               input; never created by this installer);
+#                               vidinfo.off, update.off, menu.off, tile.off, bootmsg.off, omusic-app.on (menu.pending:
+#                               its fail-safe count), stock-nowplaying (on-switch, absent by default: the player's own
+#                               music page over the USB DAC input, under test; never created by this installer);
 #                               menu.conf (app=music|dac|emby, from the app that installed the patch)
 # app=emby (Emby.Oppo's USB stick, or its install over SSH): vidinfo alone, kept up to date from the Emby server named
 # in server.conf. menu.off and mch.off are set (the stick carries them next to server.conf; app=emby implies them):
@@ -27,7 +26,43 @@
 #   - oppo-dv-mkv installed: in /mnt/ubi_boot/bdpprog.prev (oppo-dv-mkv's wrapper runs it; its updates keep it);
 #   - otherwise: in /mnt/ubi_boot/bdpprog (the jb_overlay boot script, if any, moves to oppo-dac71/bdpprog.next).
 # Result: oppo-dac71-result.txt at the root of the USB stick; details: oppo-dac71.log.
-VERSION=1.5.9
+# 1.5.3: an unpublished test build (1.5.1, OMUSIC with omusic-app.on, stock now-playing with stock-nowplaying; neither
+# without its flag file), numbered above 1.5.1 so that update.sh does not replace it with the published one (1.5.3:
+# the stock now-playing hook finds the playback app's thread argument copy by the firmware's pointers; 1.5.4: OMUSIC's
+# checks of app_mngr's handles; 1.5.5, unpublished test build too: OMUSIC shows the TV page itself, in its own thread)
+# 1.5.6, unpublished test build too: no USB input screen when a track starts from OMUSIC's page (banner hidden, back at once)
+# 1.5.7, unpublished test build too: OMUSIC's page closed, a playback from the phone: the helper asks the server for its
+# "reopen" itself (GET /api/tv/reopen every second), so the server's SETUP opens OMUSIC, not Setup's own menu
+# 1.5.8, unpublished test build too: that "reopen" also opens OMUSIC when it was not opened since boot (its first start)
+# 1.5.9, unpublished test build too: that "reopen" acts by itself (no SETUP key, no Setup flash): OMUSIC over the USB
+# input's screen as soon as the helper (polling every 0.5 s) sets the flag
+# 1.5.10, unpublished test build too: with the flag file spectrum-test.on, the scene's "spectrum" box of OMUSIC's
+# page shows fake level bars at 25 frames a second (look and repaint test; no data feed yet). update.sh reads it as 1.5.10
+# 1.5.11, unpublished test build too: with that flag, the clock's second repaints only its texts and bar (the
+# whole page before: a stutter every second or two), and the page's ticks are timed by phase (status: slow ... ring)
+# 1.5.12, unpublished test build too: a playback started while the player's screen saver is on screen (the
+# server's "reopen" for it) brings OMUSIC back over the saver, as a key would
+# 1.5.13, unpublished test build too: the spectrum test's bars show the levels OPPO USB Music sends by UDP (port
+# 47281; the fake pattern with spectrum-fake.on)
+# 1.5.14, unpublished test build too: "reopen" also opens OMUSIC over the Home menu on the USB input (no SETUP
+# key needed in any idle case) and every SETUP key within 6 s of it is eaten; the helper's reopen request says ?v=1514
+# 1.5.15, unpublished test build too: no screen saver while a track plays in OMUSIC's page (the firmware's own
+# hold-off, as for Roon); it comes as before when paused or stopped (saver-hold.off: never held)
+# 1.5.16, unpublished test build too: the spectrum line's style field: 1 / 2 the segmented "LED meter" bars
+# behind the page (over its background image only), 0 the thin bars as before
+# 1.5.17, unpublished test build too: a playback's "reopen" over the screen saver makes the saver pause itself
+# as a key does (it stayed on screen, sweeping, with OMUSIC resumed under it)
+# 1.5.18, unpublished test build too: the saver woken by its own key path (its sweep's timer stopped and 100 ms
+# before its pause message, as a key does); the wake's snapshots in omenu.sh status (apps on top, AM stack, results)
+# 1.5.19, unpublished test build too: the spectrum's frames repaint only the rows that changed (the moved
+# bars' columns), not the box's height
+# 1.5.20, unpublished test build too: spectrum style 3 (mirrored), the mock-up's thick segments and peak lines
+# for styles 1..3, a new colour per scene applied without rebuilding
+# 1.5.21, unpublished test build too: spectrum styles 1..3 take 4..48 bars (thinner bars), one icon pool of
+# 4 x 48 for the lower half and style 1's tracks, the frames' widget calls counted
+# 1.5.22, unpublished test build too: spectrum styles 1..3 take an optional segment pitch from the scene (4..20
+# px: thinner slices, the gap and slice scaled with it)
+VERSION=1.5.22
 S=${DAC71_SRC:-/mnt/sda1/AutoScript}
 L=${DAC71_LOG:-/mnt/sda1/oppo-dac71.log}
 R=${DAC71_RESULT:-/mnt/sda1/oppo-dac71-result.txt}

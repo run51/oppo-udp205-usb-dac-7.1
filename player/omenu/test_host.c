@@ -596,6 +596,68 @@ static void test_rq(void)
     CHECK(rq_is(rq_step(RQ_DONE, 50, 1, 0, 1, 1, 1, 0, 0), RQ_DONE, 0, 0));
     CHECK(rq_is(rq_step(RQ_DONE, RQ_SHOW_TICKS - 1, 1, 0, 1, 1, 1, 1, 1), RQ_DONE, 0, 0));
     CHECK(rq_is(rq_step(RQ_DONE, RQ_SHOW_TICKS, 1, 0, 1, 1, 1, 1, 1), RQ_DONE, RQM_SHOW, 0));
+    // the screen saver on top (1.5.12): the flag wakes it (OMUSIC resumed over it) at once, once per flag
+    CHECK(rq_is(rq_step_ss(RQ_IDLE, 1, 1, 0, 0, 1, 0, 0, 0, 1), RQ_ASKED, RQM_WAKE, 0));      // input already USB
+    CHECK(rq_is(rq_step_ss(RQ_IDLE, 1, 1, 0, 0, 0, 0, 0, 0, 1), RQ_ASKED, RQM_WAKE, 0));      // before the switch: no hide
+    CHECK(rq_is(rq_step_ss(RQ_WATCH, 7, 1, 0, 0, 1, 0, 0, 0, 1), RQ_ASKED, RQM_WAKE, 0));     // the saver came while watching
+    CHECK(rq_is(rq_step_ss(RQ_IDLE, 1, 1, 0, 1, 1, 1, 0, 0, 1), RQ_ASKED, RQM_ACT, 0));       // (the USB screen named first)
+    CHECK(rq_is(rq_step_ss(RQ_ASKED, 2, 1, 0, 0, 1, 0, 0, 0, 1), RQ_ASKED, 0, 0));            // asked: nothing more
+    CHECK(rq_is(rq_step_ss(RQ_DONE, 3, 1, 0, 0, 1, 0, 0, 0, 1), RQ_DONE, 0, 0));              // the same flag: never again
+    CHECK(rq_is(rq_step_ss(RQ_DONE, 3, 0, 0, 0, 1, 0, 0, 0, 1), RQ_IDLE, 0, 0));              // cleared: a new one may
+    CHECK(rq_is(rq_step_ss(RQ_IDLE, 1, 0, 0, 0, 1, 0, 0, 0, 1), RQ_IDLE, 0, 0));              // no flag (paused, stopped,
+    CHECK(rq_is(rq_step_ss(RQ_IDLE, 1, 1, 1, 0, 1, 0, 0, 0, 1), RQ_DONE, 0, RQE_SKIPPED));    // nothing plays): the saver
+    CHECK(rq_is(rq_step_ss(RQ_IDLE, 1, 1, 0, 0, 1, 0, 0, 0, 0), RQ_WATCH, 0, 0));             // stays; busy: skipped;
+    // no saver: as before
+    // the Home menu on top on the USB input (1.5.14): after RQ_HOME_TICKS of it, once per flag
+    CHECK(rq_is(rq_step_hm(RQ_IDLE, 1, 1, 0, 0, 1, 0, 0, 0, 0, 1), RQ_WATCH, 0, 0));
+    CHECK(rq_is(rq_step_hm(RQ_WATCH, 9, 1, 0, 0, 1, 0, 0, 0, 0, RQ_HOME_TICKS - 1), RQ_WATCH, 0, 0));
+    CHECK(rq_is(rq_step_hm(RQ_WATCH, 10, 1, 0, 0, 1, 0, 0, 0, 0, RQ_HOME_TICKS), RQ_ASKED, RQM_WAKE, 0));
+    CHECK(rq_is(rq_step_hm(RQ_WATCH, 5, 1, 0, 1, 1, 1, 0, 0, 0, 3), RQ_ASKED, RQM_ACT, 0));     // the screen came first
+    CHECK(rq_is(rq_step_hm(RQ_WATCH, 50, 1, 0, 0, 0, 0, 0, 1, 0, 50), RQ_WATCH, 0, 0));         // another input: no
+    CHECK(rq_is(rq_step_hm(RQ_DONE, 50, 1, 0, 0, 1, 0, 0, 0, 0, 50), RQ_DONE, 0, 0));           // once per flag
+    CHECK(rq_is(rq_step_hm(RQ_IDLE, 1, 0, 0, 0, 1, 0, 0, 0, 0, 50), RQ_IDLE, 0, 0));            // no flag: nothing
+    CHECK(rq_is(rq_step_hm(RQ_IDLE, 1, 1, 1, 0, 1, 0, 0, 0, 0, 50), RQ_DONE, 0, RQE_SKIPPED));  // OMUSIC on top: its own
+    // the saver held off while a track plays in OMUSIC (1.5.15)
+    CHECK(sh_step(1, 1, 1, 1, 0, 0) == SH_HOLD);                         // playing, OMUSIC on top, page open: hold
+    CHECK(sh_step(1, 1, 1, 1, 1, SH_EVERY_S - 1) == SH_NONE && sh_step(1, 1, 1, 1, 1, SH_EVERY_S) == SH_HOLD);   // every 5 s
+    CHECK(sh_step(1, 1, 1, 0, 1, 1) == SH_ALLOW && sh_step(1, 1, 1, 0, 0, 1) == SH_NONE);   // paused / stopped: allowed once
+    CHECK(sh_step(1, 0, 1, 1, 1, 1) == SH_ALLOW && sh_step(1, 1, 0, 1, 1, 1) == SH_ALLOW);   // not on top, page closed
+    CHECK(sh_step(0, 1, 1, 1, 0, 9) == SH_NONE && sh_step(0, 1, 1, 1, 1, 9) == SH_ALLOW);   // saver-hold.off
+    CHECK(sh_step(1, 0, 1, 1, 0, 0) == SH_NONE);                         // never a hold while not on top
+    CHECK(sh_playing(1, 10, 200) && !sh_playing(0, 10, 200) && !sh_playing(1, 200, 200) && sh_playing(1, 999, 0));
+    // the wake checked 1 s after the saver's pause (1.5.17): OMUSIC on top, the fallback, the outcome
+    struct wkact w = wk_step(WK_PAUSED, 1, 0, 0); CHECK(w.stage == WK_NONE && w.end == WKE_WOKE && !w.msg);
+    w = wk_step(WK_PAUSED, 0, 1, 0); CHECK(w.stage == WK_FALLBACK && !w.end && w.msg == RQM_SSFB);   // still there: Roon's way
+    w = wk_step(WK_PAUSED, 0, 0, 0); CHECK(w.stage == WK_NONE && w.end == WKE_OTHER && !w.msg);      // the USB screen, Home...
+    w = wk_step(WK_FALLBACK, 1, 0, 0); CHECK(w.stage == WK_NONE && w.end == WKE_FB_WOKE && w.msg == RQM_SSOK);
+    w = wk_step(WK_FALLBACK, 0, 1, 0); CHECK(w.stage == WK_NONE && w.end == WKE_STILL && !w.msg);    // given up, no loop
+    w = wk_step(WK_FALLBACK, 0, 1, 1); CHECK(w.stage == WK_NONE && w.end == WKE_STILL && w.msg == RQM_SST3);   // not frozen
+    w = wk_step(WK_FALLBACK, 1, 0, 1); CHECK(w.end == WKE_FB_WOKE && w.msg == RQM_SSOK);
+    w = wk_step(WK_FALLBACK, 0, 0, 0); CHECK(w.end == WKE_OTHER && w.msg == RQM_SSOK);
+    w = wk_step(WK_NONE, 1, 1, 0); CHECK(w.stage == WK_NONE && !w.end && !w.msg);
+    {   // (1.5.18) the wake's snapshot from a fake application manager (t_g_am layout) and saver bytes
+        static u32 amw[0x600 / 4]; u8 *am = (u8 *)amw; u8 sv[4] = { 1, 0, 0, 1 }; struct wsnap ws;
+        const char *nm[] = { "mediac", "playback", "SETUP", "scrn_svr", "OMUSIC" };
+        memset(amw, 0, sizeof amw);
+        *(u32 *)(am + 0x118) = 5; *(u32 *)(am + 0x11c) = 0; *(u32 *)(am + 0x120) = 3; *(u32 *)(am + 0x54c) = 0;
+        for (int i = 0; i < 5; i++) memcpy(am + 0x128 + 17 * i, nm[i], strlen(nm[i]) + 1);
+        *(u16 *)(am + 0xc8 + 2 * 3) = 1; *(u16 *)(am + 0xc8 + 2 * 4) = 0;
+        *(u32 *)(am + 0x5f8) = 2; *(u32 *)(am + 0x554) = 1; *(u32 *)(am + 0x558) = 4;   // OMUSIC on top of playback
+        CHECK(am_id(am, "OMUSIC") == 4 && am_id(am, "scrn_svr") == 3 && am_id(am, "OMUSI") == -1 && am_id(am, "x") == -1);
+        ws_fill(&ws, am, sv, 1000);
+        CHECK(ws.ms == 1000 && ws.r[0] == WS_NONE && ws.r[1] == WS_NONE && ws.act == 3 && ws.root == 0 && ws.depth == 2);
+        CHECK(ws.stk[0] == 4 && ws.stk[1] == 1 && ws.stk[2] == 0xff && ws.stk[3] == 0xff);
+        CHECK(!strcmp(ws.nm[0], "scrn_svr") && !strcmp(ws.nm[1], "OMUSIC") && !strcmp(ws.nm[2], "playback") && !ws.nm[3][0] && !ws.nm[4][0]);
+        CHECK(ws.res_ss == 1 && ws.res_om == 0 && ws.sv[0] == 1 && ws.sv[3] == 1 && sizeof ws == 108);
+        *(u32 *)(am + 0x5f8) = 41; *(u32 *)(am + 0x120) = 0x50;   // garbage: bounded
+        ws_fill(&ws, am, sv, 0);
+        CHECK(ws.stk[0] == 0xff && !ws.nm[0][0] && !ws.nm[1][0]);
+        *(u32 *)(am + 0x118) = 3; ws_fill(&ws, am, sv, 0);        // OMUSIC not registered
+        CHECK(ws.res_om == 0xffff && ws.res_ss == 0xffff);
+    }
+    // SETUP keys after a resume of ours: eaten for RQ_EAT_MS
+    CHECK(!om_eat_ours(0, 5000) && om_eat_ours(1001, 1001) && om_eat_ours(1001, 1000 + RQ_EAT_MS) && !om_eat_ours(1001, 1001 + RQ_EAT_MS));
+    CHECK(om_eat_ours(0xfffff801u, 2000));                                                       // across the wrap
     // the flag cleared: back to IDLE; after OMUSIC asked (by us), our resume shows a hidden banner: 2 s for it
     CHECK(rq_is(rq_step(RQ_DONE, 1, 0, 0, 1, 1, 1, 0, 0), RQ_IDLE, 0, 0));
     CHECK(rq_is(rq_step(RQ_DONE, 1, 0, 0, 1, 1, 1, 1, 1), RQ_DONE, 0, 0));
@@ -892,9 +954,402 @@ static void test_np(void)
     rec[0] = 0x008bdffd; rec[1] = 0; CHECK(!np_rec_ok(rec, 0x1b41235));          // the exit checked too (1.5.3)
     test_aee_copy();
 }
+// the spectrum test (patch 1.5.10): its scene line, the bars' geometry, the levels' fall and peaks, the fake levels
+static u32 tl_live;
+static void tl_free(u32 t) { (void)t; tl_live--; }
+static void test_spectrum(void)
+{
+    static struct scene sc;
+    CHECK(parse_scene("scene a\nspectrum 720 600 1120 210 40 9ccaff\n", &sc) == 2 && sc.spec.on && sc.spec.x == 720 &&
+          sc.spec.y == 600 && sc.spec.w == 1120 && sc.spec.h == 210 && sc.spec.n == 40 && sc.spec.col == 0xff9ccaffu);
+    parse_scene("spectrum 0 0 192 100 48 809ccaff", &sc); CHECK(sc.spec.on && sc.spec.col == 0x809ccaffu);   // aarrggbb
+    parse_scene("spectrum 0 0 192 100 48 9ccaf", &sc); CHECK(!sc.spec.on);           // 5 digits
+    {   // (1.5.19) the owner's box: style 2, 20 bars, opaque; where bars / peaks go and the rows a frame repaints
+        struct spgeom g; i32 lo, hi, a, b, y1;
+        parse_scene("spectrum 720 600 1120 216 20 9ccaff 2", &sc);
+        CHECK(sc.spec.on && sc.spec.style == 2 && sc.spec.n == 20 && sc.spec.col == 0xff9ccaffu);
+        spec_geom(&sc.spec, &g); y1 = 816;
+        CHECK(g.slot == 56 && g.bw == 48 && g.pitch == 15 && g.seg == 12 && g.sgap == 3 && g.rows == 14 && g.x0 >= 720 && g.x0 + 19 * g.slot + g.bw <= 1840);
+        CHECK(sp_bar_top(&g, 2, y1, 0) == y1 && sp_bar_top(&g, 2, y1, -1) == y1 && sp_bar_top(&g, 2, y1, 3) == y1 - 42);
+        CHECK(sp_bar_top(&g, 0, y1, 30) == y1 - 30);                                       // style 0: px
+        sp_cap_rows(&g, 2, y1, 0, &a, &b); CHECK(a == y1 && b == y1);                      // none
+        sp_cap_rows(&g, 2, y1, 3, &a, &b); CHECK(a == y1 - 57 + 4 && b == a + 4);          // row 3 (y1-57..-45): its middle 4 px
+        sp_cap_rows(&g, 0, y1, 30, &a, &b); CHECK(a == y1 - 30 - SP_GAP - SP_PK && b == a + SP_PK);
+        lo = y1; hi = 600; sp_acc(&lo, &hi, y1, y1); CHECK(lo == y1 && hi == 600);         // nothing
+        sp_acc(&lo, &hi, y1 - 10, y1 - 6); CHECK(lo == y1 - 10 && hi == y1 - 6);           // a bar falling one row
+        sp_acc(&lo, &hi, y1 - 2, y1 - 40); CHECK(lo == y1 - 40 && hi == y1 - 2);           // either order
+        sp_cap_rows(&g, 2, y1, 13, &a, &b); CHECK(a == y1 - 207 + 4 && a >= 600);          // the top row inside the box
+        CHECK(seg_rows(&g, g.top) == 13 && seg_peak_shown(5, 5) == 0 && seg_peak_shown(5, 6) == 6 && seg_peak_shown(0, 0) == 0);
+        // (1.5.20) the owner's three looks: C (tall box), D (full-width band, 22 bars), G (D mirrored)
+        parse_scene("spectrum 760 340 1080 460 24 ff9ccaff 2", &sc); CHECK(sc.spec.on); spec_geom(&sc.spec, &g);   // C
+        CHECK(g.slot == 45 && g.bw == 39 && g.pitch == 20 && g.seg == 15 && g.rows == 23 && g.x0 + 23 * g.slot + g.bw <= 1840);
+        parse_scene("spectrum 80 560 1760 260 22 9ccaff 2", &sc); CHECK(sc.spec.on); spec_geom(&sc.spec, &g);       // D
+        CHECK(g.slot == 80 && g.bw == 68 && g.pitch == 18 && g.seg == 14 && g.rows == 14 && g.base == 820 && g.top == 234);
+        parse_scene("spectrum 80 550 1760 270 24 9ccaff 2", &sc); CHECK(sc.spec.on);                                 // 24 bars
+        parse_scene("spectrum 80 560 1760 260 22 9ccaff 3", &sc); CHECK(sc.spec.on && sc.spec.style == 3); spec_geom(&sc.spec, &g);   // G
+        CHECK(g.pitch == 18 && g.sgap == 4 && g.hg == 6 && g.mid == 690 && g.base == 684 && g.rows == 7 && g.top == 108);
+        CHECK(g.base - (g.rows * g.pitch - g.sgap) >= 560 && 2 * g.mid - g.base + g.rows * g.pitch - g.sgap <= 820);   // inside
+        sp_mirror(g.mid, g.base - 32, g.base, &a, &b); CHECK(a == 696 && b == 728);       // the lower bar: from the gap down
+        sp_cap_rows(&g, 3, g.base, 6, &a, &b); { i32 c2, d2; sp_mirror(g.mid, a, b, &c2, &d2); CHECK(d2 - c2 == 4 && c2 > 2 * g.mid - g.base && d2 <= 820); }
+        parse_scene("spectrum 80 560 1760 63 22 9ccaff 3", &sc); CHECK(!sc.spec.on);      // style 3: 64 px high at least
+        parse_scene("spectrum 80 560 1760 260 25 9ccaff 3", &sc); CHECK(sc.spec.on);      // (1.5.21) 4..48 bars
+        parse_scene("spectrum 80 560 1760 260 49 9ccaff 3", &sc); CHECK(!sc.spec.on);
+        // (1.5.21) thinner bars: D at 44 (slots 40 px, half of 22's), 48; 48 bars need 384 px (8 px slots)
+        parse_scene("spectrum 80 560 1760 260 44 9ccaff 2", &sc); CHECK(sc.spec.on); spec_geom(&sc.spec, &g);
+        CHECK(g.slot == 40 && g.bw == 34 && g.pitch == 18 && g.rows == 14 && g.x0 >= 80 && g.x0 + 43 * g.slot + g.bw <= 1840);
+        parse_scene("spectrum 80 560 1760 260 48 9ccaff 3", &sc); CHECK(sc.spec.on); spec_geom(&sc.spec, &g);
+        CHECK(g.slot == 36 && g.bw == 31 && g.rows == 7 && g.x0 >= 80 && g.x0 + 47 * g.slot + g.bw <= 1840);
+        parse_scene("spectrum 720 600 1120 216 48 9ccaff 1", &sc); CHECK(sc.spec.on); spec_geom(&sc.spec, &g);
+        CHECK(g.slot == 23 && g.bw == 20 && g.x0 >= 720 && g.x0 + 47 * g.slot + g.bw <= 1840);
+        parse_scene("spectrum 0 0 384 64 48 9ccaff 2", &sc); CHECK(sc.spec.on); spec_geom(&sc.spec, &g);
+        CHECK(g.slot == 8 && g.bw == 6);
+        parse_scene("spectrum 0 0 383 64 48 9ccaff 2", &sc); CHECK(!sc.spec.on);          // slots under 8 px
+        // the icon pool: upper bars / peaks on 0 / 1, the lower set on style 3's own (2 / 3), style 1's tracks (2; its
+        // unused peak icons on 1), styles 0 / 2 the upper ones: never a template that is not made in the style
+        {
+            u32 ok = 1;
+            for (u32 st = 0; st < SP_STYLES; st++)
+                for (u32 i = 0; i < SP_ICONS; i++)
+                    for (u32 pk = 0; pk < 2; pk++) ok &= sp_tpl_of(st, i, pk) < sp_need_tpls(st);
+            CHECK(ok && sp_tpl_of(3, SP_MAX - 1, 0) == 0 && sp_tpl_of(3, SP_MAX, 0) == 2 && sp_tpl_of(3, SP_ICONS - 1, 1) == 3);
+            CHECK(sp_tpl_of(1, SP_MAX + 5, 0) == 2 && sp_tpl_of(1, SP_MAX + 5, 1) == 1 && sp_tpl_of(2, SP_MAX + 5, 0) == 0);
+            CHECK(sp_tpl_of(0, 3, 1) == 1 && SP_ICONS == 2 * SP_MAX1);   // style 3 at 48 bars: icons i and 48 + i
+        }
+        CHECK(sp_dim(0xff9ccaffu, 17) == 0x879ccaffu && sp_dim(0x809ccaffu, 32) == 0x809ccaffu && sp_need_tpls(3) == 4);
+    }
+    parse_scene("spectrum 0 0 192 100 3 9ccaff", &sc); CHECK(!sc.spec.on);           // too few bars
+    parse_scene("spectrum 0 0 192 100 49 9ccaff", &sc); CHECK(!sc.spec.on);          // too many
+    parse_scene("spectrum 0 0 143 100 48 9ccaff", &sc); CHECK(!sc.spec.on);          // bars under 3 px slots
+    parse_scene("spectrum 1800 0 121 100 8 9ccaff", &sc); CHECK(!sc.spec.on);        // off the screen's right
+    parse_scene("spectrum 0 1000 400 81 8 9ccaff", &sc); CHECK(!sc.spec.on);         // ... bottom
+    parse_scene("spectrum -1 0 400 80 8 9ccaff", &sc); CHECK(!sc.spec.on);
+    parse_scene("spectrum 0 0 400 14 8 9ccaff", &sc); CHECK(!sc.spec.on);            // too low for a bar and its cap
+    parse_scene("spectrum 0 0 400 100 8", &sc); CHECK(!sc.spec.on);                  // no colour
+    parse_scene("scene b\nbox 0 1 2 3 4 ffffffff\n", &sc); CHECK(!sc.spec.on);       // a scene without: off
+    // geometry: 1120 / 40 = 28 px slots, gap 5, bars 23, centred (the leftover gap split)
+    struct spgeom g;
+    parse_scene("spectrum 720 600 1120 210 40 9ccaff", &sc); spec_geom(&sc.spec, &g);
+    CHECK(g.slot == 28 && g.bw == 23 && g.x0 == 722 && g.top == 210 - SP_PK - SP_GAP);
+    CHECK(g.x0 + 39 * g.slot + g.bw <= 720 + 1120 && g.x0 >= 720);
+    parse_scene("spectrum 0 0 100 50 32 9ccaff", &sc); spec_geom(&sc.spec, &g);     // 3 px slots: 1 px gap, 2 px bars
+    CHECK(g.slot == 3 && g.bw == 2 && g.x0 + 31 * 3 + 2 <= 100);
+    // levels: up at once, down by h per 700 ms, clamped at the target; peaks held 500 ms then falling slower
+    static struct spdyn d; i32 tg[SP_MAX] = { 0 };
+    spec_reset(&d, 4, 200);
+    tg[0] = 200; tg[1] = 100; tg[2] = 300; tg[3] = -5;
+    spec_step(&d, tg, 40);
+    CHECK(d.lvl[0] == 200 << 8 && d.lvl[1] == 100 << 8 && d.lvl[2] == 200 << 8 && d.lvl[3] == 0 && d.pk[0] == 200 << 8);
+    tg[0] = 0; tg[1] = 90;
+    spec_step(&d, tg, 70);                                     // 200 * 70 / 700 = 20 px down (+-1 of the fixed point)
+    CHECK(d.lvl[0] >= (179 << 8) && d.lvl[0] <= (181 << 8) && d.lvl[1] == 90 << 8);   // bar 1 stops at its target
+    CHECK(d.pk[0] == 200 << 8 && d.hold[0] == 430);           // the peak held
+    for (int k = 0; k < 9; k++) spec_step(&d, tg, 70);        // 700 ms in all: the bar down, the peak's hold over
+    CHECK(d.lvl[0] == 0 && d.hold[0] == 0 && d.pk[0] < 200 << 8 && d.pk[0] > 150 << 8);
+    i32 p = d.pk[0]; spec_step(&d, tg, 1000);                 // a late tick counts as 200 ms: 200 * 200 / 1400 ~ 28 px
+    CHECK(p - d.pk[0] >= 27 << 8 && p - d.pk[0] <= 29 << 8);
+    for (int k = 0; k < 20; k++) spec_step(&d, tg, 200);
+    CHECK(d.pk[0] == 0 && d.pk[1] == 90 << 8);                // never under the bar
+    // the fake levels: within 0..h, louder low bars on average, moving
+    i32 lo = 0, hi = 0, mn = 1 << 30, mx = -1, same = 0;
+    for (u32 t = 0; t < 20000; t += 40) for (u32 i = 0; i < 40; i++) {
+        i32 v = spec_fake(t, i, 40, 204);
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
+        if (i < 10) lo += v; else if (i >= 30) hi += v;
+        if (t && v == spec_fake(t - 40, i, 40, 204)) same++;
+    }
+    CHECK(mn >= 0 && mx <= 204 && mx > 150 && lo > hi * 2 && same < 3000);
+    CHECK(spec_fake(12345, 7, 40, 204) == spec_fake(12345, 7, 40, 204));
+    // (1.5.21) the fake pattern at 24..48 bars (styles 1..3 now take 48): within 0..h, every bar moving, the same
+    // shape across the box whatever the count (bar i of 24 ~ bar 2i of 48 on average), smooth from bar to bar
+    {
+        u32 ok = 1; i32 a24[24] = { 0 }, a48[48] = { 0 };
+        for (u32 n = 24; n <= 48; n++) {
+            i32 avg[48] = { 0 };
+            for (u32 t = 0; t < 10240; t += 40) for (u32 i = 0; i < n; i++) {
+                i32 v = spec_fake(t, i, n, 234);
+                ok &= v >= 0 && v <= 234;
+                avg[i] += v;
+                if (n == 24) a24[i] += v;
+                if (n == 48) a48[i] += v;
+            }
+            for (u32 i = 0; i < n; i++) ok &= avg[i] / 256 > 10;          // no dead bar
+            for (u32 i = 1; i < n; i++) { i32 dd = avg[i] / 256 - avg[i - 1] / 256; ok &= dd > -30 && dd < 30; }   // no jump
+            ok &= avg[0] > avg[n - 1] * 2;                                // the tilt
+        }
+        CHECK(ok);
+        for (u32 i = 0; i < 24; i++) { i32 dd = a24[i] / 256 - a48[2 * i] / 256; ok &= dd > -15 && dd < 15; }
+        CHECK(ok);
+    }
+    u32 pm[8] = { 3, 0, 0, 0, 0, 0, 0, 0 }; CHECK(sp_bits(pm) == 1);           // nothing over 10 ms: the longest
+    pm[6] = 9; CHECK(sp_bits(pm) == 1u << 6);
+    pm[2] = 10; pm[6] = 120; CHECK(sp_bits(pm) == (1u << 2 | 1u << 6));
+    int rc[4];
+    CHECK(rect_clip(rc, 80, 836, 1760, 10) && rc[0] == 80 && rc[1] == 836 && rc[2] == 1840 && rc[3] == 846);
+    CHECK(rect_clip(rc, -10, 1070, 2000, 40) && rc[0] == 0 && rc[2] == 1920 && rc[3] == 1080);
+    CHECK(!rect_clip(rc, 1920, 0, 10, 10) && !rect_clip(rc, 0, 0, 0, 10) && !rect_clip(rc, 0, -20, 10, 10));
+    // the styles (1.5.16): the 8th field, the segmented geometry, whole segments, the peak line, its slower fall
+    parse_scene("spectrum 0 430 1920 650 16 60ffffff 1", &sc); CHECK(sc.spec.on && sc.spec.style == 1 && sc.spec.n == 16);
+    parse_scene("spectrum 0 430 1920 650 16 60ffffff", &sc); CHECK(sc.spec.on && sc.spec.style == 0);   // absent: 0
+    parse_scene("spectrum 0 430 1920 650 16 60ffffff 2", &sc); CHECK(sc.spec.on && sc.spec.style == 2);
+    parse_scene("spectrum 0 430 1920 650 16 60ffffff 4", &sc); CHECK(!sc.spec.on);   // unknown style: not drawn
+    parse_scene("spectrum 0 430 1920 650 16 60ffffff x", &sc); CHECK(!sc.spec.on);
+    parse_scene("spectrum 0 430 1920 650 25 60ffffff 1", &sc); CHECK(sc.spec.on);    // style 1: bars 4..48 (1.5.21)
+    parse_scene("spectrum 0 430 1920 650 49 60ffffff 1", &sc); CHECK(!sc.spec.on);
+    parse_scene("spectrum 0 430 1920 650 40 60ffffff 0", &sc); CHECK(sc.spec.on);    // (style 0: up to 48)
+    parse_scene("spectrum 0 430 100 650 16 60ffffff 1", &sc); CHECK(!sc.spec.on);    // slots under 8 px
+    parse_scene("spectrum 0 430 1920 31 16 60ffffff 1", &sc); CHECK(!sc.spec.on);    // under 32 px high
+    parse_scene("spectrum 0 430 1920 650 16 60ffffff 1", &sc); spec_geom(&sc.spec, &g);
+    // (1.5.20: the mock-up's thick segments: pitch h / 14 in 8..20, gap pitch / 4 >= 2, slots' gap 3/20 in 2..12)
+    CHECK(g.slot == 120 && g.bw == 108 && g.x0 == 6 && g.pitch == 20 && g.seg == 15 && g.sgap == 5 && g.rows == 32 && g.top == 620);
+    CHECK(g.x0 + 15 * g.slot + g.bw <= 1920 && g.rows * g.pitch - g.sgap <= 650 && g.pkh == 4 && g.base == 1080);
+    CHECK(seg_rows(&g, 0) == 0 && seg_rows(&g, 9) == 0 && seg_rows(&g, 10) == 1 && seg_rows(&g, 620) == 31 && seg_rows(&g, -3) == 0);
+    CHECK(seg_bar_h(&g, 0) == 0 && seg_bar_h(&g, 1) == 15 && seg_bar_h(&g, 31) == 615);   // the last segment ends at the bottom
+    CHECK(seg_peak_up(&g, 3) == 75 && seg_peak_up(&g, 31) == 635 && seg_peak_up(&g, 31) <= 650);   // row 3: 60..75 up
+    CHECK(seg_peak_up(&g, 3) - g.seg == 3 * g.pitch);                                  // a segment's own row
+    parse_scene("spectrum 0 0 400 32 4 ffffffff 2", &sc); spec_geom(&sc.spec, &g);    // the smallest: 8 px pitch
+    CHECK(g.pitch == 8 && g.seg == 6 && g.sgap == 2 && g.rows == 4 && g.top == 24 && g.bw == 88);
+    parse_scene("spectrum 0 0 1920 1080 4 ffffffff 1", &sc); spec_geom(&sc.spec, &g);  // wide: gap at most 12 px, pitch 20
+    CHECK(g.slot == 480 && g.bw == 468 && g.pitch == 20 && g.seg == 15);
+    spec_reset_style(&d, 2, 640, 1); tg[0] = 640; tg[1] = 0;
+    spec_step(&d, tg, 40); tg[0] = 0;
+    for (int k = 0; k < 19; k++) spec_step(&d, tg, 40);                                 // 760 ms: still held
+    CHECK(d.pk[0] == 640 << 8);
+    for (int k = 0; k < 2; k++) spec_step(&d, tg, 40);
+    CHECK(d.pk[0] < 640 << 8 && d.pk[0] > 610 << 8);                                    // then slowly: 640 / 2.5 s
+    spec_reset_style(&d, 2, 640, 0); CHECK(d.hold_ms == SP_HOLD_MS && d.pfall_ms == SP_PFALL_MS);
+    // style cycles (0 1 2 1 0 ... as a key would cycle them): widgets made once (96, + 96 the lower set at the first
+    // style 1 or 3; 1.5.21), templates freed before made
+    {
+        static const u32 cyc[] = { 0, 1, 2, 1, 0, 2, 3, 1, 1, 0, 3, 1, 2, 0 };
+        u32 widgets = 2 * SP_MAX, made = 0, alive = 0, ok = 1;
+        for (u32 c = 0; c < sizeof(cyc) / sizeof(cyc[0]); c++) {
+            u32 nw = sp_need_widgets(cyc[c], made);
+            widgets += nw; if (nw) made = 1;
+            alive = 0; alive += sp_need_tpls(cyc[c]);                 // the old ones freed, then these made
+            ok &= alive == (cyc[c] == 1 ? 3u : cyc[c] == 3 ? 4u : 2u);
+        }
+        CHECK(ok && widgets == 4 * SP_MAX && made && sp_need_widgets(1, 1) == 0 && sp_need_widgets(3, 1) == 0);
+        CHECK(sp_need_widgets(2, 0) == 0 && sp_need_widgets(0, 0) == 0 && sp_need_widgets(3, 0) == SP_ICONS);
+    }
+    // (1.5.20) a new colour per track: 30 colours (and style changes between), templates swapped, none leaked, none
+    // freed while in use; a failed set leaves the old one
+    {
+        static struct scene s2; struct sptpls cur = { { 0 } }, nt; u32 made = 0, ok = 1, next = 1;
+        tl_live = 0;
+        parse_scene("spectrum 80 560 1760 260 22 9ccaff 3", &s2); struct sc_spec o = s2.spec, n = o;
+        CHECK(sp_change(&o, &n) == SPC_SAME); o.on = 0; CHECK(sp_change(&o, &n) == SPC_GEOM); o.on = 1;
+        n.col = 0xff112233u; CHECK(sp_change(&o, &n) == SPC_COLOUR); n.style = 2; CHECK(sp_change(&o, &n) == SPC_GEOM);
+        for (u32 c = 0; c < 30; c++) {
+            u32 st = c == 10 ? 2 : c == 20 ? 0 : c < 10 ? 3 : c < 20 ? 2 : 0, need = sp_need_tpls(st);
+            for (u32 k = 0; k < 4; k++) { nt.t[k] = k < need ? next++ : 0; if (nt.t[k]) { made++; tl_live++; } }
+            u32 keep[4]; memcpy(keep, nt.t, sizeof keep);
+            ok &= sp_swap(&cur, &nt, need, &made, tl_free) == 0;
+            ok &= made == need && tl_live == need && !memcmp(cur.t, keep, sizeof keep);
+        }
+        CHECK(ok);
+        nt.t[0] = next++; nt.t[1] = 0; made++; tl_live++;                    // a template not made: the old set kept
+        struct sptpls was = cur;
+        CHECK(sp_swap(&cur, &nt, 2, &made, tl_free) == -1 && !memcmp(&was, &cur, sizeof cur) && made == 2 && tl_live == 2);
+    }
+    // the real levels (1.5.13): the datagram, the sequence, idle, bands to bars
+    static const u8 dg[] = { 'O', 'M', 'S', 'P', 0, 0, 1, 2, 4, 1, 255, 128, 0, 64 };
+    struct spframe f;
+    CHECK(sp_parse(dg, sizeof(dg), &f) == 0 && f.seq == 0x102 && f.n == 4 && f.flags == 1 && f.lv[0] == 255 && f.lv[3] == 64);
+    CHECK(sp_parse(dg, sizeof(dg) - 1, &f) == -2);                 // a level missing
+    u8 d2[64]; memcpy(d2, dg, sizeof(dg)); d2[sizeof(dg)] = 9;
+    CHECK(sp_parse(d2, sizeof(dg) + 1, &f) == 0 && f.n == 4);      // a longer one: its tail ignored
+    d2[3] = 'Q'; CHECK(sp_parse(d2, sizeof(dg), &f) == -1);       // magic
+    CHECK(sp_parse(dg, 3, &f) == -1 && sp_parse(dg, 9, &f) == -2);
+    memcpy(d2, dg, sizeof(dg)); d2[8] = 3; CHECK(sp_parse(d2, sizeof(dg), &f) == -2);   // bands 4..48
+    d2[8] = 49; CHECK(sp_parse(d2, 64, &f) == -2);
+    d2[8] = 48; memset(d2 + 10, 7, 48); CHECK(sp_parse(d2, 58, &f) == 0 && f.n == 48 && f.lv[47] == 7);
+    static struct sprx r;
+    CHECK(sp_idle(&r, 1, 0));                                      // nothing yet
+    CHECK(sp_accept(&r, 100, 1000) && !sp_idle(&r, 1, 1000) && sp_idle(&r, 0, 1000));   // flags bit 0 clear: idle
+    CHECK(sp_accept(&r, 101, 1040) && r.lost == 0);
+    CHECK(sp_accept(&r, 105, 1080) && r.lost == 3);                // 102..104 lost
+    CHECK(!sp_accept(&r, 103, 1090) && !sp_accept(&r, 105, 1090) && r.old == 2 && r.seq == 105);
+    CHECK(!sp_idle(&r, 1, 1080 + SP_IDLE_MS) && sp_idle(&r, 1, 1081 + SP_IDLE_MS));     // 1 s without: idle
+    CHECK(sp_accept(&r, 7, 1081 + SP_IDLE_MS) && r.seq == 7 && r.old == 2);             // then any seq (restart)
+    r.seq = 0xfffffffeu; r.at = 5000; r.lost = 0;
+    CHECK(sp_accept(&r, 0xffffffffu, 5040) && sp_accept(&r, 1, 5080) && r.lost == 1);   // the wrap (0 lost)
+    CHECK(!sp_accept(&r, 0xfffffff0u, 5090));                      // before the wrap: old
+    i32 tg2[SP_MAX];
+    u8 lv[8] = { 255, 0, 10, 20, 0, 0, 128, 0 };
+    sp_targets(lv, 8, 4, 200, tg2, 0); CHECK(tg2[0] == 200 && tg2[1] == 15 && tg2[2] == 0 && tg2[3] == 100);   // max of 2
+    sp_targets(lv, 4, 8, 255, tg2, 0); CHECK(tg2[0] == 255 && tg2[1] == 255 && tg2[2] == 0 && tg2[7] == 20);  // spread
+    sp_targets(lv, 8, 4, 200, tg2, 1); CHECK(tg2[0] == 0 && tg2[3] == 0);   // idle: all down
+    CHECK(spec_sin(0) == 0 && spec_sin(256) == 256 && spec_sin(768) == -256 && spec_sin(1024) == 0);
+}
+// (1.5.22) the scene's segment pitch: 1.5.21's geometry (the reference, copied as it was) for an absent or 0 pitch
+static void geom_1521(const struct sc_spec *x, struct spgeom *g)
+{
+    g->slot = (i32)udiv((u32)x->w, x->n);
+    i32 gap = x->style ? (i32)udiv((u32)g->slot * 3, 20) : (i32)udiv((u32)g->slot, 5);
+    if (gap < (x->style ? 2 : 1)) gap = x->style ? 2 : 1;
+    if (x->style && gap > 12) gap = 12;
+    g->bw = g->slot - gap;
+    g->x0 = x->x + (x->w - g->slot * (i32)x->n + gap) / 2;
+    g->top = x->h - SP_PK - SP_GAP;
+    g->pitch = g->seg = g->sgap = g->rows = g->pkh = g->hg = 0;
+    g->base = g->mid = x->y + x->h;
+    if (!x->style) return;
+    g->pitch = (i32)udiv((u32)x->h, 14);
+    if (g->pitch < 8) g->pitch = 8;
+    if (g->pitch > 20) g->pitch = 20;
+    g->sgap = g->pitch / 4 < 2 ? 2 : g->pitch / 4;
+    g->seg = g->pitch - g->sgap;
+    g->pkh = g->seg < 4 ? g->seg : 4;
+    i32 avail = x->h;
+    if (x->style == 3) { g->hg = g->sgap + 2; g->mid = x->y + x->h / 2; g->base = g->mid - g->hg; avail = x->h / 2 - g->hg; }
+    g->rows = (i32)udiv((u32)(avail + g->sgap), (u32)g->pitch);
+    g->top = (g->rows - 1) * g->pitch;
+}
+// omenu.c sp_frame's placement without the widgets: the fake levels for ms milliseconds, every bar / peak / repainted
+// rectangle (and style 3's mirror) checked inside the box, the icons never empty while shown; returns the widget calls
+static u32 frames_sim(const struct sc_spec *x, u32 ms, u32 *bad)
+{
+    static struct spdyn d; struct spgeom g; i32 hs[SP_MAX], ps[SP_MAX], tg[SP_MAX];
+    spec_geom(x, &g); spec_reset_style(&d, x->n, g.top, x->style);
+    for (u32 i = 0; i < SP_MAX; i++) hs[i] = ps[i] = -1;
+    i32 st = x->style, y1 = st ? g.base : x->y + x->h, mid = g.mid, mir = st == 3, ybot = x->y + x->h;
+    u32 mv = 0;
+    *bad |= g.top <= 0 || g.seg < 2 || g.sgap < 2 || (st && g.rows < 3);
+    for (u32 t = 40; t <= ms; t += 40) {
+        for (u32 i = 0; i < x->n; i++) tg[i] = spec_fake(t, i, x->n, g.top);
+        spec_step(&d, tg, 40);
+        i32 ry0 = y1, ry1 = x->y;
+        for (u32 i = 0; i < x->n; i++) {
+            i32 h = d.lvl[i] >> 8, p = d.pk[i] >> 8, a, b, c, e;
+            if (st) { h = seg_rows(&g, h); p = seg_peak_shown(h, seg_rows(&g, p)); }
+            if (h != hs[i]) {
+                i32 bt = sp_bar_top(&g, st, y1, h);
+                sp_acc(&ry0, &ry1, sp_bar_top(&g, st, y1, hs[i]), bt);
+                if (h > 0) { *bad |= bt < x->y || y1 - bt <= 0 || y1 - bt > g.top + 8; if (mir) *bad |= 2 * mid - bt > ybot; }
+                mv += (u32)(1 + mir); hs[i] = h;
+            }
+            if (p != ps[i]) {
+                sp_cap_rows(&g, st, y1, ps[i], &a, &b); sp_cap_rows(&g, st, y1, p, &c, &e);
+                sp_acc(&ry0, &ry1, a, b); sp_acc(&ry0, &ry1, c, e);
+                if (p > 0) {
+                    *bad |= c < x->y || e - c <= 0 || e > y1;
+                    if (mir) { i32 f, k; sp_mirror(mid, c, e, &f, &k); *bad |= f < 2 * mid - y1 || k > ybot; }
+                }
+                mv += (u32)(1 + mir); ps[i] = p;
+            }
+        }
+        if (ry0 < x->y) ry0 = x->y;
+        if (ry1 > y1) ry1 = y1;
+        if (ry1 > ry0 && mir) { i32 c, e; sp_mirror(mid, ry0, ry1, &c, &e); *bad |= c < mid || e > ybot; }
+    }
+    return mv;
+}
+static void test_spectrum_pitch(void)
+{
+    struct scene sc; struct spgeom g, r;
+    char line[96];
+    // an absent or 0 pitch: 1.5.21's geometry exactly, every style, height, bar count (the current server unchanged)
+    {
+        u32 ok = 1, n0 = 0;
+        static const u32 ns[] = { 4, 7, 20, 22, 24, 40, 44, 48 };
+        for (u32 st = 0; st < 4; st++) for (i32 h = 32; h <= 1080; h += 7) for (u32 k = 0; k < 8; k++) for (u32 z = 0; z < 2; z++) {
+            snprintf(line, sizeof line, "spectrum 0 0 1760 %d %u 9ccaff %u%s", h, ns[k], st, z ? " 0" : "");
+            parse_scene(line, &sc);
+            if (!sc.spec.on) continue;
+            n0++;
+            memset(&g, 0x5a, sizeof g); memset(&r, 0x5a, sizeof r);
+            spec_geom(&sc.spec, &g); geom_1521(&sc.spec, &r);
+            ok &= sc.spec.pitch == 0 && !memcmp(&g, &r, sizeof g);
+        }
+        CHECK(ok && n0 > 4000);
+    }
+    // the clamps: 1..3 -> 4, over 20 -> 20, 0 auto, not digits / 4 digits: not drawn
+    {
+        static const char *pt[] = { "1", "3", "4", "8", "20", "21", "999", "0", "007" };
+        static const u8 pv[] = { 4, 4, 4, 8, 20, 20, 20, 0, 7 };
+        u32 ok = 1;
+        for (u32 k = 0; k < 9; k++) {
+            snprintf(line, sizeof line, "spectrum 80 560 1760 260 48 9ccaff 2 %s", pt[k]);
+            parse_scene(line, &sc); ok &= sc.spec.on && sc.spec.pitch == pv[k] && sc.spec.style == 2;
+        }
+        CHECK(ok);
+        parse_scene("spectrum 80 560 1760 260 48 9ccaff 2 1000", &sc); CHECK(!sc.spec.on);
+        parse_scene("spectrum 80 560 1760 260 48 9ccaff 2 8x", &sc); CHECK(!sc.spec.on);
+        parse_scene("spectrum 80 560 1760 260 48 9ccaff 2 -8", &sc); CHECK(!sc.spec.on);
+        parse_scene("spectrum 80 560 1760 260 48 9ccaff 0 8", &sc); CHECK(sc.spec.on && sc.spec.pitch == 8);   // style 0: ignored
+        spec_geom(&sc.spec, &g); CHECK(g.pitch == 0 && g.rows == 0 && g.top == 254);
+        parse_scene("spectrum 80 560 1760 260 48 9ccaff 9 8", &sc); CHECK(!sc.spec.on);    // still a bad style
+    }
+    // the slices: the gap ~2/7 of the pitch (25..33 %), at least 2 px, the slice at least 2 px, every pitch
+    {
+        u32 ok = 1;
+        for (u32 p = 4; p <= 20; p++) {
+            snprintf(line, sizeof line, "spectrum 0 0 1920 1080 48 9ccaff 1 %u", p);
+            parse_scene(line, &sc); spec_geom(&sc.spec, &g);
+            ok &= g.pitch == (i32)p && g.sgap >= 2 && g.seg >= 2 && g.seg + g.sgap == g.pitch && g.pkh == (g.seg < 4 ? g.seg : 4);
+            if (p >= 8) ok &= g.sgap * 4 >= g.pitch && g.sgap * 3 <= g.pitch;
+        }
+        CHECK(ok);
+    }
+    // the owner's slices on look D (1760 x 260, 48 bars): pitch 8 = 6 + 2 px, 32 rows; 9 = 6 + 3, 29; 10 = 7 + 3, 26
+    parse_scene("spectrum 80 560 1760 260 48 9ccaff 2 8", &sc); spec_geom(&sc.spec, &g);
+    CHECK(g.pitch == 8 && g.seg == 6 && g.sgap == 2 && g.rows == 32 && g.top == 248 && g.pkh == 4 && g.bw == 31);
+    CHECK(seg_bar_h(&g, 31) == 246 && seg_peak_up(&g, 31) == 254 && seg_peak_up(&g, 31) <= 260);
+    parse_scene("spectrum 80 560 1760 260 48 9ccaff 2 9", &sc); spec_geom(&sc.spec, &g); CHECK(g.seg == 6 && g.sgap == 3 && g.rows == 29);
+    parse_scene("spectrum 80 560 1760 260 48 9ccaff 2 10", &sc); spec_geom(&sc.spec, &g); CHECK(g.seg == 7 && g.sgap == 3 && g.rows == 26);
+    parse_scene("spectrum 80 560 1760 260 48 9ccaff 2 4", &sc); spec_geom(&sc.spec, &g); CHECK(g.seg == 2 && g.sgap == 2 && g.rows == 65 && g.pkh == 2);
+    // G mirrored at pitch 8: 16 rows a half (7 at the auto 18), centre gap 2 x 4 px; C at 10: 46 rows
+    parse_scene("spectrum 80 560 1760 260 48 9ccaff 3 8", &sc); spec_geom(&sc.spec, &g);
+    CHECK(g.rows == 16 && g.hg == 4 && g.mid == 690 && g.base == 686 && g.top == 120);
+    parse_scene("spectrum 760 340 1080 460 48 9ccaff 2 10", &sc); spec_geom(&sc.spec, &g); CHECK(g.rows == 46 && g.bw == 19);
+    // a pitch too big for the box: one px less until 3 rows fit (style 1 at 32 px: 20 -> 11; style 3 at 64 px)
+    parse_scene("spectrum 0 0 400 32 4 ffffffff 1 20", &sc); spec_geom(&sc.spec, &g); CHECK(g.pitch == 11 && g.rows == 3 && g.top == 22);
+    parse_scene("spectrum 0 0 400 64 4 ffffffff 3 20", &sc); spec_geom(&sc.spec, &g); CHECK(g.rows == 3 && g.pitch < 20);
+    // style 3, odd and even box heights and rows a half, every pitch: the upper top peak row inside the box's top, its
+    // mirror inside the bottom, the centre gap kept; rows odd and even both met
+    {
+        u32 ok = 1, odd = 0, even = 0;
+        for (i32 h = 64; h <= 420; h++) for (u32 p = 4; p <= 20; p++) {
+            snprintf(line, sizeof line, "spectrum 100 101 400 %d 8 9ccaff 3 %u", h, p);
+            parse_scene(line, &sc); spec_geom(&sc.spec, &g);
+            i32 a, b, c, e, up = g.base - seg_peak_up(&g, g.rows - 1);
+            sp_cap_rows(&g, 3, g.base, g.rows - 1, &a, &b); sp_mirror(g.mid, a, b, &c, &e);
+            ok &= sc.spec.on && g.rows >= 3 && up >= 101 && 2 * g.mid - up <= 101 + h && a >= 101 && e <= 101 + h;
+            ok &= g.base == g.mid - g.hg && g.hg >= g.sgap + 2 && g.top == (g.rows - 1) * g.pitch;
+            ok &= sp_bar_top(&g, 3, g.base, seg_rows(&g, g.top)) >= 101;   // the highest bar
+            if (g.rows & 1) odd++; else even++;
+        }
+        CHECK(ok && odd > 100 && even > 100);
+    }
+    // the frames at pitch 4 (and 8, 20) with 48 bars, styles 1..3, D / G and the smallest boxes: every bar, peak and
+    // repainted row inside the box, no empty icon shown; finer rows: more widget calls (what the TV measures)
+    {
+        u32 bad = 0;
+        static const char *bx[] = { "80 560 1760 260", "0 0 384 64", "0 1016 384 64", "760 340 1080 460" };
+        u32 m4 = 0, m20 = 0;
+        for (u32 b = 0; b < 4; b++) for (u32 st = 1; st < 4; st++) for (u32 p = 4; p <= 20; p += 4) {
+            snprintf(line, sizeof line, "spectrum %s 48 9ccaff %u %u", bx[b], st, p);
+            parse_scene(line, &sc); bad |= !sc.spec.on;
+            u32 mv = frames_sim(&sc.spec, 6000, &bad);
+            if (b == 0 && st == 3 && p == 4) m4 = mv;
+            if (b == 0 && st == 3 && p == 20) m20 = mv;
+        }
+        CHECK(!bad && m4 > m20);
+        parse_scene("spectrum 80 560 1760 260 48 9ccaff 3", &sc); frames_sim(&sc.spec, 6000, &bad); CHECK(!bad);
+    }
+    // a new pitch is a new geometry (the striped templates made again); the same: nothing
+    {
+        struct scene s2;
+        parse_scene("spectrum 80 560 1760 260 48 9ccaff 2 8", &sc); parse_scene("spectrum 80 560 1760 260 48 9ccaff 2 10", &s2);
+        CHECK(sp_change(&sc.spec, &s2.spec) == SPC_GEOM && sp_change(&sc.spec, &sc.spec) == SPC_SAME);
+        parse_scene("spectrum 80 560 1760 260 48 9ccaff 2", &s2); CHECK(sp_change(&sc.spec, &s2.spec) == SPC_GEOM);
+        parse_scene("spectrum 80 560 1760 260 48 112233 2 8", &s2); CHECK(sp_change(&sc.spec, &s2.spec) == SPC_COLOUR);
+    }
+}
 int main(void)
 {
-    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache(); test_omapp(); test_omhost(); test_np(); test_bootmsg();
+    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache(); test_omapp(); test_omhost(); test_np(); test_bootmsg(); test_spectrum(); test_spectrum_pitch();
     printf("host tests: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

@@ -17,6 +17,13 @@
 #   check   is the running player program one the menu knows (reads only the program file)
 #   tile on | tile off   the Home tile from the next start on, or not (removes / creates tile.off)
 #   app on | app off     the OMUSIC application from the next start on, or not (creates / removes omusic-app.on)
+#   spectrum on | off    the spectrum (patch 1.5.10, real levels since 1.5.13): level bars in the scene's "spectrum"
+#                        box of OMUSIC's page, from the page's next open on, no restart needed (creates / removes
+#                        spectrum-test.on; off by default)
+#   saverhold on | off   (patch 1.5.15) no screen saver while a track plays in OMUSIC (default), or the saver as
+#                        before (creates / removes saver-hold.off)
+#   spectrum fake | real the levels OPPO USB Music sends by UDP (port 47281; the default), or a fake pattern for tests
+#                        (creates / removes spectrum-fake.on)
 #   bootmsg the loaded menu shows its boot message now (once the Home menu is up, for 5 s; only once per start)
 # How: a 172-byte loader stub goes to the unused end of the player program's .bss page (0x1b0ec00); while a request is
 # pending, the program's nanosleep import (GOT 0x11d8b44, called only by x_thread_delay) points at it, and the first
@@ -169,7 +176,11 @@ FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea
 0x778af4:116:7f6c098e0a20298b4bcc812f7a13a5b4 0x778b68:16:5a0553b68ca6d909bf3b3482e44e4af8
 0x6b77cc:776:a1586de87064068a805bbd90933cc622 0x7a2268:42:6ee7fa918ff377e6be2865b6b0bebaa4
 0x7a0fc4:434:2dffddc50e8cc069857774c70817a352 0x79f22c:102:41dc43bd80390b0fc95d8e77dc15a11a
-0x8d98c8:96:f4e6e4948fa5fa3179a2a3b056d555c2"
+0x8d98c8:96:f4e6e4948fa5fa3179a2a3b056d555c2 0xa4cd90:244:f52449726cbe14ea37d27ba3da78c331
+0xa4c12c:56:737cde7d949e2d722a0a96f6a8d78541 0xa4cce8:168:fbdd7c678eac2f5e27ca2a124c580fe0
+0xa4caac:204:4c9bab94c5f18d8dabb2fc0fe52ae4a5 0xa4d7ac:108:b0f4ce9b016cbbe05b874bc77790d7d8
+0xa4bc94:424:3670b20d5a0ea81185ca42521870a091 0x7a0f00:196:fb09a5c5ad6bad68b65f2a9393faa516
+0xb633d0:36:cb4df1c32864e27a37c158efeb23f5e8"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 case "$CMD" in
@@ -184,8 +195,20 @@ app) case "$2" in
   off) rm -f $D/omusic-app.on && sync && log "app off: no OMUSIC from the next start (the tile opens the page in Setup again)"; exit 0;;
   *) log "usage: sh omenu.sh app on | app off | bootmsg"; exit 2;;
   esac;;
+saverhold) case "$2" in
+  on) rm -f $D/saver-hold.off && sync && log "saverhold on: no screen saver while a track plays in OMUSIC (from the page's next open)"; exit 0;;
+  off) touch $D/saver-hold.off && sync && log "saverhold off: the screen saver also while a track plays (from the page's next open)"; exit 0;;
+  *) log "usage: sh omenu.sh saverhold on | saverhold off"; exit 2;;
+  esac;;
+spectrum) case "$2" in
+  on) touch $D/spectrum-test.on && sync && log "spectrum on: fake bars in OMUSIC's page from its next open (a scene with a spectrum line)"; exit 0;;
+  off) rm -f $D/spectrum-test.on && sync && log "spectrum off: no bars from the page's next open"; exit 0;;
+  fake) touch $D/spectrum-fake.on && sync && log "spectrum fake: the fake pattern instead of the UDP levels from the page's next open"; exit 0;;
+  real) rm -f $D/spectrum-fake.on && sync && log "spectrum real: the UDP levels (port 47281) from the page's next open"; exit 0;;
+  *) log "usage: sh omenu.sh spectrum on | off | fake | real"; exit 2;;
+  esac;;
 on|status|check|reopen|bootmsg) ;;
-*) log "usage: sh omenu.sh on | off | status | check | reopen [0|1] | tile on | tile off | app on | app off | bootmsg"; exit 2;;
+*) log "usage: sh omenu.sh on | off | status | check | reopen [0|1] | tile on | tile off | app on | app off | spectrum on | spectrum off | saverhold on | saverhold off | bootmsg"; exit 2;;
 esac
 P=${OMENU_PID:-$(pid)}
 # at start the patch runs before the player program (the boot chain starts it later): wait for it, within the limit
@@ -298,7 +321,77 @@ swst(){ [ "$(rd32 $((XM + 4)))" -ge 14 ] || return 0
 # the last one's ms from the flag seen to OMUSIC asked
 aust(){ [ "$(rd32 $((XM + 4)))" -ge 15 ] || return 0
   echo " watch $(rd32 $((XM + 512))) err $(sgn $(rd32 $((XM + 516)))) autos $(rd32 $((XM + 520))) fails $(rd32 $((XM + 524)))" \
-       "skips $(rd32 $((XM + 528))) hides $(rd32 $((XM + 532))) last $(rd32 $((XM + 536))) ms $(rd32 $((XM + 540)))"; }
+       "skips $(rd32 $((XM + 528))) hides $(rd32 $((XM + 532))) last $(rd32 $((XM + 536))) ms $(rd32 $((XM + 540)))$(wkst)$(spst)"; }
+# the screen saver woken by a playback (version 18, +744..+756; patch 1.5.12): reopen flags that came with the saver
+# on top, OMUSIC asked over it, how the last one ended (1 asked, 2 refused, 3 a_amb_resume_app refused: err -24; from
+# 1.5.17, 1 s after: 4 OMUSIC on top, 5 the saver still on top, 6 another app on top, 7 OMUSIC after the fallback), its ms
+wkst(){ [ "$(rd32 $((XM + 4)))" -ge 18 ] || return 0
+  echo " saver flags $(rd32 $((XM + 744))) wakes $(rd32 $((XM + 748))) last $(rd32 $((XM + 752))) ms $(rd32 $((XM + 756)))$(hmst)"; }
+# (version 20, +796..+800; patch 1.5.14) OMUSIC asked over the Home menu (the flag, the input already USB), SETUP
+# keys eaten within 6 s of a resume of ours (or of a SETUP eaten)
+hmst(){ [ "$(rd32 $((XM + 4)))" -ge 20 ] || return 0; echo " homes $(rd32 $((XM + 796))) eaten6s $(rd32 $((XM + 800)))$(shst)"; }
+# (version 21, +804..+816; patch 1.5.15) the saver held off while a track plays in OMUSIC: 0 off (saver-hold.off) /
+# 1 allowed / 2 held, hold-offs sent (every 5 s), allows sent when the hold ended, seconds held
+shst(){ [ "$(rd32 $((XM + 4)))" -ge 21 ] || return 0
+  echo " hold $(rd32 $((XM + 804))) holds $(rd32 $((XM + 808))) allows $(rd32 $((XM + 812))) held_s $(rd32 $((XM + 816)))$(wsst)"; }
+# (version 23, +836..+1163; patch 1.5.18) the last wake's snapshots (omcore.h struct wsnap, 108 bytes each): wakes
+# snapshotted, then [0] before our calls, [1] 1 s after, [2] 2 s after the fallback (3 s): ms, our calls' results
+# (timer 3 stop: 0 done / 1 saver not on screen / 2 no timer; the post 0x101c2, the fallback's 0x101c1 or Home's resume:
+# 0 / -1; in [2]: timer 3 started again, dmr_active_scrn_svr(1); - none), the app on top, the AM's stack from its top
+# (paused apps), depth, stack mode, root id, resumed counts of scrn_svr / OMUSIC (65535: not registered), the saver's
+# bytes 0x166a669 on screen, 66a mode, 66b idle timer, 66c timer 2
+wsv(){ [ "$1" = 2147483647 ] && echo - || sgn $1; }
+wsst(){ [ "$(rd32 $((XM + 4)))" -ge 23 ] || return 0; echo " snaps $(rd32 $((XM + 836)))"; k=0
+  while [ $k -lt 3 ]; do o=$((XM + 840 + 108 * k)); k=$((k + 1))
+    set -- $(dd if=$M bs=4 skip=$(((o + 12) / 4)) count=4 2>/dev/null | hexdump -v -e '16/1 "%u " "\n"')
+    [ $# -eq 16 ] || continue
+    n=$(dd if=$M bs=4 skip=$(((o + 28) / 4)) count=20 2>/dev/null | hexdump -v -e '16/1 "%_p" "\n"' | sed 's/\.*$//; s/^$/-/' | tr '\n' ' ')
+    t=${n%% *}; st=${n#* }
+    echo " [$((k - 1))] ms $(rd32 $o) r $(wsv $(rd32 $((o + 4))))/$(wsv $(rd32 $((o + 8)))) top $t stack ${st% }" \
+         "depth $3 mode $4 root $2 res $(($9 + 256 * ${10}))/$((${11} + 256 * ${12})) saver ${13}${14}${15}${16}"
+  done; }
+# the spectrum test (version 16, +544..+568; patch 1.5.10, flag file spectrum-test.on): 0 off / 1 flag seen / 2
+# drawing / 3 failed, its error (-1 widget, -2 template), frames drawn, their average and longest ms (the box's repaint
+# included), the longest gap between two frames (ms; 40 wanted) and the frames more than 80 ms after the one before
+spst(){ [ "$(rd32 $((XM + 4)))" -ge 16 ] || return 0
+  f=$(rd32 $((XM + 552))); echo " spectrum $(rd32 $((XM + 544))) err $(sgn $(rd32 $((XM + 548)))) frames $f" \
+       "avg $([ "$f" -gt 0 ] && echo $(( $(rd32 $((XM + 556))) / f )) || echo 0) max $(rd32 $((XM + 560)))" \
+       "gap $(rd32 $((XM + 564))) late $(rd32 $((XM + 568)))$(udst)$(slst)"; }
+# its real levels (version 19, +760..+792; patch 1.5.13, UDP port 47281): source 1 UDP / 2 fake (spectrum-fake.on),
+# socket 1 open / 0 closed / < 0 error (-1098 the port in use), frames taken, lost (seq gaps), old, bad datagrams, ms
+# since the last frame taken (none: -1), the last frame's flags (bit 0 audio) and bands, idle ticks not repainted
+udst(){ [ "$(rd32 $((XM + 4)))" -ge 19 ] || return 0; f=$(rd32 $((XM + 788)))
+  echo " src $(rd32 $((XM + 760))) sock $(sgn $(rd32 $((XM + 764)))) rx $(rd32 $((XM + 768))) lost $(rd32 $((XM + 772)))" \
+       "old $(rd32 $((XM + 776))) bad $(rd32 $((XM + 780))) age $(sgn $(rd32 $((XM + 784)))) flags $((f & 255)) bands $((f >> 8))" \
+       "still $(rd32 $((XM + 792)))$(stst)"; }
+# (version 22, +820..+832; patch 1.5.16) the style drawn (0 thin, 1 segments + tracks, 2 segments, 3 mirrored), the spectrum's
+# widgets made (96; 120 once style 1 was drawn; from 1.5.21 192 once style 1 or 3 was drawn), its templates alive (2, 3 in style 1: constant), style changes
+stst(){ [ "$(rd32 $((XM + 4)))" -ge 22 ] || return 0
+  echo " style $(rd32 $((XM + 820))) widgets $(rd32 $((XM + 824))) tpls $(rd32 $((XM + 828))) rebuilds $(rd32 $((XM + 832)))$(pxst)"; }
+# (version 24, +1164; patch 1.5.19) the frames' repaint: Kpx in all and per frame (the moved bars' columns x the
+# rows that changed; the whole 1120 x 216 box would be 236)
+pxst(){ [ "$(rd32 $((XM + 4)))" -ge 24 ] || return 0; f=$(rd32 $((XM + 552))); k=$(rd32 $((XM + 1164)))
+  echo " kpx $k per_frame $([ "$f" -gt 0 ] && echo $((k / f)) || echo 0)$(cbst)"; }
+# (version 25, +1168..+1172; patch 1.5.20) the bars drawn, colour changes applied (a new track's colour: new
+# templates swapped in, the widgets and template count unchanged)
+cbst(){ [ "$(rd32 $((XM + 4)))" -ge 25 ] || return 0; echo " bars $(rd32 $((XM + 1168))) recolours $(rd32 $((XM + 1172)))$(mvst)"; }
+# (version 26, +1176; patch 1.5.21: bars 4..48 in styles 1..3) the frames' widget calls per frame (c_wgl_move /
+# set_visibility: 2 a moved bar with its peak, x 2 in style 3); with per_frame the frame's cost model
+mvst(){ [ "$(rd32 $((XM + 4)))" -ge 26 ] || return 0; f=$(rd32 $((XM + 552)))
+  echo " moves_per_frame $([ "$f" -gt 0 ] && echo $(($(rd32 $((XM + 1176))) / f)) || echo 0)$(sgst)"; }
+# (version 27, +1180; patch 1.5.22: the scene's optional segment pitch) styles 1..3: the pitch, the slice, the gap
+# between slices and the rows (a half's in style 3), all px but rows
+sgst(){ [ "$(rd32 $((XM + 4)))" -ge 27 ] || return 0; s=$(rd32 $((XM + 1180))); p=$((s & 255)); g=$((s >> 8 & 255))
+  echo " pitch $p slice $((p - g)) gap $g rows $((s >> 16))"; }
+# its slow ticks (version 17, +572..+740; patch 1.5.11): ticks over 60 ms, waits (a tick more than 100 ms after a
+# quick one), the longest ms of each phase (spec clock cpaint read apply decode full other), then the last 16 records,
+# oldest first, as <ms since the page opened>:<phases, hex: 1 spec 2 clock 4 cpaint 8 read 10 apply 20 decode 40 full
+# 80 other 100 wait>:<ms>
+slst(){ [ "$(rd32 $((XM + 4)))" -ge 17 ] || return 0
+  n=$(rd32 $((XM + 580))); p=""; k=0; while [ $k -lt 8 ]; do p="$p$([ $k -gt 0 ] && echo /)$(rd32 $((XM + 584 + 4 * k)))"; k=$((k + 1)); done
+  r=""; k=$((n > 16 ? n - 16 : 0)); while [ $k -lt "$n" ]; do o=$((XM + 616 + 8 * (k % 16))); v=$(rd32 $((o + 4)))
+    r="$r $(rd32 $o):$(printf %x $((v >> 16))):$((v & 65535))"; k=$((k + 1)); done
+  echo " slow $(rd32 $((XM + 572))) waits $(rd32 $((XM + 576))) phmax $p ring$r"; }
 uptime_s(){ cut -d. -f1 /proc/uptime; }
 opt(){ [ -f $DV/options.txt ] && tr -d '\r' < $DV/options.txt | grep -v '^[[:space:]]*#' \
   | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z; }

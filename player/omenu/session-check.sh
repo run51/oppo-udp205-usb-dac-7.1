@@ -76,6 +76,23 @@ if [ "$(w 0x1b40000)" = 1431194959 ] && [ "$(w 0x1b40004)" -ge 13 ]; then
   [ "$(w 0x1b40004)" -ge 15 ] && echo "== reopen watch: $(w 0x1b40200) err $(sg 0x1b40204) autos $(w 0x1b40208)" \
        "fails $(w 0x1b4020c) skips $(w 0x1b40210) hides $(w 0x1b40214) last $(w 0x1b40218) ms $(w 0x1b4021c)," \
        "flag $(w 0x1b400e8), input $(w 0x19a93fc) (5 USB), reopen.last $(cat $RUN/tv/reopen.last 2>/dev/null)"
+  # the screen saver woken by a playback (header version 18, patch 1.5.12: flags with the saver on top, wakes,
+  # the last one's end 1 asked / 2 refused / 3 resume refused, its ms) and OMUSIC's saver messages (+392 app_savers)
+  [ "$(w 0x1b40004)" -ge 18 ] && echo "== saver: flags $(w 0x1b402e8) wakes $(w 0x1b402ec) last $(w 0x1b402f0) ms $(w 0x1b402f4)" \
+       "$([ "$(w 0x1b40004)" -ge 20 ] && echo "homes $(w 0x1b4031c) eaten6s $(w 0x1b40320) syskeys $(w 0x1b40180)")$([ "$(w 0x1b40004)" -ge 21 ] && echo " hold $(w 0x1b40324) holds $(w 0x1b40328) allows $(w 0x1b4032c) held_s $(w 0x1b40330)")"
+  # the spectrum's real levels (header version 19, patch 1.5.13: source 1 UDP / 2 fake, socket, rx, lost, old,
+  # bad, ms since the last frame, flags | bands << 8, idle ticks)
+  [ "$(w 0x1b40004)" -ge 19 ] && echo "== spectrum udp: src $(w 0x1b402f8) sock $(sg 0x1b402fc) rx $(w 0x1b40300) lost $(w 0x1b40304)" \
+       "old $(w 0x1b40308) bad $(w 0x1b4030c) age $(sg 0x1b40310) flags $(w 0x1b40314) still $(w 0x1b40318)" \
+       "$([ "$(w 0x1b40004)" -ge 22 ] && echo "style $(w 0x1b40334) widgets $(w 0x1b40338) tpls $(w 0x1b4033c) rebuilds $(w 0x1b40340)")"
+  # the spectrum test (header version 16, patch 1.5.10: +544 0 off / 1 flag / 2 drawing / 3 failed, its error,
+  # frames, ms in all, longest frame ms, longest gap ms, late frames)
+  [ "$(w 0x1b40004)" -ge 16 ] && echo "== spectrum: $(w 0x1b40220) err $(sg 0x1b40224) frames $(w 0x1b40228) ms $(w 0x1b4022c)" \
+       "max $(w 0x1b40230) gap $(w 0x1b40234) late $(w 0x1b40238), flag $(ls /mnt/ubi_boot/oppo-dac71/spectrum-test.on 2>/dev/null)"
+  # its slow ticks (header version 17, patch 1.5.11: +572 ticks over 60 ms, +576 waits, +584.. each phase's max ms)
+  [ "$(w 0x1b40004)" -ge 17 ] && echo "== spectrum slow $(w 0x1b4023c) waits $(w 0x1b40240) records $(w 0x1b40244)" \
+       "phmax $(w 0x1b40248)/$(w 0x1b4024c)/$(w 0x1b40250)/$(w 0x1b40254)/$(w 0x1b40258)/$(w 0x1b4025c)/$(w 0x1b40260)/$(w 0x1b40264)" \
+       "(spec clock cpaint read apply decode full other; ring: sh omenu.sh status)"
 fi
 i=0; l=""; while [ $i -lt "$NA" ] && [ $i -lt 40 ]; do l="$l $i:$(str $((0x13413ec + 17 * i)))/$(printf %x $(w $((0x13412c4 + 0x28 + 4 * i))))"; i=$((i + 1)); done
 echo "== apps:$l"

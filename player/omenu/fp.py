@@ -205,6 +205,19 @@ PLACES = [
     # 1.5.6: the switch to the USB input under OMUSIC's page: the playback app asks the AM to resume "playback" (async)
     # before it draws the input's screen, so OMUSIC's pause comes first (omapp.h oma_back)
     (0x8e18c8, 0x60, "pb_start_media_in_playback(idx): idx != 0 resumes \"playback\" first"),
+    # 1.5.18: the saver woken by its own key path (omcore.h RQ_WK2_MS) and the wake's snapshots: the IOM key callback
+    # (timer 3 stopped, 100 ms, 0x101c2), the saver's post, its timers' stop / start (handles 0x166a654 .. 65c, bytes
+    # 0x166a66b / 66c, timer 3's period 0x12514b0) and callback 0xa557ad, its pause callback (0x166a669 cleared first),
+    # x_thread_delay's start (ARM), the AM's auto-resume (root +0x11c, stack +0x554, depth +0x5f8, mode +0x54c) and
+    # x_app_pause (the pause op into the app's queue)
+    (0xa54d90, 0xf4, "_scrn_svr_iom_nfy_fct: active 0x166a669 -> 0xa54ce8(3), c_thread_delay(100), 0xa5412c(0x101c2)"),
+    (0xa5412c, 0x38, "the saver's post: c_app_send_msg(0x166a64c, msg, data, len) if registered (0x166a668)"),
+    (0xa54ce8, 0xa8, "the saver's timer stop (1: 0x166a654 / 66b, 2: 658 / 66c, 3: 65c)"),
+    (0xa54aac, 0xcc, "the saver's timer start (3: 0x166a65c, every 0x12514b0 ms, mode 2, cb 0xa557ad, arg 3)"),
+    (0xa557ac, 0x6c, "the saver's timers' callback (3: the sweep's step message)"),
+    (0xa53c94, 0x1a8, "scrn_svr_app_pause: 0x166a669 cleared, views restored, -1 on a failure"),
+    (0x7a8f00, 0xc4, "the AM's auto-resume after a pause: the stack's top (+0x554, +0x5f8) or the root (+0x11c)"),
+    (0xb6b3d0, 0x24, "x_app_pause: the pause op into the app's queue (x_msg_q_send)"),
 ]
 
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)
