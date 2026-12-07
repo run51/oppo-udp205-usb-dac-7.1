@@ -14,10 +14,17 @@
 #                               vidinfo.off, update.off, menu.off, tile.off, bootmsg.off, omusic-app.on (menu.pending:
 #                               its fail-safe count), stock-nowplaying (on-switch, absent by default: the player's own
 #                               music page over the USB DAC input, under test; never created by this installer);
-#                               menu.conf (app=music|dac|emby, from the app that installed the patch)
+#                               menu.conf (app=music|dac|emby, from the app that installed the patch);
+#                               dlna.sh, omdlna.bin, dlnaiso, LICENSE-oppo-dv-mkv (DLNA disc images: ISO files and
+#                               BDMV / VIDEO_TS folders pushed over DLNA, e.g. by Emby.Oppo, play as discs; RAM only,
+#                               loaded now and by dac71.sh at every start, whatever the app, unless dlna.off is there;
+#                               dlna.log, dlna.pending: its fail-safe count; derived from oppo-dv-mkv, MIT). With
+#                               oppo-dv-mkv's own DLNA Disc Images on, ours replaces its hook (the same, plus Seek and
+#                               Stop from the control point); its options and files are left as they are
 # app=emby (Emby.Oppo's USB stick, or its install over SSH): vidinfo alone, kept up to date from the Emby server named
 # in server.conf. menu.off and mch.off are set (the stick carries them next to server.conf; app=emby implies them):
-# no Setup row, no Home tile, nothing on channels 3-8, so nothing changes on the player's screen or sound. Such a
+# no Setup row, no Home tile, nothing on channels 3-8, so nothing changes on the player's screen or sound (DLNA disc
+# images are on: they act only on what Emby.Oppo pushes). Such a
 # source never goes over a patch another app installed (menu.conf not app=emby): that one already runs vidinfo and
 # keeps its own updates, it is left as it is. An app's install over an app=emby patch gives back the menu and
 # channels 3-8 (the menu.off and mch.off that app=emby set are removed).
@@ -98,6 +105,7 @@ fi
 if [ -e $S/UNINSTALL ]; then
   [ -f $D/mchfix.sh ] && echo "patch: $(sh $D/mchfix.sh off)"
   for p in $(pids "$D/vidinfo serve " vidinfo); do kill $p && echo "vidinfo stopped"; done
+  [ -f $D/dlna.sh ] && echo "DLNA disc images: $(sh $D/dlna.sh stop 2>&1 | tr '\n' ' ')"   # the sites back (oppo-dv-mkv's hook back, if on)
   for p in $(pids "sh $D/dac71.sh watch" dac71); do kill $p && echo "menu helper stopped"; done
   rm -rf ${DAC71_RUN:-/tmp/oppo-dac71}
   for slot in $U/bdpprog $U/bdpprog.prev; do
@@ -115,7 +123,7 @@ case "$C" in compatible*) ;; *) fail "player firmware not supported ($C); the pa
 
 # files first, the boot hook last
 mkdir -p $D || fail "cannot create $D"
-for f in mchfix.sh dac71.sh bdpprog vidinfo update.sh omenu.sh omload.bin omenu.bin tile.png; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
+for f in mchfix.sh dac71.sh bdpprog vidinfo update.sh omenu.sh omload.bin omenu.bin tile.png dlna.sh omdlna.bin dlnaiso LICENSE-oppo-dv-mkv; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
 # the server it updates from, OPPO USB Music or Emby.Oppo (written by the app: its USB stick, or its install over SSH)
 if [ -f $S/oppo-dac71/server.conf ]; then cp $S/oppo-dac71/server.conf $D/server.conf.tmp && mv $D/server.conf.tmp $D/server.conf && echo "updates from: $(sed -n 's/^SERVER=//p' $D/server.conf)"; fi
 # which app installed the patch (app=music: OPPO USB Music, app=dac: OPPO DAC 7.1), for the Setup menu's name: written
@@ -127,6 +135,7 @@ if [ -f $S/oppo-dac71/menu.conf ]; then cp $S/oppo-dac71/menu.conf $D/menu.conf.
 for f in menu.off mch.off; do
   if [ -e $S/oppo-dac71/$f ] || [ "$SRCAPP" = emby ]; then : > $D/$f && echo "flag: $f"; fi
 done
+[ -e $S/oppo-dac71/dlna.off ] && : > $D/dlna.off && echo "flag: dlna.off"   # only when a stick carries it (tests)
 echo $VERSION >$D/version
 rm -f $D/disable
 if wrap $U/bdpprog || wrap $U/bdpprog.prev; then
@@ -156,4 +165,10 @@ if [ -e $D/menu.off ]; then echo "menu: off (menu.off)"
 elif C=$(sh $D/omenu.sh check 2>&1); then echo "menu: $C, from the next start"; MENU=" Setup > $(label) from the next start."
   grep -q '^app=music' $D/menu.conf 2>/dev/null && [ ! -e $D/tile.off ] && { echo "menu: Home tile OPPO Music too"; MENU="$MENU Home menu tile OPPO Music too."; }
 else echo "menu: $C"; fi
+# DLNA disc images: loaded now in the background (it waits for oppo-dv-mkv's boot step and for a disc playing to end;
+# its result in dlna.log), and by dac71.sh at every start
+if [ -e $D/dlna.off ]; then echo "DLNA disc images: off (dlna.off)"
+elif C=$(sh $D/dlna.sh check 2>&1); then echo "DLNA disc images: $C, loading now (dlna.log)"
+  ( sh $D/dlna.sh start </dev/null > $D/dlna.log 2>&1 & )
+else echo "DLNA disc images: $C"; fi
 result "INSTALLED ($HOW). $CH.$MENU Remove the USB stick."

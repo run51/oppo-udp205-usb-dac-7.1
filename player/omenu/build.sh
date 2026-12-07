@@ -3,7 +3,7 @@
 # and omenu.bin (the menu, 0x1b40000; .bss not included: the mapped region is zero); checks that tile.png (the Home
 # tile's icon) is mkicon.py's rendering of tile.svg (python3 -I mkicon.py tile.svg ../AutoScript/oppo-dac71/tile.png
 # makes it). Also builds and runs the host tests (test_host.c, tvtest.sh, nptest.sh, rptest.sh, dvtest.sh, cptest.sh)
-# unless NOTEST=1.
+# unless NOTEST=1. Then builds the DLNA disc images part (../dlna/build.sh: omdlna.bin, dlnaiso, and its tests).
 # Toolchain: Zig 0.14.1 (clang 19 + LLD 19.1.7, its bundled ld.lld and objcopy), e.g. from
 # https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz (SHA-256 24aeeec8af16c381934a6cd7d95c807a
 # 8cb2cf7df9fa40d359aa884195c4716c, minisign key RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U).
@@ -41,3 +41,5 @@ if [ -z "$NOTEST" ]; then
   # session-check.sh's way to the playback app's thread argument copy (by pointers, and the pattern's count)
   sh cptest.sh | sed -n '$p'
 fi
+# the DLNA disc images part (player/dlna: the hook omdlna.bin, the server dlnaiso; derived from oppo-dv-mkv, MIT)
+ZIG=$Z sh ../dlna/build.sh

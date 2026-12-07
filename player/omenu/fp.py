@@ -2,7 +2,8 @@
 # Fingerprints of the player program places the OPPO Music menu uses (file offset:length:md5, as omenu.sh checks
 # them against /proc/<pid>/exe). Run with python3 -I (the program file is not ours):
 #   python3 -I fp.py make  bdpprog.1      print the list for omenu.sh (the RU 65-0131 jailbreak program)
-#   python3 -I fp.py check bdpprog.1      check omenu.sh's list against a program file
+#   python3 -I fp.py make-dlna bdpprog.1  print the list for dlna.sh (the DLNA disc images hook, player/dlna)
+#   python3 -I fp.py check bdpprog.1      check omenu.sh's and dlna.sh's lists against a program file
 import hashlib, os, re, struct, sys
 
 # (virtual address, length, what): text and data are at file offset = address - 0x8000 in this program
@@ -220,6 +221,26 @@ PLACES = [
     (0xb6b3d0, 0x24, "x_app_pause: the pause op into the app's queue (x_msg_q_send)"),
 ]
 
+# DLNA disc images (dlna.sh, player/dlna/omdlna.c): the loader stub's import, then oppo-dv-mkv dmrhook.sh's
+# fingerprints (int-2.2, the same 14 places; there given as file offsets)
+DLNA_PLACES = [
+    (0x31444, 12, "nanosleep PLT entry (GOT 0x11d8b44, the loader stub)"),
+    (0x77f2a8, 168, "x_thread_delay (the only nanosleep caller)"),
+    (0x306f8, 8808, "PLT: access 0x306f8, pthread_create 0x3105c, printf 0x316e0, ipcd_exec 0x31d60, pthread_detach 0x32894, usleep 0x3294c"),
+    (0x13a920, 64, "c_pbmg_pbc_stt_get"), (0x237a0c, 64, "c_pbmg_time_info_get"),
+    (0x71410c, 64, "remote key as IP control sends it"), (0x7de00c, 64, "IP control QPL: PLAY vs DISC MENU"),
+    (0x9105c4, 64, "current playback-manager handle"), (0xc0200c, 64, "DMR library: player callback (gpf_dmrCallback 0x134e418)"),
+    (0xc067d4, 64, "DMR library: state string setter"),
+    (0x944484, 64, "pb_oppo_dlna_player_start_msg_process (site, its stock bytes)"),
+    (0x946318, 64, "lu_dmr_player_msg_cb (site, its stock bytes)"),
+    (0xc04500, 3328, "DLNA browser: item classifier (0xc045cc / d4, literals 0xc04628 / 30) and name (0xc04fea, 0xc05110)"),
+    (0x1c003f4, 284, "jailbreak play_by_index (beq 0x1c004ac)"), (0x1c02d78, 64, "jailbreak bd_play_ISO_and_file"),
+    (0x8fce70, 64, "time search (IP control SRH T)"),
+]
+
+def fo(a):   # file offset: .text1 (0x1c00000..0x1c08000) is at 0x1278000, the rest at address - 0x8000
+    return a - 0x1c00000 + 0x1278000 if 0x1c00000 <= a < 0x1c08000 else a - 0x8000
+
 def phdrs(data):   # the ELF header and program headers: the segments, so the .bss end (0x1b0ebd0)
     phoff, = struct.unpack_from("<I", data, 0x1c)
     phentsize, phnum = struct.unpack_from("<HH", data, 0x2a)
@@ -227,21 +248,26 @@ def phdrs(data):   # the ELF header and program headers: the segments, so the .b
 
 def md5(data, off, n): return hashlib.md5(data[off:off + n]).hexdigest()
 
-def make(data):
+def make(data, places=None):
     out = []
     o, n = phdrs(data); out.append("0x%x:%d:%s" % (o, n, md5(data, o, n)))
-    for a, n, _ in PLACES: out.append("0x%x:%d:%s" % (a - 0x8000, n, md5(data, a - 0x8000, n)))
+    for a, n, _ in (PLACES if places is None else places): out.append("0x%x:%d:%s" % (fo(a), n, md5(data, fo(a), n)))
     return out
 
 if __name__ == "__main__":
     cmd, prog = sys.argv[1], sys.argv[2]
     data = open(prog, "rb").read()
-    if cmd == "make":
-        fps = make(data)
+    if cmd in ("make", "make-dlna"):
+        fps = make(data, DLNA_PLACES if cmd == "make-dlna" else None)
         print("\n".join(" ".join(fps[i:i + 2]) for i in range(0, len(fps), 2)))
     elif cmd == "check":
-        sh = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../AutoScript/oppo-dac71/omenu.sh")).read()
-        fps = re.search(r'FPS="([^"]*)"', sh).group(1).split()
-        bad = [f for f in fps if md5(data, int(f.split(":")[0], 16), int(f.split(":")[1])) != f.split(":")[2]]
-        print("%s: %d fingerprints, %d differ %s" % (prog, len(fps), len(bad), " ".join(bad)))
-        sys.exit(1 if bad else 0)
+        rc = 0
+        for script, places in (("omenu.sh", PLACES), ("dlna.sh", DLNA_PLACES)):
+            sh = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../AutoScript/oppo-dac71/" + script)).read()
+            fps = re.search(r'FPS="([^"]*)"', sh).group(1).split()
+            bad = [f for f in fps if md5(data, int(f.split(":")[0], 16), int(f.split(":")[1])) != f.split(":")[2]]
+            stale = sorted(set(make(data, places)) ^ set(fps))   # the script's list is the one this file makes
+            print("%s: %s: %d fingerprints, %d differ %s%s" % (prog, script, len(fps), len(bad), " ".join(bad),
+                  " (not the list fp.py makes: regenerate it)" if stale else ""))
+            rc |= 1 if bad or stale else 0
+        sys.exit(rc)

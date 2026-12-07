@@ -411,6 +411,16 @@ extras_wait(){
     [ $(uptime_s) -ge $LIMIT ] && { log "Extras: still not there after ${LIMIT} s of uptime, going on"; return 0; }
     sleep 2
   done; }
+# the loader stub is shared with dlna.sh (the DLNA disc images hook, patch 1.6): one script at a time from stub to its
+# last call ($RUN/omload.lock, a directory with the holder's pid; a dead holder's lock is taken over)
+LOCK=${DAC71_RUN:-/tmp/oppo-dac71}/omload.lock
+lock(){ mkdir -p ${LOCK%/*}; n=0
+  until mkdir $LOCK 2>/dev/null; do
+    p=; { read p < $LOCK/pid; } 2>/dev/null
+    case "$p" in ''|*[!0-9]*) [ $n -ge 10 ] && rm -rf $LOCK;; *) kill -0 $p 2>/dev/null || rm -rf $LOCK;; esac
+    n=$((n + 1)); [ $n -gt 600 ] && { log "the loader stub stays locked"; return 1; }; sleep 0.2
+  done; echo $$ > $LOCK/pid; }
+unlock(){ rm -rf $LOCK; }
 # the loader stub in place (ours, or its place still zero) and the real nanosleep known
 stub(){ N=$(wc -c < $LBIN); [ $((XL + N)) -le $XLEND ] || { log "omload.bin too big"; exit 1; }
   C=$(hexdump -v -e '/1 "%02x"' $LBIN); c=$(rdh $XL $N)
@@ -438,6 +448,7 @@ on)
   n=0; while { [ "$(rd32 $((0x1345158)))" = 0 ] || [ "$(rd32 $((0x126af08)))" = 0 ]; } && [ $n -lt 120 ]; do sleep 1; n=$((n + 1)); done
   [ "$(rd32 $((0x126af08)))" != 0 ] || { log "the player's Setup menu does not exist"; exit 1; }
   extras_wait
+  lock || exit 1; trap unlock EXIT
   stub
   if ! loaded; then
     mapped $XM $((XM + XMLEN)) && { log "place $(printf %x $XM) already in use"; exit 1; }
@@ -452,6 +463,7 @@ on)
   xm=0; mapped $XT $((XT + XTLEN)) && xm=1
   wr32 $((XM + 72)) $xm
   call $(rd32 $((XM + 8))) 0 || exit 1
+  unlock; trap - EXIT
   [ "$RET" = 0 ] || { log "init failed: $(st)"; exit 1; }
   n=0; while [ "$(rd32 $((XM + 12)))" = 1 ] && [ $n -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
   case "$(rd32 $((XM + 12)))" in

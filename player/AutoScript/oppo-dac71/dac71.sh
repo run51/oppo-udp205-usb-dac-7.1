@@ -6,9 +6,14 @@
 # server (server.conf: OPPO USB Music or Emby.Oppo) for updates; then loads the patch's own row in the player's Setup
 # menu (omenu.sh; named OPPO Music or USB DAC 7.1 after menu.conf) unless menu.off is there, and runs the menu's
 # helper; then, unless bootmsg.off is there, asks the menu for its boot message (after oppo-dv-mkv's own one).
-# With menu.off (always with app=emby, Emby.Oppo's vidinfo-only install) nothing of the patch is loaded into
+# With menu.off (always with app=emby, Emby.Oppo's vidinfo-only install) nothing of the menu is loaded into
 # the player program: no Setup row, no Home tile, no TV page, no boot message, no helper; mch.off leaves channels 3-8
 # as OPPO has them.
+# DLNA disc images (dlna.sh, patch 1.6; even with menu.off, unless dlna.off is there): ISO files and BDMV / VIDEO_TS
+# folders pushed over DLNA (Emby.Oppo) play as discs; when oppo-dv-mkv's own DLNA Disc Images is on, its boot step is
+# waited for and its hook replaced (ours does the same, plus Seek, Stop and a disc pushed over another). Fail-safe:
+# dlna.pending counts the starts whose hook was written and that did not run 150 s after it; at 2, it is skipped for
+# one start (and the count starts again). Its log: /mnt/ubi_boot/oppo-dac71/dlna.log.
 # Logs of the last start: /mnt/ubi_boot/oppo-dac71/last.log, menu.log; the helper's: /tmp/oppo-dac71/helper.log
 #   sh dac71.sh           at start (the boot wrapper)
 #   sh dac71.sh watch     the menu's helper: runs what the menu asks (/tmp/oppo-dac71/req.NNNNNN, one line each:
@@ -290,6 +295,19 @@ watch(){
 [ "$1" = watch ] && { mkdir -p $RUN; watch >> $RUN/helper.log 2>&1; exit 0; }
 
 # ---- at start ---------------------------------------------------------------------------------------------------------
+dlna(){
+  c=$(cat $D/dlna.pending 2>/dev/null); case "$c" in ''|*[!0-9]*) c=0;; esac
+  if [ $c -ge 2 ]; then
+    rm -f $D/dlna.pending; sync
+    echo "dlna: skipped for this start (fail-safe: the last 2 starts with the hook did not run 150 s after it)"; return
+  fi
+  mkdir -p $RUN
+  sh $D/dlna.sh boot || { rm -f $D/dlna.pending; sync; return; }   # dlna.sh counts the start just before its writes
+  [ -f $D/dlna.pending ] || return
+  P=$(ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}')
+  sleep 150
+  [ -n "$P" ] && [ -d /proc/$P ] && { rm -f $D/dlna.pending; sync; echo "dlna: the player still runs 150 s later, fail-safe count cleared"; }
+}
 menu(){
   c=$(cat $D/menu.pending 2>/dev/null); case "$c" in ''|*[!0-9]*) c=0;; esac
   if [ $c -ge 2 ]; then
@@ -322,6 +340,10 @@ menu(){
   if [ -f $D/update.sh ] && [ -f $D/server.conf ]; then
     sh $D/update.sh </dev/null >/dev/null 2>&1 &
     echo "updates: asked to $(sed -n 's/^SERVER=//p' $D/server.conf) (update.log)"
+  fi
+  if [ ! -f $D/dlna.sh ]; then :
+  elif [ -e $D/dlna.off ]; then echo "dlna: off (dlna.off)"
+  else dlna </dev/null > $D/dlna.log 2>&1 & echo "dlna: loading in the background (dlna.log)"
   fi
   if [ ! -f $D/omenu.sh ]; then :
   elif [ -e $D/menu.off ]; then echo "menu: off (menu.off)"
