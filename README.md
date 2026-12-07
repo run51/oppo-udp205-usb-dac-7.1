@@ -127,9 +127,12 @@ patch updates itself from Emby. Such an install never goes over a patch another 
 vidinfo: left as it is, result `ALREADY THERE`); installing from OPPO USB Music or the Windows app afterwards gives
 the menu and channels 3-8 back.
 
-**DLNA disc images.** Blu-ray / UHD / DVD ISO files and disc folders pushed over DLNA (Emby.Oppo) play as discs, with
-nothing to set up. If oppo-dv-mkv is installed, nothing to do either: the patch takes that part over (the same, plus
-Seek and Stop from the control point); `sh /mnt/ubi_boot/oppo-dac71/dlna.sh status` says which one plays them.
+**DLNA disc images** (player patch 1.6.0). Blu-ray / UHD / DVD ISO files and disc folders pushed over DLNA
+(Emby.Oppo) play as discs through the jailbreak's ISO player, with nothing to set up, in every configuration (the
+vidinfo-only one too). If oppo-dv-mkv is installed, nothing to do either: the patch takes that part over (the same,
+plus Seek and Stop from the control point) and leaves oppo-dv-mkv's own in place if anything looks unexpected;
+`sh /mnt/ubi_boot/oppo-dac71/dlna.sh status` says which one plays them, `dlna.sh off` turns ours off (`on` back).
+DVD discs and the player's on-screen DLNA browser are included but not yet tested on a real player.
 
 How the player patch starts: a small boot wrapper (`/mnt/ubi_boot/oppo-dac71/`) starts the patch in the background,
 then runs what was there before (the jailbreak's boot script). With oppo-dv-mkv installed, it sits behind

@@ -1,6 +1,6 @@
 // Player patch, DLNA disc images: the player hook, loaded by dlna.sh into its own 16 KiB region at 0x1b7c000.
 // Derived from oppo-dv-mkv src/dlnaiso/hook/dmrhook.c (MIT, (c) 2026 fandangos, see LICENSE-oppo-dv-mkv), branch
-// int-2.2 of our fork: Victor's start hook, state thread, Pause / Play / Stop and browser strings; ours (run51, already
+// int-2.2 of our fork: fandangos's start hook, state thread, Pause / Play / Stop and browser strings; ours (already
 // MIT in the fork): the Seek (bb3d197), the disc replaced while another is loaded (ce5425f), the log. Changes for the
 // patch: the place (0x1b7c000 instead of the jailbreak's .text1 cave 0x1c06000), a header for dlna.sh (magic, the
 // sites' targets, counters), the shell line and image path in .bss (no mmap'd page), our own paths

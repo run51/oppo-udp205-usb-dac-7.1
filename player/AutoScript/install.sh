@@ -69,7 +69,9 @@
 # 4 x 48 for the lower half and style 1's tracks, the frames' widget calls counted
 # 1.5.22, unpublished test build too: spectrum styles 1..3 take an optional segment pitch from the scene (4..20
 # px: thinner slices, the gap and slice scaled with it)
-VERSION=1.5.22
+# 1.6.0: DLNA disc images (dlna.sh, omdlna.bin, dlnaiso: ISO files, BDMV / VIDEO_TS folders and the reduced disc
+# pushed over DLNA play as discs, with Seek, Stop and disc replacement; oppo-dv-mkv's own hook taken over when on)
+VERSION=1.6.0
 S=${DAC71_SRC:-/mnt/sda1/AutoScript}
 L=${DAC71_LOG:-/mnt/sda1/oppo-dac71.log}
 R=${DAC71_RESULT:-/mnt/sda1/oppo-dac71-result.txt}

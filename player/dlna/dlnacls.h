@@ -1,6 +1,6 @@
 // Player patch, DLNA disc images: the pure helpers of the hook (omdlna.c), also built on the host by test_dlna.c.
 // Derived from oppo-dv-mkv src/dlnaiso/hook/dmrhook.c (MIT, (c) 2026 fandangos, see LICENSE-oppo-dv-mkv): the
-// classification (MIME, extension, BDMV / VIDEO_TS path part) is Victor's, unchanged; dc_seek_arg is ours (the
+// classification (MIME, extension, BDMV / VIDEO_TS path part) is fandangos's, unchanged; dc_seek_arg is ours (the
 // fork's Seek, bb3d197); dc_kind / dc_safe only gather what dmr_try() tested inline.
 #ifndef DLNACLS_H
 #define DLNACLS_H

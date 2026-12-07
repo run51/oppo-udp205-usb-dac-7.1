@@ -411,7 +411,7 @@ extras_wait(){
     [ $(uptime_s) -ge $LIMIT ] && { log "Extras: still not there after ${LIMIT} s of uptime, going on"; return 0; }
     sleep 2
   done; }
-# the loader stub is shared with dlna.sh (the DLNA disc images hook, patch 1.6): one script at a time from stub to its
+# the loader stub is shared with dlna.sh (the DLNA disc images hook, patch 1.6.0): one script at a time from stub to its
 # last call ($RUN/omload.lock, a directory with the holder's pid; a dead holder's lock is taken over)
 LOCK=${DAC71_RUN:-/tmp/oppo-dac71}/omload.lock
 lock(){ mkdir -p ${LOCK%/*}; n=0

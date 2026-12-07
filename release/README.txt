@@ -34,6 +34,8 @@ Unofficial project, not affiliated with OPPO. Use at your own risk.
    - Works with or without the oppo-dv-mkv mod. Needs OPPO's last player firmware (65-0131).
    - It also starts vidinfo (port 8436): what the USB receiver and the DAC are given, for apps that show the
      signal chain (OPPO Music). If oppo-dv-mkv already runs its own, the patch leaves it alone.
+   - It also plays Blu-ray / UHD / DVD ISO files and disc folders pushed over DLNA (Emby.Oppo) as discs. Derived
+     from oppo-dv-mkv (MIT licence, see AutoScript\oppo-dac71\LICENSE-oppo-dv-mkv).
    - To remove it: put an empty file named UNINSTALL in the AutoScript folder and do the same.
 
 WINDOWS SETTINGS (OPPO USB Audio control panel, Format tab)

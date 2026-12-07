@@ -9,7 +9,7 @@
 # With menu.off (always with app=emby, Emby.Oppo's vidinfo-only install) nothing of the menu is loaded into
 # the player program: no Setup row, no Home tile, no TV page, no boot message, no helper; mch.off leaves channels 3-8
 # as OPPO has them.
-# DLNA disc images (dlna.sh, patch 1.6; even with menu.off, unless dlna.off is there): ISO files and BDMV / VIDEO_TS
+# DLNA disc images (dlna.sh, patch 1.6.0; even with menu.off, unless dlna.off is there): ISO files and BDMV / VIDEO_TS
 # folders pushed over DLNA (Emby.Oppo) play as discs; when oppo-dv-mkv's own DLNA Disc Images is on, its boot step is
 # waited for and its hook replaced (ours does the same, plus Seek, Stop and a disc pushed over another). Fail-safe:
 # dlna.pending counts the starts whose hook was written and that did not run 150 s after it; at 2, it is skipped for

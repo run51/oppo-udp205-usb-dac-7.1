@@ -2,6 +2,37 @@
 
 ## v3.40
 
+Player patch 1.6.0 (7 December 2026, same firmware; the Windows app is unchanged):
+- new: **DLNA disc images** without oppo-dv-mkv. Blu-ray / UHD Blu-ray / DVD ISO files, BDMV / VIDEO_TS disc folders
+  and Emby.Oppo's "movie only" reduced disc, pushed to the player's DLNA renderer (Emby.Oppo), play as discs through
+  the jailbreak's ISO player, with nothing to set up and in every configuration (Emby.Oppo's vidinfo-only one too).
+  A local server (`dlnaiso`, port 20480 on 127.0.0.1) shows the pushed file over NFS and reads it by HTTP Range
+  requests; a disc folder is listed by WebDAV and served as a UDF image built in memory. Nothing is written to the
+  player's flash besides the patch's own folder: the hook lives in the player's memory and is loaded at every start;
+- from the control point and from IP control: pause, resume and Seek; from the control point: Stop, and a disc
+  pushed while another plays replaces it;
+- with oppo-dv-mkv installed and its own DLNA Disc Images on, the patch takes that part over (the same, plus
+  Seek, Stop and disc replacement): only when each place holds exactly oppo-dv-mkv's bytes and no disc plays; anything
+  unexpected, nothing is written and oppo-dv-mkv's hook goes on. oppo-dv-mkv's options and files are never touched;
+  `dlna.sh off` and the uninstaller give its hook back;
+- `sh /mnt/ubi_boot/oppo-dac71/dlna.sh status` says who plays DLNA disc images (the patch, oppo-dv-mkv or nobody),
+  the server and the hook's counters; `dlna.sh off` turns it off (an empty file `dlna.off`, kept through updates),
+  `dlna.sh on` back. Fail-safe: a start whose hook was written and that did not run 150 s later is counted
+  (`dlna.pending`); after two, the hook is skipped for one start. Every place it uses in the player program is
+  checked first (17 fingerprints, RU 65-0131 player program); log `/mnt/ubi_boot/oppo-dac71/dlna.log`;
+- derived from oppo-dv-mkv's `src/dlnaiso` (dlnaiso and dmrhook, MIT, by fandangos): the licence is installed with it
+  (`oppo-dac71/LICENSE-oppo-dv-mkv`);
+- tried on one player (UDP-205, RU 65-0131 jailbreak) with Emby.Oppo: a Dolby Vision BDMV folder, Dolby Vision and
+  HDR10 UHD ISO files, a 1080p Blu-ray ISO, a UHD folder, a Dolby Vision movie-only reduced disc; pause, resume and
+  Seek by IP control, Pause, Play, Seek and Stop from the control point, a disc pushed while another played; the
+  take-over from oppo-dv-mkv at a cold start and `dlna.sh off` giving it back; MKV files unchanged. DVD discs (ISO
+  and VIDEO_TS) and the player's on-screen DLNA browser are included but not yet tested on a real player; not tried
+  either: other players or firmware versions;
+- tests: host tests 1228 checks, tvtest (Setup and OMUSIC), nptest, rptest, dvtest, cptest; the DLNA part's own
+  (47 checks of the hook's URL classification, dlnatest 31 checks of `dlna.sh` against a fake player, srvtest 60
+  checks of `dlnaiso` against a fake HTTP / WebDAV server); the build is reproducible (`omenu.bin` md5 3f91e5c9...,
+  unchanged, `omdlna.bin` md5 ed46f7a8...).
+
 Player patch 1.5.22 (6 December 2026, same firmware; the Windows app is unchanged; versions 1.5.10 to 1.5.21 were
 test builds, never released):
 - optional, off by default, with OMUSIC: a **live spectrum** in the full-screen player of the OPPO Music TV page.
