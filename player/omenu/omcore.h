@@ -491,6 +491,62 @@ static int page_due(int music, u32 src, u32 want_row, u32 reopen, int on_usb)
 {
     return (music && (want_row || reopen || on_usb)) || (want_row && src == SRC_EMBY);
 }
+// Back to the Emby page after a film (omenu.c fw_*; header version 29). A film started from the page is a DLNA push:
+// "playback" is resumed (_am_resume_app 0x7a8b78 pauses the page's host, Setup or OMUSIC, and pushes it on the AM's
+// stack); at the stop the playback app resumes "mediac" itself (its a_amb_resume_app("mediac"), map 04 §4) instead of
+// pausing itself (which would pop the host back), so the Home menu comes back on the Emby tile [seen on the
+// UDP-205, 08/12; the reason inferred]. A player timer
+// (FW_TICK_MS, memory reads only) follows the app on top once the page is open with the Emby source: the page -> a
+// playback (not on the USB audio input: that one is OPPO Music's) -> the Home menu; then, the Home menu settled and
+// still on the Emby tile, the media centre's thread does what the tile's OK does (tile_ok(SRC_EMBY)). Anything else on
+// the way ends the watch: the page left for the Home menu (RETURN, HOME, the server's exit) or another app with no
+// playback within FW_GRACE, the user already moved off the tile, Home's animations not over within FW_BUSY,
+// power-off. Setup or the screen saver over the film keep it (the film comes back under them). Every open of the page
+// arms it again. top: FWT_PAGE the host on top with the Emby page on, FWT_PB "playback", FWT_HOME "mediac",
+// FWT_OTHER anything else (also the host with the page closed: OMUSIC's pause closes it before the AM switches).
+enum { FW_IDLE, FW_OPEN, FW_LEFT, FW_PLAYING, FW_BACK };
+enum { FWT_PAGE, FWT_PB, FWT_HOME, FWT_OTHER };
+enum { FWE_ASKED = 1, FWE_HOME, FWE_OTHER, FWE_USB, FWE_MOVED, FWE_BUSY, FWE_OFF, FWE_SEND, FWE_REFUSED };
+#define FW_TICK_MS 250u
+#define FW_GRACE 12u                       /* ticks (3 s): the page left, a playback may still come (the DLNA start's
+                                              own steps between the host's pause and "playback" on top) */
+#define FW_USB 40u                         /* ticks (10 s): "playback" on the USB audio input is OPPO Music's, not the
+                                              film (a DLNA push puts the input back to 0 first, 0x94450a) */
+#define FW_SETTLE 3u                       /* ticks (750 ms) of the Home menu on top before the tile's OK */
+#define FW_BUSY 20u                        /* ticks (5 s) more at most for Home's animations to end */
+#define FWM_ACT 0x1du                      /* to the media centre: the Emby tile's OK (omenu.c fw_act) */
+struct fwact { u8 state, msg, end; };      // the next state; OM_MSG | msg to the media centre (0 none); end FWE_*, 0
+static struct fwact fw_step(u32 st, u32 n, u32 top, int usb, int sel_emby, int busy)   // n: ticks in st, this one too
+{
+    struct fwact a = { (u8)st, 0, 0 };
+    switch (st) {
+    case FW_OPEN:
+        if (top != FWT_PAGE) a.state = top == FWT_PB && !usb ? FW_PLAYING : FW_LEFT;
+        break;
+    case FW_LEFT:
+        if (top == FWT_PAGE) { a.state = FW_OPEN; break; }
+        if (top == FWT_PB && !usb) { a.state = FW_PLAYING; break; }
+        if (n >= (top == FWT_PB ? FW_USB : FW_GRACE)) {
+            a.state = FW_IDLE; a.end = top == FWT_HOME ? FWE_HOME : top == FWT_PB ? FWE_USB : FWE_OTHER;
+        }
+        break;
+    case FW_PLAYING:                                 // Setup, the saver over the film: still playing under them; the
+        if (top == FWT_HOME) a.state = FW_BACK;      // page opened again arms the watch anew (omenu.c fw_req), so
+        break;                                       // FWT_PAGE is not looked at (Setup's tv_on lags its resume)
+    case FW_BACK:
+        if (top == FWT_PB) { a.state = FW_PLAYING; break; }   // another playback (the next file), or back to it
+        if (top != FWT_HOME) { a.state = FW_IDLE; a.end = FWE_OTHER; break; }   // (Setup by the user's SETUP...)
+        if (n < FW_SETTLE) break;
+        if (!sel_emby) { a.state = FW_IDLE; a.end = FWE_MOVED; break; }
+        if (busy) { if (n >= FW_SETTLE + FW_BUSY) { a.state = FW_IDLE; a.end = FWE_BUSY; } break; }
+        a.state = FW_IDLE; a.msg = FWM_ACT; a.end = FWE_ASKED;
+        break;
+    default:
+        a.state = FW_IDLE;
+        break;
+    }
+    return a;
+}
 
 // ---- the boot message (patch 1.5.1) ---------------------------------------------------------------------------------
 // At start-up, a short message in the middle of the Home menu for about 5 s: the patch is loaded. Line 1 the app that

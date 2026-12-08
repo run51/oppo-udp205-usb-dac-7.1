@@ -7,7 +7,9 @@
 # the page writes them in Setup (req.000001.., through req.tmp), or in OMUSIC (patch 1.5.5: req.500001.., through
 # req.otmp); the helper must take both, and never a .tmp name. The page's scenes, images and keys are the same.
 # Then the Emby tile's source: "tv on fr emby" polls emby.conf's EMBY= (here the same fake under /emby), the last
-# scene and images gone first, "src emby" as scene.txt's first line, keys to that server; "tv on fr" back to SERVER.
+# scene and images gone first, "src emby" as scene.txt's first line, keys to that server; a film from the page (the
+# poller ends with no "tv off", "tv on fr emby" again at its end: the same source, its images kept); "tv on fr" back
+# to SERVER.
 set -e
 cd "$(dirname "$0")"
 HOST=${1:-setup}; case $HOST in omusic) B=500000 TMPN=req.otmp;; *) B=0 TMPN=req.tmp;; esac
@@ -72,11 +74,20 @@ n=0; while [ ! -f $T/run/tv/c-1-220.png ] && [ $n -lt 50 ]; do sleep 0.1; n=$((n
 ok "[ -f $T/run/tv/c-1-220.png ] && [ -f $T/run/tv/src ]" "emby: its images fetched, the source file kept"
 req 5 "tv key ok alb-1"; sleep 1
 ok "grep -q '^/emby/api/tv/key {\"key\":\"ok\",\"item\":\"alb-1\"' $T/posts.log" "emby: the key posted to emby.conf's server"
+# a film from the page: "playback" closes the page with no "tv off", the poller ends 30 s later (alive aged here);
+# at the film's end the patch opens the page again (omenu.c fw_act): "tv on fr emby", the same source kept
+echo $(( $(cut -d. -f1 /proc/uptime) - 40 )) > $T/run/tv/alive
+n=0; while [ -f $T/run/tv/poll.pid ] && [ $n -lt 40 ]; do sleep 0.1; n=$((n + 1)); done
+ok "[ ! -f $T/run/tv/poll.pid ] && [ -f $T/run/tv/c-1-220.png ]" "emby, a film: the poller ended by itself, the page's files kept"
+: > $T/gets.log; ino=$(ls -i $T/run/tv/c-1-220.png | cut -d' ' -f1)
+req 6 "tv on fr emby"
+n=0; while ! grep -q '^/emby/api/tv/scene' $T/gets.log && [ $n -lt 40 ]; do sleep 0.1; n=$((n + 1)); done
+ok "[ -f $T/run/tv/poll.pid ] && [ \"\$(cat $T/run/tv/src)\" = emby ] && [ \"\$(ls -i $T/run/tv/c-1-220.png | cut -d' ' -f1)\" = $ino ]" "emby, back from the film: polling the Emby server again, its images not fetched again"
 : > $T/gets.log
-req 6 "tv on fr"
+req 7 "tv on fr"
 n=0; while { [ ! -f $T/run/tv/scene.txt ] || grep -q '^src ' $T/run/tv/scene.txt; } && [ $n -lt 80 ]; do sleep 0.1; n=$((n + 1)); done
 ok "cmp -s $T/run/tv/scene.txt $T/srv/scene.txt && [ \"\$(cat $T/run/tv/src)\" = music ] && grep -q '^/api/tv/scene' $T/gets.log" "back to OPPO Music: server.conf's server, its scene as it is"
-req 7 "tv off"; sleep 1.5
+req 8 "tv off"; sleep 1.5
 printf 'tv on fr\n' > $T/run/$TMPN; sleep 1.5
 ok "[ -f $T/run/$TMPN ] && [ ! -f $T/run/tv/alive ]" "a $TMPN being written is never taken"
 kill $WP $SP 2>/dev/null || true

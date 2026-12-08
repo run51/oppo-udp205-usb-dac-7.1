@@ -31,6 +31,10 @@ Sample used by the host tests on both sides: `player/omenu/tvsample/scene.txt` a
   server). A source other than the last one: the poller is stopped and the tv folder emptied first. The page applies
   only a `scene.txt` of its own source (no `src` line = OPPO Music) and starts blank when its source changed. The
   reopen and now-playing pollers stay on `SERVER`.
+- A film started from the Emby page (the server's DLNA push): at its stop the player itself brings back the Home menu
+  on the Emby tile; the patch then opens the page again by itself (header version 29, `omenu.c` `fw_*`: the page open,
+  then "playback" on top, then the Home menu still on the Emby tile), as the tile's OK does: `tv on <lang> emby`
+  again, the scene as the server serves it then. Nothing to send for it (no `reopen`, no key).
 
 ## The page in OMUSIC (patch 1.5.5, flag file `omusic-app.on`)
 

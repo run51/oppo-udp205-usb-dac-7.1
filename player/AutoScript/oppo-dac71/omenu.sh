@@ -3,7 +3,8 @@
 # (app=music: "OPPO Music", installed by OPPO USB Music; app=dac or none: "USB DAC 7.1"; label=... overrides).
 # With app=music it also puts an 8th tile, "OPPO Music", on the Home menu (after Favourites; OK opens Setup on the
 # category), unless tile.off is there. With emby.conf (EMBY=<Emby.Oppo's URL>), the Favourites tile becomes "Emby"
-# (tile-emby.png; OK opens the TV page with the Emby server as its source); remove emby.conf for Favourites back.
+# (tile-emby.png; OK opens the TV page with the Emby server as its source; a film started there opens it again at its
+# stop); remove emby.conf for Favourites back.
 # With bootmsg.off absent (Setup row "Boot Message"), a short message in the middle of the Home menu at start-up
 # ("OPPO Music · patch <version>"), when the helper asks for it (dac71.sh, after oppo-dv-mkv's own boot message).
 # With omusic-app.on (off by default; for supervised tries), OPPO Music is also registered as an application of the
@@ -395,7 +396,22 @@ sgst(){ [ "$(rd32 $((XM + 4)))" -ge 27 ] || return 0; s=$(rd32 $((XM + 1180))); 
 # its icon (1 tile-emby.png, 2 OPPO's Network icon), the page's source as last shown (0 OPPO Music, 1 Emby)
 fvst(){ [ "$(rd32 $((XM + 4)))" -ge 28 ] || return 0
   echo " emby $(rd32 $((XM + 1184))) err $(sgn $(rd32 $((XM + 1188)))) opens $(rd32 $((XM + 1192))) icon $(rd32 $((XM + 1196)))" \
-       "src $(rd32 $((XM + 1200)))"; }
+       "src $(rd32 $((XM + 1200)))$(fwst)"; }
+# back to the Emby page after a film (version 29, +1204..+1252; omcore.h fw_step): 0 off / 2 on / 3 failed, the
+# watch's state (0 idle, 1 page open, 2 left, 3 a playback, 4 the Home menu back), page opens that armed it,
+# playbacks seen after the page, the page asked back, how the last one ended (1 asked, 2 the page left for Home, 3
+# another app, 4 a playback on the USB input, 5 the tile left by the user, 6 Home busy, 7 power-off, 8 not posted,
+# 9 refused), the input of the last playback, ms from the Home menu to the page asked, then the apps on top after
+# each change since the last arm (the first 16, by name from the application manager's table; "?" an unknown id)
+amn(){ [ "$1" -lt 39 ] 2>/dev/null || { echo "?"; return; }
+  n=$(dd if=$M bs=1 skip=$((0x013412c4 + 0x128 + 17 * $1)) count=16 2>/dev/null | tr -d '\000' | tr -c 'A-Za-z0-9_\n' .)
+  echo "${n:-?}"; }
+fwst(){ [ "$(rd32 $((XM + 4)))" -ge 29 ] || return 0; k=$(rd32 $((XM + 1236))); q=""; i=0
+  set -- $(dd if=$M bs=1 skip=$((XM + 1240)) count=16 2>/dev/null | hexdump -v -e '16/1 "%u " "\n"')
+  while [ $i -lt "$k" ] && [ $i -lt 16 ] && [ $# -gt 0 ]; do q="$q$([ $i -gt 0 ] && echo ">")$(amn $1)"; shift; i=$((i + 1)); done
+  echo " film $(rd32 $((XM + 1204))) state $(rd32 $((XM + 1208))) arms $(rd32 $((XM + 1212))) plays $(rd32 $((XM + 1216)))" \
+       "asks $(rd32 $((XM + 1220))) last $(rd32 $((XM + 1224))) src $(rd32 $((XM + 1228))) ms $(rd32 $((XM + 1232)))" \
+       "tops $k ${q:--}"; }
 # its slow ticks (version 17, +572..+740; patch 1.5.11): ticks over 60 ms, waits (a tick more than 100 ms after a
 # quick one), the longest ms of each phase (spec clock cpaint read apply decode full other), then the last 16 records,
 # oldest first, as <ms since the page opened>:<phases, hex: 1 spec 2 clock 4 cpaint 8 read 10 apply 20 decode 40 full

@@ -20,6 +20,8 @@
 // With emby.conf (EMBY=<Emby.Oppo's URL>, unpublished), the Favourites tile (column 6) becomes "Emby": OPPO's own tile
 // with our icon (tile-emby.png) and label, OK opening the TV page with the Emby server as its source (no input switch);
 // the same RAM-only way as tile 8, in the same thread; Favourites' highlight, background and navigation stay OPPO's.
+// A film started from that page: at its stop (the Home menu back on the Emby tile) the page opens again by itself
+// (fw_*: a timer follows the app on top, the media centre's thread then does what the tile's OK does).
 // At start-up (patch 1.5.1, unless bootmsg.off), a short message in the middle of the Home menu for 5 s, "OPPO Music ·
 // patch 1.5.1" (or "USB DAC 7.1 · ..."), made in the media centre's thread too, once the helper asks for it (after
 // oppo-dv-mkv's own boot message).
@@ -510,6 +512,20 @@ struct ohdr {
     volatile u32 fav_opens;        // +1192 OK on the Emby tile
     volatile u32 fav_icon;         // +1196 1 our tile-emby.png, 2 OPPO's Network icon (no usable tile-emby.png)
     volatile u32 tv_src;           // +1200 the source of the page as last shown: 0 OPPO Music, 1 Emby (omcore.h SRC_*)
+    // back to the Emby page after a film (header version 29; omcore.h fw_step, fw_* below)
+    volatile u32 fw_on;            // +1204 0 off (no Emby tile), 2 on (its timer runs), 3 failed (x_timer_create / start)
+    volatile u32 fw_state;         // +1208 FW_*: 0 idle, 1 the page open, 2 left (a playback may come), 3 a playback,
+                                   //      4 the Home menu back (settling)
+    volatile u32 fw_arms;          // +1212 opens of the page with the Emby source (each arms the watch)
+    volatile u32 fw_plays;         // +1216 playbacks seen after the page (state 3 entered)
+    volatile u32 fw_asks;          // +1220 the page asked back after one (the Emby tile's OK done by us)
+    volatile u32 fw_last;          // +1224 how the last watch ended: FWE_* 1 asked, 2 the page left for Home, 3 another
+                                   //      app, 4 a playback on the USB input, 5 the tile left by the user, 6 Home busy,
+                                   //      7 power-off, 8 the message not posted, 9 refused in the media centre's thread
+    volatile u32 fw_src;           // +1228 the input (AV_SOURCE) when the last playback was seen
+    volatile u32 fw_ms;            // +1232 ms from the Home menu on top to the page asked, the last time
+    volatile u32 fw_nseq;          // +1236 changes of the app on top recorded since the last arm (fw_seq: the first 16)
+    volatile u8 fw_seq[16];        // +1240 the app on top (AM +0x120 id) after each change, from the arm on
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
@@ -529,10 +545,11 @@ _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_off
                __builtin_offsetof(struct ohdr, sp_style) == 820 && __builtin_offsetof(struct ohdr, ws) == 840 &&
                sizeof(struct wsnap) == 108 && __builtin_offsetof(struct ohdr, sp_px) == 1164 && __builtin_offsetof(struct ohdr, sp_moves) == 1176 &&
                __builtin_offsetof(struct ohdr, sp_seg) == 1180 && __builtin_offsetof(struct ohdr, fav) == 1184 &&
-               __builtin_offsetof(struct ohdr, tv_src) == 1200 && sizeof(struct ohdr) == 1204,
+               __builtin_offsetof(struct ohdr, tv_src) == 1200 && __builtin_offsetof(struct ohdr, fw_on) == 1204 &&
+               __builtin_offsetof(struct ohdr, fw_seq) == 1240 && sizeof(struct ohdr) == 1256,
                "omenu.sh, asm");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
-    0x554e4d4f, 28, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    0x554e4d4f, 29, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
     "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,        // OMUSIC
@@ -552,7 +569,8 @@ __attribute__((section(".hdr"), used)) struct ohdr H = {
     0, 0,                                                        // its bars and colours
     0,                                                           // its widget calls
     0,                                                           // its segments
-    0, 0, 0, 0, 0 };                                             // the Emby tile, the page's source
+    0, 0, 0, 0, 0,                                               // the Emby tile, the page's source
+    0, 0, 0, 0, 0, 0, 0, 0, 0, { 0 } };                          // back to the Emby page after a film
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -716,6 +734,7 @@ static void tv_tick(void);
 static int tv_open(int from_tile, u32 host);
 static volatile u32 tv_want_src;                // the next page's source (omcore.h SRC_*; tv_src_switch)
 static void tv_req_on(void);
+static void fw_arm(void);
 static int oma_go(void);
 static int hook_resume(void);
 int om_tvproc(u32 h, u32 msg, u32 key, u32 p2);
@@ -1922,6 +1941,7 @@ static int tv_open(int from_tile, u32 host)
     tv_src_switch();
     tv_from = (u32)from_tile; tv_on = 1; tv_back = 0; tv_alive = 0; tv_seq[0] = 0; tv_downkey = 0;
     tv_req_on();
+    fw_arm();                                    // back to the Emby page after a film (Emby source only; else disarmed)
     if (!tv_om()) SETVIS(GW(0x1c), 2);
     else if (oma_txt) SETVIS(oma_txt, 2);        // OMUSIC: its grey page's "OPPO Music" goes (its background stays under)
     WINSERT(tv_frame, 0, 2, 0);                  // on top of Setup's frames (they may be shown again under it)
@@ -2601,6 +2621,69 @@ static int om_fav(u32 h, u32 msg, u32 key, u32 p2)    // the Emby tile's proc (F
     if ((msg == WGL_KEY_A || msg == WGL_KEY_B) && key == KEY_OK && H.fav == 2) { tile_ok(SRC_EMBY); return 0; }
     return prev_fav(h, msg, key, p2);
 }
+// Back to the Emby page after a film (omcore.h fw_step, header version 29). The timer is made and started in the media
+// centre's thread once the Emby tile is in (fav_install), every FW_TICK_MS for good: while idle its callback (the
+// player's timer thread) reads two words. The page's open with the Emby source arms it (fw_arm, the page's thread:
+// fw_req, taken by the next tick); power-off (the media centre's 0x10002 / 0x10004, mc_after) disarms it. Its only
+// action is OM_MSG | FWM_ACT to the media centre, whose thread checks again and calls tile_ok(SRC_EMBY): the same as
+// the user's OK on the tile (Setup or OMUSIC resumed, the page opened by its host as usual). Nothing written outside
+// our header and our variables; no firmware address that the patch did not use already.
+void hm_check(void);
+static u32 fw_timer, fw_n, fw_id, fw_home_at;
+static volatile u32 fw_req;                      // 1 armed by the page's open, 2 disarmed (power-off), 3 (the page
+                                                 // opened with OPPO Music's source), 0 none
+static void fw_arm(void) { if (H.fw_on == 2) fw_req = H.tv_src == SRC_EMBY ? 1 : 3; }
+static u32 fw_top(void)                          // omcore.h FWT_*
+{
+    if (tv_on && H.tv_src == SRC_EMBY && app_on_top(tv_om() ? OMA_NAME : "SETUP")) return FWT_PAGE;
+    if (app_on_top("playback")) return FWT_PB;
+    return app_on_top(MC_APP) ? FWT_HOME : FWT_OTHER;
+}
+static void fw_cb(u32 timer, u32 arg)            // the player's timer thread: memory reads, at most one message
+{
+    (void)timer; (void)arg;
+    u32 rq = fw_req, st = H.fw_state;
+    if (rq) {
+        fw_req = 0;
+        if (rq != 1) { if (st && rq == 2) H.fw_last = FWE_OFF; H.fw_state = FW_IDLE; return; }
+        if (st != FW_OPEN) H.fw_arms++;          // (an open while open: the same watch)
+        H.fw_state = st = FW_OPEN; fw_n = 0; H.fw_nseq = 0; fw_id = 0xffffffffu;
+    }
+    if (st == FW_IDLE) return;
+    u32 id = *(volatile u32 *)(AM + 0x120);
+    if (id != fw_id) { fw_id = id; u32 k = H.fw_nseq++; if (k < 16) H.fw_seq[k] = (u8)(id < 0x27 ? id : 0xff); }
+    u32 top = fw_top();
+    int usb = AV_SOURCE == IN_USB;
+    struct fwact a = fw_step(st, ++fw_n, top, usb, SEL == 6, F_ANIM || F_SCROLL || F_WRAP);
+    if (a.state == FW_PLAYING && st != FW_PLAYING) { if (st != FW_BACK) H.fw_plays++; H.fw_src = AV_SOURCE; }
+    if (a.state == FW_BACK && st != FW_BACK) fw_home_at = now_ms();
+    if (a.state != st) { fw_n = 0; H.fw_state = a.state; }
+    if (a.end) H.fw_last = a.end;
+    if (a.msg && APP_SEND(H_MC, OM_MSG | a.msg, 0, 0, 0, 0)) H.fw_last = FWE_SEND;
+}
+static void fw_start(void)                       // the media centre's thread, the Emby tile just put in
+{
+    u32 t = 0;
+    if (fw_timer || TM_CREATE(&t) || !t) { if (!fw_timer) H.fw_on = 3; return; }
+    fw_timer = t;
+    H.fw_on = TM_START(t, FW_TICK_MS, 2, fw_cb, 0) ? 3 : 2;
+}
+static void fw_act(void)                         // OM_MSG | FWM_ACT: the Home menu back on the Emby tile after a film
+{
+    if (H.fav != 2 || !app_on_top(MC_APP) || SEL != 6 || F_ANIM || F_SCROLL || F_WRAP || setup_on_top() || in_on) {
+        H.fw_last = FWE_REFUSED; return;         // changed since the tick: the Home menu stays
+    }
+    u32 o = H.fav_opens;
+    tile_ok(SRC_EMBY);                           // (HM_PREP refused: nothing happened, the Home menu stays)
+    if (H.fav_opens == o) { H.fw_last = FWE_REFUSED; return; }
+    H.fav_opens = o;                             // (fav_opens counts the user's OKs only)
+    H.fw_asks++; H.fw_ms = now_ms() - fw_home_at;
+}
+void mc_after(u32 type)                          // after each of the media centre's messages (om_mcmsg): Oppo's handler
+{                                                // has run; the power-off broadcasts (synchronous) disarm the watch
+    if ((type == 0x10002 || type == 0x10004) && H.fw_state) fw_req = 2;
+    hm_check();
+}
 // Oppo's code that sets the column or moves the highlight by itself (the Home reset, the other rows' moves...) knows
 // only window 0: if it ran while the strip showed columns 1..7, things are put back at once (window 0 for columns 0..6,
 // window 1 for column 7: strip, highlight, raised tile). Not while an animation runs (its end puts things where they
@@ -2869,6 +2952,7 @@ int om_mcop(u32 op)                              // the media centre's thread: O
     if (op == RQM_SSFB) { rq_queued = 0; ss_kick(&H.ws[1], 1); return 0; }   // (1.5.17/18) the saver still there
     if (op == RQM_SSOK) { rq_queued = 0; rq_t3 = 0; H.ws[2].r[1] = SCRN_SVR(1); return 0; }   // its idle timer again
     if (op == RQM_SST3) { rq_queued = 0; ss_t3_again(); return 0; }   // (1.5.18) not left frozen
+    if (op == FWM_ACT) { fw_act(); return 0; }   // back to the Emby page after a film
     if (op == RQM_HIDE) { rq_hide(); return 0; } // the watch: the flag before the switch
     if (op == RQM_SHOW) { rq_queued = 0; if (rq_hid) pb_show(3); return 0; }   // the watch: its hide, no OMUSIC after it
     if (op == 0x11) {                            // the USB audio input's screen is on top: Setup over it
@@ -2888,7 +2972,7 @@ int om_mcop(u32 op)                              // the media centre's thread: O
     }
     if (op != 0x10) return 0;
     if (H.tile == 1) { i32 r = tile_install(); if (r) tile_fail(r); else H.tile = 2; }
-    if (H.fav == 1) { i32 r = fav_install(); if (r) fav_fail(r); else H.fav = 2; }
+    if (H.fav == 1) { i32 r = fav_install(); if (r) fav_fail(r); else { H.fav = 2; fw_start(); } }
     if (H.bm == BM_ARMED) bm_start();            // after the tiles: its line 2 says whether they are there
     return 0;
 }
@@ -2929,8 +3013,8 @@ void resume_after(void)
     if (inserted && H.status == 2) APP_SEND(H_SETUP, OM_MSG | 3, 0, 0, 0, 0);
 }
 // The media centre's message handler (AMB record + 0xd0) points here: our message -> om_mcop; every other one goes
-// to the handler that was there (Oppo's), its stack arguments passed on, then hm_check. Setup's resume (+ 0xcc), the
-// same way, then resume_after. (Never unloaded: the return addresses into this code are fine.)
+// to the handler that was there (Oppo's), its stack arguments passed on, then mc_after(type) (hm_check, the power-off
+// broadcasts). Setup's resume (+ 0xcc), the same way, then resume_after. (Never unloaded: the return addresses into this code are fine.)
 __attribute__((naked)) int om_mcmsg(u32 h, u32 type, void *msg, u32 len)
 {
     __asm__ volatile(
@@ -2948,12 +3032,14 @@ __attribute__((naked)) int om_mcmsg(u32 h, u32 type, void *msg, u32 len)
         "sub sp, #16                \n"
         "strd r5, r6, [sp]          \n"
         "strd r7, r8, [sp, #8]      \n"
+        "mov r5, r1                 \n"   /* (r5 free now, callee-saved) */
         "ldr r12, =H                \n"
         "ldr.w r12, [r12, #180]     \n"   /* H.prev_mc */
         "blx r12                    \n"
         "add sp, #16                \n"
         "mov r4, r0                 \n"
-        "bl hm_check                \n"
+        "mov r0, r5                 \n"   /* the message's type */
+        "bl mc_after                \n"
         "mov r0, r4                 \n"
         "pop {r4-r8, pc}            \n"
         ".ltorg                     \n");

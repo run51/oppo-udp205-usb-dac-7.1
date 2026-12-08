@@ -1449,9 +1449,84 @@ static void test_emby(void)
     CHECK(n > 45 && png_ok(b, (u32)n, 66, 66) && (u32)n <= sizeof(b));
 }
 
+// Back to the Emby page after a film (fw_step): one tick at a time, as the timer sees the app on top
+struct fwrun { u32 st, n, msgs, end; };
+static void fw_tick(struct fwrun *r, u32 top, int usb, int sel, int busy)
+{
+    struct fwact a = fw_step(r->st, ++r->n, top, usb, sel, busy);
+    if (a.state != r->st) { r->st = a.state; r->n = 0; }
+    if (a.msg) { CHECK(a.msg == FWM_ACT); r->msgs++; }
+    if (a.end) r->end = a.end;
+}
+static void fw_ticks(struct fwrun *r, u32 k, u32 top, int usb, int sel, int busy) { while (k--) fw_tick(r, top, usb, sel, busy); }
+static void test_fw(void)
+{
+    struct fwrun r;
+    // the case seen on the UDP-205: page (OMUSIC), OK on a film: OMUSIC's pause closes the page, still on top a moment
+    // (other), "playback" on input 0, the film's end resumes "mediac" on the Emby tile: one OK after FW_SETTLE ticks
+    r = (struct fwrun){ FW_OPEN, 0, 0, 0 };
+    fw_ticks(&r, 50, FWT_PAGE, 0, 1, 0); CHECK(r.st == FW_OPEN && !r.msgs);   // browsing: no time limit
+    fw_ticks(&r, 2, FWT_OTHER, 0, 1, 0); CHECK(r.st == FW_LEFT);
+    fw_tick(&r, FWT_PB, 0, 1, 0); CHECK(r.st == FW_PLAYING);
+    fw_ticks(&r, 20000, FWT_PB, 0, 1, 0); CHECK(r.st == FW_PLAYING && !r.msgs);   // a film's length: no limit
+    fw_ticks(&r, 30, FWT_OTHER, 0, 1, 0); CHECK(r.st == FW_PLAYING);          // Setup / the saver over the film
+    fw_ticks(&r, 4, FWT_PB, 0, 1, 0);
+    fw_ticks(&r, FW_SETTLE, FWT_HOME, 0, 1, 0); CHECK(r.st == FW_BACK && !r.msgs);   // the tick that saw it, + FW_SETTLE
+    fw_tick(&r, FWT_HOME, 0, 1, 0); CHECK(r.st == FW_IDLE && r.msgs == 1 && r.end == FWE_ASKED);
+    fw_ticks(&r, 10, FWT_HOME, 0, 1, 0); CHECK(r.msgs == 1);                  // once
+    // Setup's page: "playback" straight after the page
+    r = (struct fwrun){ FW_OPEN, 0, 0, 0 };
+    fw_tick(&r, FWT_PB, 0, 1, 0); CHECK(r.st == FW_PLAYING);
+    fw_ticks(&r, FW_SETTLE + 1, FWT_HOME, 0, 1, 0); CHECK(r.msgs == 1);
+    // the DLNA start's steps: the Home menu a moment between the page and "playback" (within FW_GRACE): still the film
+    r = (struct fwrun){ FW_OPEN, 0, 0, 0 };
+    fw_ticks(&r, FW_GRACE - 1, FWT_HOME, 0, 1, 0); CHECK(r.st == FW_LEFT);
+    fw_tick(&r, FWT_PB, 0, 1, 0); CHECK(r.st == FW_PLAYING && !r.end);
+    // RETURN / HOME / the server's exit: the Home menu and no playback within FW_GRACE: over, nothing asked
+    r = (struct fwrun){ FW_OPEN, 0, 0, 0 };
+    fw_ticks(&r, FW_GRACE, FWT_HOME, 0, 1, 0); CHECK(r.st == FW_LEFT);
+    fw_tick(&r, FWT_HOME, 0, 1, 0); CHECK(r.st == FW_IDLE && r.end == FWE_HOME);
+    fw_ticks(&r, 100, FWT_PB, 0, 1, 0); fw_ticks(&r, 10, FWT_HOME, 0, 1, 0); CHECK(!r.msgs);   // a later playback: not ours
+    // another app after the page (the saver over it): over; the page back before the end: open again
+    r = (struct fwrun){ FW_OPEN, 0, 0, 0 };
+    fw_ticks(&r, FW_GRACE + 1, FWT_OTHER, 0, 1, 0); CHECK(r.st == FW_IDLE && r.end == FWE_OTHER);
+    r = (struct fwrun){ FW_OPEN, 0, 0, 0 };
+    fw_ticks(&r, 3, FWT_OTHER, 0, 1, 0); fw_tick(&r, FWT_PAGE, 0, 1, 0); CHECK(r.st == FW_OPEN);
+    // "playback" on the USB audio input (the page over OPPO Music's input, RETURN to it): never the film
+    r = (struct fwrun){ FW_OPEN, 0, 0, 0 };
+    fw_tick(&r, FWT_PB, 1, 1, 0); CHECK(r.st == FW_LEFT);
+    fw_ticks(&r, FW_USB - 2, FWT_PB, 1, 1, 0); CHECK(r.st == FW_LEFT);
+    fw_tick(&r, FWT_PB, 0, 1, 0); CHECK(r.st == FW_PLAYING);                   // the push puts the input back to 0
+    r = (struct fwrun){ FW_OPEN, 0, 0, 0 };
+    fw_ticks(&r, FW_USB + 1, FWT_PB, 1, 1, 0); CHECK(r.st == FW_IDLE && r.end == FWE_USB);
+    fw_ticks(&r, 10, FWT_HOME, 0, 1, 0); CHECK(!r.msgs);
+    // the Home menu back, but the user already moved off the Emby tile: nothing
+    r = (struct fwrun){ FW_PLAYING, 0, 0, 0 };
+    fw_ticks(&r, FW_SETTLE + 1, FWT_HOME, 0, 0, 0); CHECK(r.st == FW_IDLE && r.end == FWE_MOVED && !r.msgs);
+    // Home's animation: waits, then the OK; never ending: given up after FW_BUSY
+    r = (struct fwrun){ FW_PLAYING, 0, 0, 0 };
+    fw_ticks(&r, FW_SETTLE + 5, FWT_HOME, 0, 1, 1); CHECK(r.st == FW_BACK && !r.msgs);
+    fw_tick(&r, FWT_HOME, 0, 1, 0); CHECK(r.msgs == 1);
+    r = (struct fwrun){ FW_PLAYING, 0, 0, 0 };
+    fw_ticks(&r, FW_SETTLE + FW_BUSY + 1, FWT_HOME, 0, 1, 1); CHECK(r.st == FW_IDLE && r.end == FWE_BUSY && !r.msgs);
+    // the Home menu a moment, then another playback (the next file) or Setup: back to the film / over
+    r = (struct fwrun){ FW_PLAYING, 0, 0, 0 };
+    fw_tick(&r, FWT_HOME, 0, 1, 0); fw_tick(&r, FWT_PB, 0, 1, 0); CHECK(r.st == FW_PLAYING && !r.msgs);
+    fw_tick(&r, FWT_HOME, 0, 1, 0); fw_tick(&r, FWT_OTHER, 0, 1, 0); CHECK(r.st == FW_IDLE && r.end == FWE_OTHER && !r.msgs);
+    // FWT_PAGE during the film (Setup's tv_on before its resume closes it): still the film; on the Home menu back:
+    // over (the page opened again by the user arms the watch anew through fw_req, not through fw_step)
+    r = (struct fwrun){ FW_PLAYING, 0, 0, 0 };
+    fw_tick(&r, FWT_PAGE, 0, 1, 0); CHECK(r.st == FW_PLAYING);
+    fw_tick(&r, FWT_HOME, 0, 1, 0); fw_tick(&r, FWT_PAGE, 0, 1, 0); CHECK(r.st == FW_IDLE && r.end == FWE_OTHER && !r.msgs);
+    // idle stays idle, whatever is on top; an unknown state is reset
+    r = (struct fwrun){ FW_IDLE, 0, 0, 0 };
+    fw_ticks(&r, 5, FWT_PB, 0, 1, 0); fw_ticks(&r, 5, FWT_HOME, 0, 1, 0); CHECK(r.st == FW_IDLE && !r.msgs && !r.end);
+    CHECK(fw_step(9, 1, FWT_HOME, 0, 1, 0).state == FW_IDLE && !fw_step(9, 1, FWT_HOME, 0, 1, 0).msg);
+}
+
 int main(void)
 {
-    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_tile_route(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache(); test_omapp(); test_omhost(); test_np(); test_bootmsg(); test_spectrum(); test_spectrum_pitch(); test_emby();
+    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_tile_route(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache(); test_omapp(); test_omhost(); test_np(); test_bootmsg(); test_spectrum(); test_spectrum_pitch(); test_emby(); test_fw();
     printf("host tests: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }
