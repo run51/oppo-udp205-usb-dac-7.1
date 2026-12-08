@@ -3,7 +3,8 @@
 # them against /proc/<pid>/exe). Run with python3 -I (the program file is not ours):
 #   python3 -I fp.py make  bdpprog.1      print the list for omenu.sh (the RU 65-0131 jailbreak program)
 #   python3 -I fp.py make-dlna bdpprog.1  print the list for dlna.sh (the DLNA disc images hook, player/dlna)
-#   python3 -I fp.py check bdpprog.1      check omenu.sh's and dlna.sh's lists against a program file
+#   python3 -I fp.py make-model bdpprog.1 print the list for model.sh (UDP-203 or UDP-205)
+#   python3 -I fp.py check bdpprog.1      check omenu.sh's, dlna.sh's and model.sh's lists against a program file
 import hashlib, os, re, struct, sys
 
 # (virtual address, length, what): text and data are at file offset = address - 0x8000 in this program
@@ -219,6 +220,20 @@ PLACES = [
     (0xa53c94, 0x1a8, "scrn_svr_app_pause: 0x166a669 cleared, views restored, -1 on a failure"),
     (0x7a8f00, 0xc4, "the AM's auto-resume after a pause: the stack's top (+0x554, +0x5f8) or the root (+0x11c)"),
     (0xb6b3d0, 0x24, "x_app_pause: the pause op into the app's queue (x_msg_q_send)"),
+    # the model (UDP-203 port): g_model 0x1342db8 (MODEL in omenu.c) written once by model_read_from_mcu (MCU byte, 0
+    # when /dev/i2c fails); the page hides its UDP-205 rows and asks the XMOS only when (g_model & ~2) == 1, as
+    # setup_menu_06_select does before i4GetXu216FwVersion
+    (0x7de424, 0x8a, "model_read_from_mcu: g_model 0x1342db8 = MCU {0x0e, 3} answer byte 3, 0 on failure"),
+    (0x85f9b6, 0x26, "setup_menu_06_select: (g_model & ~2) == 1 (ldr 0x85fbac, bic, cmp, bne), then bl i4GetXu216FwVersion"),
+    (0x85fbac, 4, "its literal: g_model 0x1342db8"),
+]
+
+# the model (model.sh, the UDP-203 port): g_model's writer, OPPO's own test of it, Setup's category list (built after
+# am_register_all_apps 0x7a66d8 has called model_read_from_mcu: model.sh's readiness word 0x126af08)
+MODEL_PLACES = [
+    (0x7de424, 0x8a, "model_read_from_mcu: g_model 0x1342db8 = MCU {0x0e, 3} answer byte 3, 0 on failure"),
+    (0xa7557e, 0xcc, "IP control #SIS: the input names, UDP-205 only for 3..5 (0x1342db8), avinput_set_source_idx"),
+    (0x126aed4, 252, "category list descriptor and items (0x126af08: Setup's list built)"),
 ]
 
 # DLNA disc images (dlna.sh, player/dlna/omdlna.c): the loader stub's import, then oppo-dv-mkv dmrhook.sh's
@@ -257,12 +272,12 @@ def make(data, places=None):
 if __name__ == "__main__":
     cmd, prog = sys.argv[1], sys.argv[2]
     data = open(prog, "rb").read()
-    if cmd in ("make", "make-dlna"):
-        fps = make(data, DLNA_PLACES if cmd == "make-dlna" else None)
+    if cmd in ("make", "make-dlna", "make-model"):
+        fps = make(data, {"make-dlna": DLNA_PLACES, "make-model": MODEL_PLACES}.get(cmd))
         print("\n".join(" ".join(fps[i:i + 2]) for i in range(0, len(fps), 2)))
     elif cmd == "check":
         rc = 0
-        for script, places in (("omenu.sh", PLACES), ("dlna.sh", DLNA_PLACES)):
+        for script, places in (("omenu.sh", PLACES), ("dlna.sh", DLNA_PLACES), ("model.sh", MODEL_PLACES)):
             sh = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../AutoScript/oppo-dac71/" + script)).read()
             fps = re.search(r'FPS="([^"]*)"', sh).group(1).split()
             bad = [f for f in fps if md5(data, int(f.split(":")[0], 16), int(f.split(":")[1])) != f.split(":")[2]]

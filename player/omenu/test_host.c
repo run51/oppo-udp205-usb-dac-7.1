@@ -197,16 +197,33 @@ static void test_conf(void)
     parse_menuconf("", &c); CHECK(c.music == 0 && c.label[0] == 0);          // no menu.conf: the DAC app's
     parse_menuconf("app=Music\nlabel=A very long label that is cut\n", &c); CHECK(c.music == 0 && strlen(c.label) == 23);
     u8 map[NOPT];
-    CHECK(page_rows(1, 0, map) == 8 && map[0] == R_MCH && map[1] == R_BOOT && map[2] == R_UPD && map[7] == R_SRV);
-    CHECK(page_rows(1, 1, map) == 9 && map[0] == R_TV && map[1] == R_MCH && map[2] == R_BOOT && map[8] == R_SRV);   // app=music
-    CHECK(page_rows(0, 1, map) == 6 && map[0] == R_TV && map[1] == R_MCH && map[2] == R_BOOT);
-    u32 n = page_rows(0, 0, map);
+    CHECK(page_rows(1, 0, 1, map) == 8 && map[0] == R_MCH && map[1] == R_BOOT && map[2] == R_UPD && map[7] == R_SRV);
+    CHECK(page_rows(1, 1, 1, map) == 9 && map[0] == R_TV && map[1] == R_MCH && map[2] == R_BOOT && map[8] == R_SRV);   // app=music
+    CHECK(page_rows(0, 1, 1, map) == 6 && map[0] == R_TV && map[1] == R_MCH && map[2] == R_BOOT);
+    u32 n = page_rows(0, 0, 1, map);
     CHECK(n == 5 && map[0] == R_MCH && map[1] == R_BOOT && map[2] == R_RESTART && map[3] == R_VER && map[4] == R_DAC);
-    for (int s = 0; s < 2; s++) for (int m = 0; m < 2; m++) {   // every row once at most, vidinfo never, at most 9 lines
-        u8 seen[NOPT] = { 0 }; u32 k = page_rows(s, m, map);
+    // a UDP-203 (g_model 0 / 2): neither "Channels 3-8" nor the XMOS firmware, the rest in the same order
+    CHECK(page_rows(1, 1, 0, map) == 7 && map[0] == R_TV && map[1] == R_BOOT && map[2] == R_UPD && map[3] == R_UPDNOW
+          && map[4] == R_RESTART && map[5] == R_VER && map[6] == R_SRV);
+    CHECK(page_rows(1, 0, 0, map) == 6 && map[0] == R_BOOT && map[5] == R_SRV);
+    CHECK(page_rows(0, 1, 0, map) == 4 && map[0] == R_TV && map[1] == R_BOOT && map[2] == R_RESTART && map[3] == R_VER);
+    CHECK(page_rows(0, 0, 0, map) == 3 && map[0] == R_BOOT && map[1] == R_RESTART && map[2] == R_VER);
+    for (int s = 0; s < 2; s++) for (int m = 0; m < 2; m++) for (int f = 0; f < 2; f++) {   // every row once at most,
+        u8 seen[NOPT] = { 0 }; u32 k = page_rows(s, m, f, map);                            // vidinfo never, at most 9
         CHECK(k <= 9);
-        for (u32 j = 0; j < k; j++) { CHECK(map[j] < NOPT && !seen[map[j]] && map[j] != R_VID); seen[map[j]] = 1; }
+        for (u32 j = 0; j < k; j++) {
+            CHECK(map[j] < NOPT && !seen[map[j]] && map[j] != R_VID); seen[map[j]] = 1;
+            CHECK(f || (map[j] != R_MCH && map[j] != R_DAC));                                 // UDP-205 rows only on it
+        }
+        CHECK(k == page_rows(s, m, 1, map) - (f ? 0 : 2));                                  // the 203 has 2 rows less
     }
+}
+static void test_tile_route(void)   // the tile's OK on a UDP-205 and on a UDP-203 (g_model 0)
+{
+    CHECK(tile_route(0, 0, 1) == TR_NONE && tile_route(0, 1, 1) == TR_NONE && tile_route(0, 0, 0) == TR_NONE);
+    CHECK(tile_route(1, 0, 1) == TR_SWITCH && tile_route(1, 1, 1) == TR_ON);            // UDP-205: as before 1.6
+    CHECK(tile_route(1, 0, 0) == TR_NOUSB && TR_NOUSB == -2 && TR_ON == 3);            // UDP-203: never a switch
+    CHECK(tile_route(1, 1, 0) == TR_ON);
 }
 static void test_refresh(void)
 {
@@ -1349,7 +1366,7 @@ static void test_spectrum_pitch(void)
 }
 int main(void)
 {
-    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache(); test_omapp(); test_omhost(); test_np(); test_bootmsg(); test_spectrum(); test_spectrum_pitch();
+    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_tile_route(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache(); test_omapp(); test_omhost(); test_np(); test_bootmsg(); test_spectrum(); test_spectrum_pitch();
     printf("host tests: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

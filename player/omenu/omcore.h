@@ -17,9 +17,11 @@ static const char *const FLAG[NOPT] = { "mch.off", "vidinfo.off", "bootmsg.off",
 static const char *const VERB[NOPT] = { "mch", "vidinfo", 0, 0, "update", "restart", 0, 0, 0, 0 };
 static u32 nvals(int i) { return KIND[i] == K_TOGGLE ? 2 : 1; }   // entries in the row's option list
 // the rows the page has: "Now Playing" first when OPPO USB Music installed the patch (app=music); the update rows
-// and the server only when the patch has a server to update from (server.conf); map[k] = the row shown on line k of
-// the page; returns the number of lines (at most 9: more than the page's 7 visible, hlt_row scrolls it)
-static u32 page_rows(int has_server, int music, u8 *map)
+// and the server only when the patch has a server to update from (server.conf); "Channels 3-8" (mchfix) and the XMOS
+// firmware only on a UDP-205 (is205: g_model 0x1342db8 & ~2 == 1, OPPO's own test; a UDP-203 has neither the 7.1
+// board's ES9038PRO nor the XMOS USB receiver); map[k] = the row shown on line k of the page; returns the number of
+// lines (at most 9: more than the page's 7 visible, hlt_row scrolls it)
+static u32 page_rows(int has_server, int music, int is205, u8 *map)
 {
     u32 n = 0;
     if (music) map[n++] = R_TV;
@@ -27,6 +29,7 @@ static u32 page_rows(int has_server, int music, u8 *map)
         if (i == R_VID) continue;               // vidinfo is automatic (ours starts only when no other one serves the
                                                 // port): nothing for the owner to set, so no row (vidinfo.off still works)
         if (!has_server && (i == R_UPD || i == R_UPDNOW || i == R_SRV)) continue;
+        if (!is205 && (i == R_MCH || i == R_DAC)) continue;
         map[n++] = (u8)i;
     }
     return n;
@@ -405,6 +408,21 @@ static struct inact in_step(u32 mode, u32 n, int pb, int setup, int hid)
     if (mode == IN_EXIT) { a.stop = 1; a.msg = 0x12; return a; }
     a.msg = 0x11; a.mode = IN_WATCH;             // on top: at once
     return a;
+}
+
+// ---- the Home tile's OK and the USB audio input --------------------------------------------------------------------
+// What the tile's OK (omenu.c tile_ok) does about the input before Setup opens on our row; the value goes to the
+// header's tv_input (+236) as it is, but TR_SWITCH (1 once the switch is under way): TR_NONE not app=music (no TV page:
+// nothing), TR_ON already on the USB audio input (3), TR_SWITCH a UDP-205 on another input: switch to the USB one
+// first (the page then over its screen), TR_NOUSB a UDP-203 (or g_model unknown: 0 as OPPO falls back to): no USB
+// audio input there (IP control's #SIS refuses 3..5 unless (g_model & ~2) == 1, 0xa7557e), the page over whatever is
+// on top, the music coming through the player's DLNA renderer
+enum { TR_NONE = 0, TR_SWITCH = 1, TR_ON = 3, TR_NOUSB = -2 };
+static int tile_route(int music, int on_usb, int is205)
+{
+    if (!music) return TR_NONE;
+    if (on_usb) return TR_ON;
+    return is205 ? TR_SWITCH : TR_NOUSB;
 }
 
 // ---- the boot message (patch 1.5.1) ---------------------------------------------------------------------------------

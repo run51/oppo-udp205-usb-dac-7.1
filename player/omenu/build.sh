@@ -2,7 +2,8 @@
 # Builds the OPPO Music menu of the player patch into ../AutoScript/oppo-dac71/: omload.bin (loader stub, 0x1b0ec00)
 # and omenu.bin (the menu, 0x1b40000; .bss not included: the mapped region is zero); checks that tile.png (the Home
 # tile's icon) is mkicon.py's rendering of tile.svg (python3 -I mkicon.py tile.svg ../AutoScript/oppo-dac71/tile.png
-# makes it). Also builds and runs the host tests (test_host.c, tvtest.sh, nptest.sh, rptest.sh, dvtest.sh, cptest.sh)
+# makes it). Also builds and runs the host tests (test_host.c, tvtest.sh, nptest.sh, rptest.sh, dvtest.sh, cptest.sh,
+# modeltest.sh)
 # unless NOTEST=1. Then builds the DLNA disc images part (../dlna/build.sh: omdlna.bin, dlnaiso, and its tests).
 # Toolchain: Zig 0.14.1 (clang 19 + LLD 19.1.7, its bundled ld.lld and objcopy), e.g. from
 # https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz (SHA-256 24aeeec8af16c381934a6cd7d95c807a
@@ -40,6 +41,8 @@ if [ -z "$NOTEST" ]; then
   sh dvtest.sh | sed -n '$p'
   # session-check.sh's way to the playback app's thread argument copy (by pointers, and the pattern's count)
   sh cptest.sh | sed -n '$p'
+  # the UDP-203 port: model.sh, and install.sh / dac71.sh / update.sh on a fake UDP-203, UDP-205 (as patch 1.6.0)
+  sh modeltest.sh | sed -n '$p'
 fi
 # the DLNA disc images part (player/dlna: the hook omdlna.bin, the server dlnaiso; derived from oppo-dv-mkv, MIT)
 ZIG=$Z sh ../dlna/build.sh

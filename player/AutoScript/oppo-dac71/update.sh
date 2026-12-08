@@ -2,7 +2,7 @@
 # oppo-dac71 automatic update, run in the background by dac71.sh at every start. When the patch was installed from
 # OPPO USB Music or Emby.Oppo (or with the USB stick they prepare), server.conf holds that server's address (for
 # Emby.Oppo, a path of its plugin: $SERVER/api/oppo-patch/... are its routes): the patch tells it its
-# version and whether channels 3-8 are on (shown in the app's settings), asks whether a newer version is there and, if
+# version and whether channels 3-8 are on (shown in the app's settings; n_a_UDP-203 on a UDP-203), asks whether a newer version is there and, if
 # so, installs it with its own installer (applied at once, the boot hook updated in place), then says how it went.
 # It talks to that server only. Only the player's own tools: curl, md5sum, gunzip, tar, awk, sed.
 # Log: /mnt/ubi_boot/oppo-dac71/update.log. To turn it off: create /mnt/ubi_boot/oppo-dac71/update.off.
@@ -15,7 +15,14 @@ export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
 SERVER=$(sed -n 's/^SERVER=//p' $D/server.conf | sed -n '1p')
 case "$SERVER" in http://*) ;; *) exit 0 ;; esac
 HAVE=$(cat $D/version 2>/dev/null || echo 0)
-CH=$(sh $D/mchfix.sh status 2>/dev/null | sed -n '1p' | sed 's/[^A-Za-z0-9._-]/_/g')
+# channels 3-8 (mchfix.sh): only on a UDP-205; elsewhere n_a_UDP-203 (or n_a_unknown: the model not found), as
+# dac71.sh's start found it ($RUN/model, written only when sure), else model.sh's look now
+M=$(cat ${DAC71_RUN:-/tmp/oppo-dac71}/model 2>/dev/null); case "$M" in 203|205) ;; *) M=$(sh $D/model.sh 2>/dev/null | sed -n '1s/ .*//p');; esac
+case "$M" in
+205) CH=$(sh $D/mchfix.sh status 2>/dev/null | sed -n '1p' | sed 's/[^A-Za-z0-9._-]/_/g');;
+203) CH=n_a_UDP-203;;
+*) CH=n_a_unknown;;
+esac
 V=""
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >>$D/update.log; }
 enc() { echo "$*" | sed 's/[^A-Za-z0-9._-]/+/g'; }

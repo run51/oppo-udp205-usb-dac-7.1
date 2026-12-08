@@ -125,6 +125,9 @@ typedef int i32;
                                                                     #SIS, 0xa75630; the media centre's own 0x94450a) */
 #define AV_SOURCE (*(volatile u32 *)0x019a93fc)                  /* the input now: 0 BD player .. 5 USB audio .. 6 */
 #define MODEL     (*(volatile u32 *)0x01342db8)                  /* 1 (or 3) UDP-205: inputs 3, 4, 5 there (#SIS) */
+#define IS205     ((MODEL & ~2u) == 1)                           /* OPPO's own test (#SIS 0xa7557e, setup_menu_06_select
+                                                                    0x85f9b6); 0 / 2 UDP-203 (g_model is 0 when
+                                                                    model_read_from_mcu 0x7de424 fails: as a UDP-203) */
 #define IN_USB    5u                                             /* "5 USB-AUDIO-IN" (IP control's #QIS names) */
 #define IOM_SEND  ((int (*)(u32, u32))0x00b7c984)               /* x_iom_send_evt(key, ms): a remote key, as IP control's
                                                                     key commands send them (0xa7356c: #HOM 0x8f002) */
@@ -599,9 +602,10 @@ static void refresh(void)       // the helper's menu.status
     char p[96];
     if (!pjoin(p, sizeof(p), H.run, "menu.status")) { readfile(p, fbuf, sizeof(fbuf)); parse_status(&S, fbuf); }
 }
-static void dac_version(void)   // the XMOS receiver's firmware, as Setup's own firmware page asks the driver for it
-{
+static void dac_version(void)   // the XMOS receiver's firmware, as Setup's own firmware page asks the driver for it:
+{                               // only on a UDP-205, as that page does (0x85f9b6: no XMOS on a UDP-203, no row R_DAC)
     char b[32];
+    if (!IS205) return;
     for (u32 i = 0; i < sizeof(b); i++) b[i] = 0;
     if (XU216_VER(b) && b[0] == 'U') {
         u32 k = 0;
@@ -626,7 +630,7 @@ static void texts(void)         // every row's value in the current language
     pcol[R_SRV][2] = C.music ? T_SRV_MUSIC[l] : T_LABEL[R_SRV][l];
     catlabel[0] = 0;
     if (C.label[0]) acat(catlabel, 24, C.label);
-    else wcat(catlabel, 24, C.music ? T_CAT_MUSIC[l] : T_CAT_DAC[l]);
+    else wcat(catlabel, 24, C.music || !IS205 ? T_CAT_MUSIC[l] : T_CAT_DAC[l]);   // a UDP-203: no USB DAC
     cathelp[0] = 0;
     wcat(cathelp, 72, catlabel);
     wcat(cathelp, 72, T_CATHELP[l]);
@@ -2059,7 +2063,7 @@ static void build(void)
         pcol[i][3] = BULLET;
         PIDX[i] = -1;
     }
-    NP = page_rows(S.srv[0] != 0, C.music, MAP);
+    NP = page_rows(S.srv[0] != 0, C.music, IS205, MAP);
     for (u32 k = 0; k < NP; k++) { pitem[k].cols = pcol[MAP[k]]; pitem[k].sub = &odesc[MAP[k]]; PIDX[MAP[k]] = (int)k; }
     pdesc.id = ID_PAGE; pdesc.style = 0x10208002; pdesc.ctype = CT_PAGE;
     pdesc.h = 0x48; pdesc.w = 0x3be; pdesc.dist = 6; pdesc.count = (u16)NP; pdesc.items = pitem;
@@ -2529,13 +2533,11 @@ static void tile_ok(void)                        // what the Config tile does (0
     if (oma_tile_ok()) return;                   // OMUSIC registered (omusic-app.on): resumed instead of the page
     if (tv_om()) { setup_over(); return; }       // the page OMUSIC's, OMUSIC not resumed: Setup on our row (op 3 finds
                                                  // the page OMUSIC's), no input switch
-    if (C.music && AV_SOURCE != IN_USB) {
-        if ((MODEL & ~2u) != 1) H.tv_input = -2;
-        else {
-            u32 from = AV_SOURCE;
-            if (in_start(IN_OPEN)) { H.tv_input = 1; in_from = from + 1; pb_hide(); AV_INPUT(IN_USB); return; }
-        }                                        // no timer: Setup at once over whatever is on top
-    } else if (C.music) H.tv_input = 3;
+    int tr = tile_route(C.music, AV_SOURCE == IN_USB, IS205);   // omcore.h: -2 on a UDP-203 (no USB audio input)
+    if (tr == TR_SWITCH) {
+        u32 from = AV_SOURCE;
+        if (in_start(IN_OPEN)) { H.tv_input = 1; in_from = from + 1; pb_hide(); AV_INPUT(IN_USB); return; }
+    } else if (tr != TR_NONE) H.tv_input = tr;  // no timer: Setup at once over whatever is on top
     setup_over();
 }
 static int om_tile(u32 h, u32 msg, u32 key, u32 p2)   // tile 8's proc: OK is ours, the rest Oppo's
@@ -2701,7 +2703,7 @@ static i32 bm_show(void)
     static const int Z[4] = { 0, 0, 1, 1 };
     u32 l = lang();
     struct bmwords bw = { T_BM_ROW[l], T_BM_TILE[l], T_BM_ERR[l] };
-    bm_line1(bm_w1, 48, &bm_conf, bm_ver, T_CAT_MUSIC[l], T_CAT_DAC[l], T_BM_PATCH[l]);
+    bm_line1(bm_w1, 48, &bm_conf, bm_ver, T_CAT_MUSIC[l], IS205 ? T_CAT_DAC[l] : T_CAT_MUSIC[l], T_BM_PATCH[l]);
     int two = bm_line2(bm_w2, 96, H.status, H.err, H.tile, H.tile_err, &bw);
     u32 h = two ? 180 : 120;
     if (!bm_frame) {                             // made from the top down: a new child goes first in its container's

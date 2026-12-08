@@ -46,7 +46,8 @@ XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
 # (the .bss end), the WGL / app calls used, the menu library, Setup's category list (creation, descriptor, callbacks
 # and their table, its lines), its message handler and app record, Oppo's UP/DOWN row handling and the box reset,
 # the Playback page and Auto Play list (reused), the bar moves, the nanosleep PLT entry and x_thread_delay,
-# c_wgl_create_widget, the XMOS firmware query and its ioctl wrapper, the player's timers (create, start, stop,
+# c_wgl_create_widget, the XMOS firmware query and its ioctl wrapper (and, for the UDP-203, g_model's writer and Setup's own
+# model test before that query), the player's timers (create, start, stop,
 # the thread's callback call), c_wgl_get_state and the application manager's "app on top"; for the Home tile: Oppo's
 # Home LEFT / RIGHT and its key proc, layout, animations, images by column and reset, the local tiles' proc, the tile
 # image / text updates, c_wgl_do_cmd's message, the text / icon procs, image templates from a PNG, a tile's OK and
@@ -180,7 +181,8 @@ FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea
 0xa4c12c:56:737cde7d949e2d722a0a96f6a8d78541 0xa4cce8:168:fbdd7c678eac2f5e27ca2a124c580fe0
 0xa4caac:204:4c9bab94c5f18d8dabb2fc0fe52ae4a5 0xa4d7ac:108:b0f4ce9b016cbbe05b874bc77790d7d8
 0xa4bc94:424:3670b20d5a0ea81185ca42521870a091 0x7a0f00:196:fb09a5c5ad6bad68b65f2a9393faa516
-0xb633d0:36:cb4df1c32864e27a37c158efeb23f5e8"
+0xb633d0:36:cb4df1c32864e27a37c158efeb23f5e8 0x7d6424:138:5e7f26f32c198a448b133821fc7e3c28
+0x8579b6:38:54aff9409e3df7a88a9b65b5d4b8a145 0x857bac:4:54a1102636d181b846b360b34d0dec11"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 case "$CMD" in

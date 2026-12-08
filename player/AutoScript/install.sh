@@ -1,6 +1,6 @@
 #!/bin/sh
 # OPPO UDP-205 USB DAC 7.1 player patch - USB installer. Run by the player at start-up through AutoScript.TSS (USB stick
-# in the rear port, folder AutoScript at its root), on a jailbroken UDP-205.
+# in the rear port, folder AutoScript at its root), on a jailbroken UDP-205 (or UDP-203: see below).
 # Installs (or, if AutoScript/UNINSTALL exists, removes) the patch that gives channels 3-8 of the 7.1 DAC their volume
 # on the USB DAC input, which OPPO's driver mutes. It acts only with the multichannel XMOS firmware (version 3.x).
 #   /mnt/ubi_boot/oppo-dac71/   mchfix.sh (the patch), dac71.sh (applies it at every start), bdpprog (boot wrapper),
@@ -33,6 +33,14 @@
 #   - oppo-dv-mkv installed: in /mnt/ubi_boot/bdpprog.prev (oppo-dv-mkv's wrapper runs it; its updates keep it);
 #   - otherwise: in /mnt/ubi_boot/bdpprog (the jb_overlay boot script, if any, moves to oppo-dac71/bdpprog.next).
 # Result: oppo-dac71-result.txt at the root of the USB stick; details: oppo-dac71.log.
+# UDP-203 (unpublished, untried on one): the same firmware, program and driver as the UDP-205 (one "UDP20X" firmware,
+# one jailbreak; the model is a byte of the front panel's MCU), without the 7.1 board's ES9038PRO nor the XMOS USB
+# receiver. model.sh tells them apart (g_model 0x1342db8 in the player program, else the driver's own copy). On a
+# UDP-203, or when the model is not found (unknown: nothing of the UDP-205's own), the player is accepted on the
+# program's fingerprints (omenu.sh check or dlna.sh check) instead of mchfix.sh check, every file is installed (one
+# package for both) but mchfix.sh is never applied (dac71.sh and the Setup menu do the same); vidinfo, updates, the
+# Setup row and DLNA disc images as on a UDP-205. On a UDP-205 nothing changes. model.force next to server.conf (203
+# or 205) overrides the detection (kept in /mnt/ubi_boot/oppo-dac71).
 # 1.5.3: an unpublished test build (1.5.1, OMUSIC with omusic-app.on, stock now-playing with stock-nowplaying; neither
 # without its flag file), numbered above 1.5.1 so that update.sh does not replace it with the published one (1.5.3:
 # the stock now-playing hook finds the playback app's thread argument copy by the firmware's pointers; 1.5.4: OMUSIC's
@@ -78,12 +86,21 @@ R=${DAC71_RESULT:-/mnt/sda1/oppo-dac71-result.txt}
 U=${DAC71_UBI:-/mnt/ubi_boot}
 LAUNCHER=${DAC71_LAUNCHER:-/usr/local/bin/bdpprog}
 MCHFIX=${DAC71_MCHFIX:-sh $S/oppo-dac71/mchfix.sh}
+MODELSH=${DAC71_MODEL:-sh $S/oppo-dac71/model.sh}; OMENUCHK=${DAC71_OMENUCHK:-sh $S/oppo-dac71/omenu.sh check}
+DLNACHK=${DAC71_DLNACHK:-sh $S/oppo-dac71/dlna.sh check}
 D=$U/oppo-dac71
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
 exec >>$L 2>&1
 mkdir ${DAC71_LOCK:-/tmp/oppo-dac71.lock} 2>/dev/null || { echo "=== installer already run during this start"; exit 0; }
-echo "=== OPPO UDP-205 USB DAC 7.1 player patch $VERSION, $(date)"
-result(){ echo "OPPO UDP-205 USB DAC 7.1 player patch $VERSION: $*" > $R; echo "$*"; sync; }
+# the model (model.sh: 203, 205 or unknown; a forced one on the stick first, else the installed one's)
+[ -f $S/oppo-dac71/model.force ] && export MODEL_FORCE=$S/oppo-dac71/model.force || export MODEL_FORCE=$D/model.force
+if [ -e $S/UNINSTALL ]; then MS=$($MODELSH 2>&1 | sed -n 1p); else MS=$($MODELSH wait 60 2>&1 | sed -n 1p); fi
+MODEL=${MS%% *}; case "$MODEL" in 203|205) ;; *) MODEL=unknown;; esac
+case $MODEL in 205) NAME="OPPO UDP-205 USB DAC 7.1 player patch";; 203) NAME="OPPO UDP-203 player patch";;
+  *) NAME="OPPO UDP-203/205 player patch";; esac
+echo "=== $NAME $VERSION, $(date)"
+echo "model: ${MS:-unknown (no model.sh)}"
+result(){ echo "$NAME $VERSION: $*" > $R; echo "$*"; sync; }
 fail(){ result "NOT INSTALLED - $*. Nothing was changed."; exit 1; }
 wrap(){ grep -q "oppo-dac71 boot wrapper" "$1" 2>/dev/null; }
 dvmkv(){ grep -q "oppo-dv-mkv boot wrapper" "$1" 2>/dev/null; }
@@ -119,13 +136,22 @@ if [ -e $S/UNINSTALL ]; then
   exit 0
 fi
 
-C=$($MCHFIX check 2>&1)
-echo "player check: $C"
-case "$C" in compatible*) ;; *) fail "player firmware not supported ($C); the patch needs OPPO's last UDP-205 firmware (65-0131)";; esac
+if [ $MODEL = 205 ]; then
+  C=$($MCHFIX check 2>&1)
+  echo "player check: $C"
+  case "$C" in compatible*) ;; *) fail "player firmware not supported ($C); the patch needs OPPO's last UDP-205 firmware (65-0131)";; esac
+else
+  # UDP-203 or unknown: the player program, by its fingerprints (the Setup row's, else the DLNA hook's), not the
+  # UDP-205's audio driver
+  if C=$($OMENUCHK 2>&1); then echo "player check: menu: $C"
+  elif C2=$($DLNACHK 2>&1); then echo "player check: menu: $C; DLNA disc images: $C2"
+  else fail "player firmware not supported (menu: $C; DLNA disc images: $C2); the patch needs OPPO's last firmware (65-0131), jailbroken"; fi
+fi
 
 # files first, the boot hook last
 mkdir -p $D || fail "cannot create $D"
-for f in mchfix.sh dac71.sh bdpprog vidinfo update.sh omenu.sh omload.bin omenu.bin tile.png dlna.sh omdlna.bin dlnaiso LICENSE-oppo-dv-mkv; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
+for f in mchfix.sh dac71.sh bdpprog vidinfo update.sh omenu.sh omload.bin omenu.bin tile.png dlna.sh omdlna.bin dlnaiso LICENSE-oppo-dv-mkv model.sh; do put $S/oppo-dac71/$f $D/$f || fail "cannot write $D/$f"; done
+[ -f $S/oppo-dac71/model.force ] && cp $S/oppo-dac71/model.force $D/model.force && echo "model forced: $(tr -cd '0-9' < $D/model.force)"
 # the server it updates from, OPPO USB Music or Emby.Oppo (written by the app: its USB stick, or its install over SSH)
 if [ -f $S/oppo-dac71/server.conf ]; then cp $S/oppo-dac71/server.conf $D/server.conf.tmp && mv $D/server.conf.tmp $D/server.conf && echo "updates from: $(sed -n 's/^SERVER=//p' $D/server.conf)"; fi
 # which app installed the patch (app=music: OPPO USB Music, app=dac: OPPO DAC 7.1), for the Setup menu's name: written
@@ -154,14 +180,16 @@ else
 fi
 echo "boot: $HOW"
 if [ "$SRCAPP" = emby ]; then echo "patch now: not applied (app=emby: vidinfo only)"; CH="vidinfo only, for Emby.Oppo: nothing changes on the player's screen or sound; it updates itself from Emby at every start"
+elif [ $MODEL = 203 ]; then echo "patch now: not applied (UDP-203: no 7.1 ES9038PRO, no USB DAC input)"; CH="UDP-203: vidinfo, updates, the Setup row and DLNA disc images; nothing changes on the sound"
+elif [ $MODEL != 205 ]; then echo "patch now: not applied (model not found: $MS)"; CH="The player model was not found: channels 3-8 are not touched (model.force with 205 next to server.conf, on a UDP-205)"
 elif [ -e $D/mch.off ]; then echo "patch now: off (mch.off, set in the player's Setup menu)"; CH="Channels 3-8 stay off (set in Setup > OPPO Music)"
 else echo "patch now: $(sh $D/mchfix.sh on 2>&1)"; CH="Channels 3-8 are on now and at every start"; fi
 if [ -n "$(pids "*/vidinfo serve " vidinfo)" ]; then echo "vidinfo: one already runs, left alone"
 elif [ ! -e $D/vidinfo.off ]; then $D/vidinfo serve -p 8436 </dev/null >/tmp/vidinfo-dac71.log 2>&1 & echo "vidinfo: started now (port 8436)"; fi
 # the patch's row in the Setup menu: loaded by dac71.sh from the next start (a menu loaded now stays as it is); its
-# name: menu.conf's label, else OPPO Music (app=music) or USB DAC 7.1
+# name: menu.conf's label, else OPPO Music (app=music, or not a UDP-205: as omenu.c) or USB DAC 7.1
 label(){ l=$(sed -n 's/^label=//p' $D/menu.conf 2>/dev/null | sed -n '$p' | tr -cd '\40-\176')
-  [ -n "$l" ] && { echo "$l"; return; }; grep -q '^app=music' $D/menu.conf 2>/dev/null && echo "OPPO Music" || echo "USB DAC 7.1"; }
+  [ -n "$l" ] && { echo "$l"; return; }; { [ $MODEL != 205 ] || grep -q '^app=music' $D/menu.conf 2>/dev/null; } && echo "OPPO Music" || echo "USB DAC 7.1"; }
 MENU=
 if [ -e $D/menu.off ]; then echo "menu: off (menu.off)"
 elif C=$(sh $D/omenu.sh check 2>&1); then echo "menu: $C, from the next start"; MENU=" Setup > $(label) from the next start."

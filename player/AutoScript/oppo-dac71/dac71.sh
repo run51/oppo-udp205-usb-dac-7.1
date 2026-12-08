@@ -14,6 +14,10 @@
 # waited for and its hook replaced (ours does the same, plus Seek, Stop and a disc pushed over another). Fail-safe:
 # dlna.pending counts the starts whose hook was written and that did not run 150 s after it; at 2, it is skipped for
 # one start (and the count starts again). Its log: /mnt/ubi_boot/oppo-dac71/dlna.log.
+# UDP-203 (unpublished, untried on one; install.sh): model.sh first (at most 120 s; its answer in $RUN/model when
+# sure); mchfix.sh only on a UDP-205, and there exactly as before (the wait for its driver check, then on / off). On a
+# UDP-203, or when the model stays unknown: no kernel patch and no wait for the UDP-205's audio driver, the rest as on a
+# UDP-205; the helper's "mch" / "restart" and menu.status's mch= say n/a.
 # Logs of the last start: /mnt/ubi_boot/oppo-dac71/last.log, menu.log; the helper's: /tmp/oppo-dac71/helper.log
 #   sh dac71.sh           at start (the boot wrapper)
 #   sh dac71.sh watch     the menu's helper: runs what the menu asks (/tmp/oppo-dac71/req.NNNNNN, one line each:
@@ -42,7 +46,12 @@ vidinfo_who(){
   echo stopped; }
 vidinfo_start(){ [ -x $D/vidinfo ] || return; $D/vidinfo serve -p 8436 </dev/null >/tmp/vidinfo-dac71.log 2>&1 & }
 vidinfo_stop(){ for p in $(vidinfo_pids $D/vidinfo); do kill $p; done; }
-mch_apply(){ if [ -e $D/mch.off ]; then sh $D/mchfix.sh off 2>&1; else sh $D/mchfix.sh on 2>&1; fi; }
+# the model: $RUN/model (written at start when model.sh is sure), else one look (kept when sure): 203 | 205 | unknown
+model(){ m=; [ -f $RUN/model ] && read m < $RUN/model; case "$m" in 203|205) echo $m; return;; esac
+  m=$(sh $D/model.sh 2>/dev/null | sed -n '1s/ .*//p'); case "$m" in 203|205) mkdir -p $RUN; echo $m > $RUN/model;; *) m=unknown;; esac
+  echo $m; }
+mch_na(){ m=$(model); [ $m = 205 ] && return 1; echo "n/a (UDP-$m)" | sed 's/UDP-unknown/model unknown/'; }
+mch_apply(){ mch_na && return; if [ -e $D/mch.off ]; then sh $D/mchfix.sh off 2>&1; else sh $D/mchfix.sh on 2>&1; fi; }
 clean(){ tr -cd '\40-\176' | cut -c1-46; }   # what the menu can show: printable ASCII, one value
 
 # ---- the TV page's data ------------------------------------------------------------------------------------------------
@@ -257,7 +266,7 @@ upd_code(){ l=$(sed -n '$p' $D/update.log 2>/dev/null | cut -c21-)
   *) echo failed;;
   esac; }
 status(){
-  m=$(sh $D/mchfix.sh status 2>&1 | sed -n 1p | clean)
+  m=$( { mch_na || sh $D/mchfix.sh status 2>&1; } | sed -n 1p | clean)
   if running_update; then u=running; else u=$(upd_code | clean); fi
   { echo "seq=$SEQ"; echo "mch=$m"; echo "vidinfo=$(vidinfo_who)"; echo "update=$u"; echo "restart=$RESTART"; } \
     > $RUN/menu.status.tmp && mv -f $RUN/menu.status.tmp $RUN/menu.status; }
@@ -273,7 +282,7 @@ handle(){ case "$1" in
   tv\ *) set -- $1; shift; tv "$@";;
   restart) m=$(mch_apply | sed -n 1p); vidinfo_stop; sleep 1
            [ ! -e $D/vidinfo.off ] && [ "$(vidinfo_who)" = stopped ] && { vidinfo_start; sleep 1; }
-           case "$m" in on*|off*|already*) RESTART=ok;; *) RESTART=failed;; esac
+           case "$m" in on*|off*|already*|n/a*) RESTART=ok;; *) RESTART=failed;; esac
            echo "restart: $RESTART (channels 3-8 $m, vidinfo $(vidinfo_who))";;
   *) echo "unknown request: $1";;
   esac; }
@@ -326,13 +335,19 @@ menu(){
 }
 {
   echo "start $(date), uptime $(cut -d' ' -f1 /proc/uptime)s"
-  n=0
-  until sh $D/mchfix.sh check >/dev/null 2>&1; do
-    n=$((n+1)); [ $n -gt 180 ] && { echo "player driver not ready after 180 s: $(sh $D/mchfix.sh check 2>&1)"; exit 1; }
-    sleep 1
-  done
-  sleep 5
-  if [ -e $D/mch.off ]; then echo "mchfix: off (mch.off)"; else echo "mchfix: $(sh $D/mchfix.sh on 2>&1)"; fi
+  mkdir -p $RUN; rm -f $RUN/model
+  if [ -f $D/model.sh ]; then MS=$(sh $D/model.sh wait ${DAC71_MODEL_WAIT:-120} 2>&1 | sed -n 1p); else MS="unknown (no model.sh)"; fi
+  MODEL=${MS%% *}; echo "model: $MS"
+  case "$MODEL" in 203|205) echo $MODEL > $RUN/model;; *) MODEL=unknown;; esac
+  if [ $MODEL = 205 ]; then
+    n=0
+    until sh $D/mchfix.sh check >/dev/null 2>&1; do
+      n=$((n+1)); [ $n -gt 180 ] && { echo "player driver not ready after 180 s: $(sh $D/mchfix.sh check 2>&1)"; exit 1; }
+      sleep 1
+    done
+    sleep 5
+    if [ -e $D/mch.off ]; then echo "mchfix: off (mch.off)"; else echo "mchfix: $(sh $D/mchfix.sh on 2>&1)"; fi
+  else echo "mchfix: not applied ($(mch_na))"; fi
   if [ ! -x $D/vidinfo ] || [ -e $D/vidinfo.off ]; then echo "vidinfo: off"
   elif [ "$(vidinfo_who)" != stopped ]; then echo "vidinfo: already running ($(vidinfo_who)), not started"
   else vidinfo_start; echo "vidinfo: started (port 8436)"
