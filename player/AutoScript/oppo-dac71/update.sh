@@ -50,6 +50,8 @@ curl -s -m 180 -o $T/patch.tar.gz "$SERVER/api/oppo-patch/bundle.tar.gz" || fail
 (cd $T && gunzip -c patch.tar.gz | tar -xf -) && [ -f $T/AutoScript/install.sh ] || fail "not a player patch"
 cp $D/server.conf $T/AutoScript/oppo-dac71/server.conf
 [ -f $D/menu.conf ] && cp $D/menu.conf $T/AutoScript/oppo-dac71/menu.conf   # the app that installed the patch
+# the Emby tile's option as installed: kept, never added nor removed by an update
+if [ -f $D/emby.conf ]; then cp $D/emby.conf $T/AutoScript/oppo-dac71/emby.conf; else rm -f $T/AutoScript/oppo-dac71/emby.conf; fi
 # (the flag files the menu or the app set, menu.off, mch.off…, stay in $D: the installer never removes them, except
 # menu.off and mch.off when another app takes over from app=emby, which an update never is)
 DAC71_SRC=$T/AutoScript DAC71_LOG=$D/update.log DAC71_RESULT=$T/result.txt DAC71_LOCK=$T/lock sh $T/AutoScript/install.sh

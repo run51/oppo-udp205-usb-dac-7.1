@@ -124,7 +124,7 @@ static void test_bootmsg(void)
 {
     u16 d[96];
     struct mconf c;
-    struct bmwords en = { T_BM_ROW[0], T_BM_TILE[0], T_BM_ERR[0] }, fr = { T_BM_ROW[2], T_BM_TILE[2], T_BM_ERR[2] };
+    struct bmwords en = { T_BM_ROW[0], T_BM_TILE[0], T_BM_ERR[0], T_BM_FAV[0] }, fr = { T_BM_ROW[2], T_BM_TILE[2], T_BM_ERR[2], T_BM_FAV[2] };
     // line 1: the installing app's name (menu.conf), " · patch " and the version file's
     parse_menuconf("app=music\n", &c);
     bm_line1(d, 48, &c, "1.5.1", T_CAT_MUSIC[0], T_CAT_DAC[0], T_BM_PATCH[0]); CHECK(weq(d, "OPPO Music · patch 1.5.1"));
@@ -139,18 +139,26 @@ static void test_bootmsg(void)
     bm_line1(d, 48, &c, "123456789012345", T_CAT_MUSIC[0], T_CAT_DAC[0], T_BM_PATCH[0]);
     CHECK(wlen(d) == 47);                                            // the longest label and version: cut, never over
     // line 2: only what failed
-    CHECK(!bm_line2(d, 96, 2, 0, 2, 0, &en) && d[0] == 0);
-    CHECK(!bm_line2(d, 96, 1, -5, 0, 0, &en) && d[0] == 0);           // waiting for Setup's thread, no tile: fine
-    CHECK(bm_line2(d, 96, 2, -50, 3, -13, &en) && weq(d, "tile unavailable (error -13)"));   // a layout error: not shown
-    CHECK(bm_line2(d, 96, 3, -7, 2, 0, &fr) && weq(d, "menu Setup indisponible (erreur -7)"));
-    CHECK(bm_line2(d, 96, 3, -214, 3, -320, &fr) &&
+    CHECK(!bm_line2(d, 96, 2, 0, 2, 0, 0, 0, &en) && d[0] == 0);
+    CHECK(!bm_line2(d, 96, 1, -5, 0, 0, 0, 0, &en) && d[0] == 0);           // waiting for Setup's thread, no tile: fine
+    CHECK(bm_line2(d, 96, 2, -50, 3, -13, 0, 0, &en) && weq(d, "tile unavailable (error -13)"));   // a layout error: not shown
+    CHECK(bm_line2(d, 96, 3, -7, 2, 0, 0, 0, &fr) && weq(d, "menu Setup indisponible (erreur -7)"));
+    CHECK(bm_line2(d, 96, 3, -214, 3, -320, 0, 0, &fr) &&
           weq(d, "menu Setup indisponible (erreur -214) · tuile indisponible (erreur -320)"));
-    CHECK(bm_line2(d, 96, 3, 7, 0, 0, &en) && weq(d, "Setup row unavailable (error 7)"));
+    CHECK(bm_line2(d, 96, 3, 7, 0, 0, 0, 0, &en) && weq(d, "Setup row unavailable (error 7)"));
+    // the Emby tile (Favourites replaced): its failure on line 2, after the others; on or not wanted: nothing
+    CHECK(!bm_line2(d, 96, 2, 0, 2, 0, 2, 0, &en) && !bm_line2(d, 96, 2, 0, 0, 0, 1, 0, &en));
+    CHECK(bm_line2(d, 96, 2, 0, 0, 0, 3, -33, &en) && weq(d, "Emby tile unavailable (error -33)"));
+    CHECK(bm_line2(d, 96, 2, 0, 3, -12, 3, -31, &fr) && weq(d, "tuile indisponible (erreur -12) · tuile Emby indisponible (erreur -31)"));
+    { struct bmwords o = { T_BM_ROW[0], T_BM_TILE[0], T_BM_ERR[0], 0 };   // no word for it: as the tile's
+      CHECK(bm_line2(d, 96, 2, 0, 0, 0, 3, -35, &o) && weq(d, "tile unavailable (error -35)")); }
     for (int l = 0; l < NLANG; l++) {
         CHECK(T_BM_PATCH[l] && T_BM_ROW[l] && T_BM_TILE[l] && T_BM_ERR[l]);
-        struct bmwords w = { T_BM_ROW[l], T_BM_TILE[l], T_BM_ERR[l] };
-        bm_line2(d, 96, 3, -399, 3, -399, &w); CHECK(wlen(d) <= 76);   // both, 3-digit errors: one line of the box
-        bm_line2(d, 96, 3, -2147483647 - 1, 3, -2147483647 - 1, &w); CHECK(wlen(d) <= 95);   // never over the buffer
+        struct bmwords w = { T_BM_ROW[l], T_BM_TILE[l], T_BM_ERR[l], T_BM_FAV[l] };
+        bm_line2(d, 96, 3, -399, 3, -399, 0, 0, &w); CHECK(wlen(d) <= 76);   // both, 3-digit errors: one line of the box
+        bm_line2(d, 96, 3, -2147483647 - 1, 3, -2147483647 - 1, 0, 0, &w); CHECK(wlen(d) <= 95);   // never over the buffer
+        bm_line2(d, 96, 3, -2147483647 - 1, 3, -2147483647 - 1, 3, -2147483647 - 1, &w); CHECK(wlen(d) <= 95);   // all three
+        CHECK(T_BM_FAV[l] != 0);
     }
     // the ticks (media centre's thread)
     struct bmact a;
@@ -1364,9 +1372,86 @@ static void test_spectrum_pitch(void)
         parse_scene("spectrum 80 560 1760 260 48 112233 2 8", &s2); CHECK(sp_change(&sc.spec, &s2.spec) == SPC_COLOUR);
     }
 }
+// the Emby tile (emby.conf): the option, fav_wanted beside tile_wanted, the page's source (route, "tv on", scene.txt's
+// source, Setup's resume), the icon file
+static void test_emby(void)
+{
+    char u[96];
+    CHECK(parse_embyconf("EMBY=http://nas:8096/emby/Oppo/Patch\n", u, sizeof(u)) && !strcmp(u, "http://nas:8096/emby/Oppo/Patch"));
+    CHECK(parse_embyconf("# Emby.Oppo\r\nEMBY=http://192.0.2.7:8096/emby/Oppo/Patch  \r\n", u, sizeof(u)) && !strcmp(u, "http://192.0.2.7:8096/emby/Oppo/Patch"));
+    CHECK(parse_embyconf("EMBY=http://[fd00::1]:8096\n", u, sizeof(u)));
+    CHECK(!parse_embyconf("", u, sizeof(u)) && u[0] == 0);                     // an empty emby.conf: no URL
+    CHECK(!parse_embyconf("EMBY=\n", u, sizeof(u)) && u[0] == 0);
+    CHECK(!parse_embyconf("EMBY=nas:8096\n", u, sizeof(u)) && u[0] == 0);      // not http://
+    CHECK(!parse_embyconf("EMBY=https://nas:8096\n", u, sizeof(u)));            // (the player's curl: http only)
+    CHECK(!parse_embyconf("EMBY=http://\n", u, sizeof(u)) && !parse_embyconf("EMBY=http:///emby\n", u, sizeof(u)));
+    CHECK(!parse_embyconf("EMBY=http://nas :8096\n", u, sizeof(u)) && u[0] == 0);   // a space inside
+    CHECK(!parse_embyconf("SERVER=http://nas:8096\n", u, sizeof(u)));          // server.conf's key is not the option
+    CHECK(parse_embyconf("EMBY=http://old\nEMBY=http://new:8096\n", u, sizeof(u)) && !strcmp(u, "http://new:8096"));   // the last line
+    // fav_wanted: the file and a usable URL, whatever menu.conf and tile.off say; tile_wanted unchanged by it
+    CHECK(fav_wanted(1, 1) && !fav_wanted(1, 0) && !fav_wanted(0, 0) && !fav_wanted(0, 1));
+    struct mconf c;
+    static const char *const apps[] = { "app=music\n", "app=dac\n", "app=emby\n", "" };
+    for (int a = 0; a < 4; a++) for (int off = 0; off < 2; off++) for (int there = 0; there < 2; there++) {
+        parse_menuconf(apps[a], &c);
+        int ok = parse_embyconf(there ? "EMBY=http://nas:8096/emby/Oppo/Patch\n" : "", u, sizeof(u));
+        CHECK(tile_wanted(&c, off) == (a == 0 && !off));                       // tile 8: app=music, no tile.off
+        CHECK(fav_wanted(there, ok) == there);                                 // the Emby tile: emby.conf only
+    }
+    // the route: Emby never switches the input (UDP-205 or UDP-203, on the USB input or not); OPPO Music as before
+    for (int m = 0; m < 2; m++) for (int usb = 0; usb < 2; usb++) for (int is205 = 0; is205 < 2; is205++) {
+        CHECK(src_route(SRC_EMBY, m, usb, is205) == TR_NONE);
+        CHECK(src_route(SRC_MUSIC, m, usb, is205) == tile_route(m, usb, is205));
+    }
+    // "tv on": OPPO Music's request as before 1.7 (the helper's tests unchanged), " emby" after the language for Emby
+    char a[12];
+    tv_on_arg(a, 1, SRC_MUSIC); CHECK(!strcmp(a, "fr"));
+    tv_on_arg(a, 0, SRC_MUSIC); CHECK(!strcmp(a, "en"));
+    tv_on_arg(a, 1, SRC_EMBY); CHECK(!strcmp(a, "fr emby"));
+    tv_on_arg(a, 0, SRC_EMBY); CHECK(!strcmp(a, "en emby"));
+    // scene.txt's source: no "src" line = OPPO Music (its scenes as they are); "src emby" only for the Emby page
+    CHECK(scene_src_ok("scene s1-0001\ntxt 0 ...\n", SRC_MUSIC) && !scene_src_ok("scene s1-0001\n", SRC_EMBY));
+    CHECK(scene_src_ok("src emby\nscene e-1\n", SRC_EMBY) && !scene_src_ok("src emby\nscene e-1\n", SRC_MUSIC));
+    CHECK(scene_src_ok("src emby", SRC_EMBY) && scene_src_ok("src emby\r\n", SRC_EMBY));
+    CHECK(!scene_src_ok("src embyx\n", SRC_EMBY) && scene_src_ok("src music\n", SRC_MUSIC) && !scene_src_ok("src other\n", SRC_EMBY));
+    CHECK(scene_src_ok("", SRC_MUSIC) && !scene_src_ok("", SRC_EMBY));    // no file yet: nothing of Emby's
+    struct scene *sc = malloc(sizeof(*sc));                                // the "src" line is not a scene line
+    parse_scene("src emby\nscene e-7\nfocus x\n", sc); CHECK(!strcmp(sc->seq, "e-7") && !strcmp(sc->focus, "x"));
+    free(sc);
+    // Setup's resume: OPPO Music's paths only with app=music (as before); the Emby tile's OK whatever the app
+    for (int m = 0; m < 2; m++) for (u32 w = 0; w < 2; w++) for (u32 r = 0; r < 2; r++) for (int usb = 0; usb < 2; usb++) {
+        CHECK(page_due(m, SRC_MUSIC, w, r, usb) == (m && (w || r || usb)));
+        CHECK(page_due(m, SRC_EMBY, w, r, usb) == ((m && (w || r || usb)) || w));
+    }
+    CHECK(!page_due(0, SRC_EMBY, 0, 1, 1));                                // Emby-only: no reopen, no USB input page
+    // fav_install's checks: all pass -> 0 (then it writes); any one off -> its error, before any write (Favourites
+    // left as OPPO made it)
+    struct favw g = { 0x10458, 0x3c6, 0x7000, 0x10458, 0xa02a69, 0x10d3c, 0x7100, 0x6448f4, 0x7000,
+                      0x10d5c, 0x7200, 0x64cab4, 0x7000, 0x9000, 0x9100, 0x1042c, 1 }, f;
+    CHECK(fav_check(&g) == 0);
+    f = g; f.num = 0; CHECK(fav_check(&f) == -31);
+    f = g; f.type = 0x3c4; CHECK(fav_check(&f) == -31);
+    f = g; f.on = 0; CHECK(fav_check(&f) == -31);
+    f = g; f.col6 = 0x1045c; CHECK(fav_check(&f) == -32);                   // column 6 not Favourites' tile
+    f = g; f.proc = 0x12345679; CHECK(fav_check(&f) == -32);                // its proc wrapped by someone else
+    f = g; f.iproc = 0x64cab4; CHECK(fav_check(&f) == -33);
+    f = g; f.ipar = 0x7001; CHECK(fav_check(&f) == -33);                    // the icon not under the tile
+    f = g; f.oi = 0; CHECK(fav_check(&f) == -33);
+    f = g; f.tproc = 0x6448f4; CHECK(fav_check(&f) == -34);
+    f = g; f.tpar = 0; CHECK(fav_check(&f) == -34);
+    f = g; f.slot = 0; CHECK(fav_check(&f) == -35);
+    f = g; f.net = 0; CHECK(fav_check(&f) == -35);                          // no fallback icon
+    f = g; f.frame = 0; CHECK(fav_check(&f) == -35);
+    f = g; f.setup_ok = 0; CHECK(fav_check(&f) == -37);
+    // tile-emby.png as mkicon.py writes it (the committed file): a 66 x 66 RGBA PNG as tile.png
+    static u8 b[20480];
+    i32 n = readbin("../AutoScript/oppo-dac71/tile-emby.png", b, sizeof(b));
+    CHECK(n > 45 && png_ok(b, (u32)n, 66, 66) && (u32)n <= sizeof(b));
+}
+
 int main(void)
 {
-    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_tile_route(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache(); test_omapp(); test_omhost(); test_np(); test_bootmsg(); test_spectrum(); test_spectrum_pitch();
+    test_strings(); test_status(); test_values(); test_files(); test_conf(); test_refresh(); test_tile_route(); test_mode(); test_tile(); test_input(); test_tv(); test_tvcache(); test_omapp(); test_omhost(); test_np(); test_bootmsg(); test_spectrum(); test_spectrum_pitch(); test_emby();
     printf("host tests: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

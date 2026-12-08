@@ -2,9 +2,9 @@
 # Builds the OPPO Music menu of the player patch into ../AutoScript/oppo-dac71/: omload.bin (loader stub, 0x1b0ec00)
 # and omenu.bin (the menu, 0x1b40000; .bss not included: the mapped region is zero); checks that tile.png (the Home
 # tile's icon) is mkicon.py's rendering of tile.svg (python3 -I mkicon.py tile.svg ../AutoScript/oppo-dac71/tile.png
-# makes it). Also builds and runs the host tests (test_host.c, tvtest.sh, nptest.sh, rptest.sh, dvtest.sh, cptest.sh,
-# modeltest.sh)
-# unless NOTEST=1. Then builds the DLNA disc images part (../dlna/build.sh: omdlna.bin, dlnaiso, and its tests).
+# makes it), and tile-emby.png (the Emby tile's) that of tile-emby.svg. Also builds and runs the host tests
+# (test_host.c, tvtest.sh, nptest.sh, rptest.sh, dvtest.sh, cptest.sh, modeltest.sh, embytest.sh) unless NOTEST=1.
+# Then builds the DLNA disc images part (../dlna/build.sh: omdlna.bin, dlnaiso, and its tests).
 # Toolchain: Zig 0.14.1 (clang 19 + LLD 19.1.7, its bundled ld.lld and objcopy), e.g. from
 # https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz (SHA-256 24aeeec8af16c381934a6cd7d95c807a
 # 8cb2cf7df9fa40d359aa884195c4716c, minisign key RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U).
@@ -29,8 +29,12 @@ done
 if command -v python3 >/dev/null 2>&1; then
   python3 -I mkicon.py tile.svg build/tile.png
   cmp -s build/tile.png $OUT/tile.png || { echo "tile.png differs from mkicon.py's rendering of tile.svg"; exit 1; }
+  # the Emby tile's icon (emby.conf: Favourites replaced), tile-emby.svg: a neutral drawing, not Emby's logo
+  python3 -I mkicon.py tile-emby.svg build/tile-emby.png
+  cmp -s build/tile-emby.png $OUT/tile-emby.png || { echo "tile-emby.png differs from mkicon.py's rendering of tile-emby.svg"; exit 1; }
 fi
 echo "tile.png: $(wc -c < $OUT/tile.png) bytes, md5 $(md5sum < $OUT/tile.png | cut -d' ' -f1)"
+echo "tile-emby.png: $(wc -c < $OUT/tile-emby.png) bytes, md5 $(md5sum < $OUT/tile-emby.png | cut -d' ' -f1)"
 if [ -z "$NOTEST" ]; then
   $Z cc -std=c11 -O1 -g -Wall -Wextra -Wno-unused-function -o build/test_host test_host.c
   ./build/test_host
@@ -43,6 +47,8 @@ if [ -z "$NOTEST" ]; then
   sh cptest.sh | sed -n '$p'
   # the UDP-203 port: model.sh, and install.sh / dac71.sh / update.sh on a fake UDP-203, UDP-205 (as patch 1.6.0)
   sh modeltest.sh | sed -n '$p'
+  # the Emby tile's option file (emby.conf) through install.sh, update.sh and UNINSTALL
+  sh embytest.sh | sed -n '$p'
 fi
 # the DLNA disc images part (player/dlna: the hook omdlna.bin, the server dlnaiso; derived from oppo-dv-mkv, MIT)
 ZIG=$Z sh ../dlna/build.sh

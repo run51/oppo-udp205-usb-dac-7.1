@@ -425,6 +425,73 @@ static int tile_route(int music, int on_usb, int is205)
     return is205 ? TR_SWITCH : TR_NOUSB;
 }
 
+// ---- the Emby tile: Favourites (column 6) replaced (omenu.c fav_install) ---------------------------------------------
+// emby.conf next to menu.conf: EMBY=http://host[:port][/path] (Emby.Oppo: http://host:8096/emby/Oppo/Patch, the route
+// its /api/tv/... page would hang from). Its presence asks for the tile; a file without a usable URL (not http://, no
+// host) is as no file: Favourites stays as OPPO made it, nothing written on column 6. Neither tile.off nor menu.conf's
+// app= matters: OPPO Music keeps its own tile 8, an Emby-only player (app=emby with emby.conf, install.sh) has this one.
+static int parse_embyconf(const char *buf, char *url, u32 n)   // 1: a usable URL in url (spaces at its end cut)
+{
+    if (!kv(buf, "EMBY", url, n)) return 0;
+    u32 k = slen(url);
+    while (k && url[k - 1] == ' ') url[--k] = 0;
+    char c = spre(url, "http://") ? url[7] : 0;
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '[')) { url[0] = 0; return 0; }
+    for (const char *p = url; *p; p++) if (*p == ' ') { url[0] = 0; return 0; }
+    return 1;
+}
+static int fav_wanted(int conf_there, int url_ok) { return conf_there && url_ok; }
+// fav_install's checks, all before its first write (one fails: nothing written, Favourites stays OPPO's), on what it
+// read: the tile mc+0x458 (handle, type, object, COLS[6], its proc +0x74), its icon mc+0xd3c and text mc+0xd5c (handle,
+// object, proc, parent +0x44), the slots mc+0x204c (Favourites' icon) and mc+0x2068 (Network's: the fallback), the
+// bottom frame mc+0x42c, Setup's record +0xcc (OPPO's resume or ours already)
+struct favw { u32 num, type, on, col6, proc, icon, oi, iproc, ipar, text, ot, tproc, tpar, slot, net, frame, setup_ok; };
+#define FAV_TILE_PROC 0x00a02a69u
+#define FAV_ICON_PROC 0x006448f4u
+#define FAV_TEXT_PROC 0x0064cab4u
+static i32 fav_check(const struct favw *f)
+{
+    if (!f->num || f->type != 0x3c6 || !f->on) return -31;
+    if (f->col6 != f->num || f->proc != FAV_TILE_PROC) return -32;
+    if (!f->icon || !f->oi || f->iproc != FAV_ICON_PROC || f->ipar != f->on) return -33;
+    if (!f->text || !f->ot || f->tproc != FAV_TEXT_PROC || f->tpar != f->on) return -34;
+    if (!f->slot || !f->net || !f->frame) return -35;
+    if (!f->setup_ok) return -37;
+    return 0;
+}
+// The page's source: which server the TV page shows. The tile 8, Setup's "Now Playing" row and every path of OPPO USB
+// Music's own (its "reopen", the USB audio input's SETUP, OMUSIC's watch) take OPPO Music (server.conf SERVER=); only
+// the Emby tile takes Emby (emby.conf EMBY=). One source per tile, no hub. The page asks the helper "tv on <lang>"
+// for OPPO Music as before, "tv on <lang> emby" for Emby; the helper polls that source's server and writes "src emby"
+// as scene.txt's first line for it; the page applies only a scene of its own source (none = OPPO Music), and starts
+// blank (scene and image cache emptied) when its source changed since it was last shown.
+enum { SRC_MUSIC = 0, SRC_EMBY = 1 };
+static int src_route(u32 src, int music, int on_usb, int is205)   // the Emby tile never switches the input
+{
+    return src == SRC_EMBY ? TR_NONE : tile_route(music, on_usb, is205);
+}
+static void tv_on_arg(char *d, int fr, u32 src)  // "fr" / "en", " emby" after it for Emby
+{
+    const char *a = fr ? "fr" : "en", *b = src == SRC_EMBY ? " emby" : "";
+    u32 k = 0;
+    while (*a) d[k++] = *a++;
+    while (*b) d[k++] = *b++;
+    d[k] = 0;
+}
+static int scene_src_ok(const char *buf, u32 src)   // scene.txt is of that source (its "src" first line; none: music)
+{
+    if (!spre(buf, "src ")) return src == SRC_MUSIC;
+    const char *v = buf + 4;
+    int emby = spre(v, "emby") && (v[4] == '\n' || v[4] == '\r' || v[4] == 0 || v[4] == ' ');
+    return emby ? src == SRC_EMBY : src == SRC_MUSIC;
+}
+// Setup's resume: does the page come (its menu hidden at once)? OPPO Music's paths as before (app=music: a tile's OK,
+// the server's reopen, the USB audio input); the Emby tile's OK (want_row with the Emby source) whatever the app
+static int page_due(int music, u32 src, u32 want_row, u32 reopen, int on_usb)
+{
+    return (music && (want_row || reopen || on_usb)) || (want_row && src == SRC_EMBY);
+}
+
 // ---- the boot message (patch 1.5.1) ---------------------------------------------------------------------------------
 // At start-up, a short message in the middle of the Home menu for about 5 s: the patch is loaded. Line 1 the app that
 // installed it (menu.conf: its label=, else OPPO Music for app=music, USB DAC 7.1 otherwise) and the patch's version
@@ -451,14 +518,21 @@ static void bm_line1(u16 *d, u32 n, const struct mconf *c, const char *ver, cons
 }
 // line 2: what failed, "<what> (error <n>)", two joined by " · "; returns 0 (and d empty) when nothing did.
 // row: H.status (3 failed, H.err), tile: H.tile (3 failed, H.tile_err)
-struct bmwords { const u16 *row, *tile, *err; };     // "Setup row unavailable", "tile unavailable", " (error "
-static int bm_line2(u16 *d, u32 n, u32 row, i32 row_err, u32 tile, i32 tile_err, const struct bmwords *w)
+// fav: H.fav (3 failed, H.fav_err: the Emby tile, "Emby tile unavailable (error <n>)"; Favourites stayed)
+struct bmwords { const u16 *row, *tile, *err, *fav; };   // "Setup row unavailable", "tile unavailable", " (error ",
+                                                        // "Emby tile unavailable" (0: as "tile unavailable")
+static int bm_line2(u16 *d, u32 n, u32 row, i32 row_err, u32 tile, i32 tile_err, u32 fav, i32 fav_err,
+                    const struct bmwords *w)
 {
     d[0] = 0;
     if (row == 3) { wcat(d, n, w->row); wcat(d, n, w->err); ncat(d, n, row_err); acat(d, n, ")"); }
     if (tile == 3) {
         if (d[0]) wcat(d, n, u" · ");
         wcat(d, n, w->tile); wcat(d, n, w->err); ncat(d, n, tile_err); acat(d, n, ")");
+    }
+    if (fav == 3) {
+        if (d[0]) wcat(d, n, u" · ");
+        wcat(d, n, w->fav ? w->fav : w->tile); wcat(d, n, w->err); ncat(d, n, fav_err); acat(d, n, ")");
     }
     return d[0] != 0;
 }

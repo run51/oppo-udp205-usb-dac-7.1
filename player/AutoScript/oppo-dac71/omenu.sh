@@ -2,7 +2,8 @@
 # OPPO UDP-205 player patch: its own category in the player's Setup menu (RAM only), named after menu.conf
 # (app=music: "OPPO Music", installed by OPPO USB Music; app=dac or none: "USB DAC 7.1"; label=... overrides).
 # With app=music it also puts an 8th tile, "OPPO Music", on the Home menu (after Favourites; OK opens Setup on the
-# category), unless tile.off is there.
+# category), unless tile.off is there. With emby.conf (EMBY=<Emby.Oppo's URL>), the Favourites tile becomes "Emby"
+# (tile-emby.png; OK opens the TV page with the Emby server as its source); remove emby.conf for Favourites back.
 # With bootmsg.off absent (Setup row "Boot Message"), a short message in the middle of the Home menu at start-up
 # ("OPPO Music · patch <version>"), when the helper asks for it (dac71.sh, after oppo-dv-mkv's own boot message).
 # With omusic-app.on (off by default; for supervised tries), OPPO Music is also registered as an application of the
@@ -71,7 +72,8 @@ XT=$((0x1b80000)); XTLEN=$((0x10000)); DV=$UB/oppo-dv-mkv
 # handler and its literals, the AEE app thread's creation (x_app_start's argument, the AEE object, the OSAI thread
 # record, the argument copy, the thread entry: the copy found by pointers), the current media type, Roon's flag,
 # Roon's now-playing show / exit (the model) and the ID3V2 view functions they and the patch call, the id3 picture's
-# free and the allocator, the screen saver message, the front display command, the audio input's key procs
+# free and the allocator, the screen saver message, the front display command, the audio input's key procs; for the
+# Emby tile (emby.conf): Favourites' tile, icon and text as created, the highlight layer's update by column
 FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea707bb462c
 0x7384cc:4:8f8864c066528789a4678b5e9b1c5cc9 0x7382f0:4:964b9281e740bbf5bb9145d1fc2dd711
 0x7383c8:4:9655881e40ea182bd58d3ab3532ed5fb 0x7384d0:4:0c13236aaac518a395f048427147d4cc
@@ -182,7 +184,10 @@ FPS="0x0:308:25dfb6e6070502fd48422003cf5ea5f3 0x738230:4:24b4a87b14675a54d0a4aea
 0xa4caac:204:4c9bab94c5f18d8dabb2fc0fe52ae4a5 0xa4d7ac:108:b0f4ce9b016cbbe05b874bc77790d7d8
 0xa4bc94:424:3670b20d5a0ea81185ca42521870a091 0x7a0f00:196:fb09a5c5ad6bad68b65f2a9393faa516
 0xb633d0:36:cb4df1c32864e27a37c158efeb23f5e8 0x7d6424:138:5e7f26f32c198a448b133821fc7e3c28
-0x8579b6:38:54aff9409e3df7a88a9b65b5d4b8a145 0x857bac:4:54a1102636d181b846b360b34d0dec11"
+0x8579b6:38:54aff9409e3df7a88a9b65b5d4b8a145 0x857bac:4:54a1102636d181b846b360b34d0dec11
+0x9657de:300:57e1d2ddb9c096c4a77a2aa2f9a44641 0x965980:12:a93c5418acd7d26f328854c2492e86f2
+0x962474:160:fd5cc30a14bf030acc3eac15b21943c0 0x97ec4:440:d0dbcc8320b19e1250c22c74786ade1b
+0xa00aa4:1424:ea85221f7cc5e9093fbee4bc6ffacfa5"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 case "$CMD" in
@@ -384,7 +389,13 @@ mvst(){ [ "$(rd32 $((XM + 4)))" -ge 26 ] || return 0; f=$(rd32 $((XM + 552)))
 # (version 27, +1180; patch 1.5.22: the scene's optional segment pitch) styles 1..3: the pitch, the slice, the gap
 # between slices and the rows (a half's in style 3), all px but rows
 sgst(){ [ "$(rd32 $((XM + 4)))" -ge 27 ] || return 0; s=$(rd32 $((XM + 1180))); p=$((s & 255)); g=$((s >> 8 & 255))
-  echo " pitch $p slice $((p - g)) gap $g rows $((s >> 16))"; }
+  echo " pitch $p slice $((p - g)) gap $g rows $((s >> 16))$(fvst)"; }
+# the Emby tile (version 28, +1184..+1200; emby.conf: Favourites replaced): 0 not wanted / 1 waiting / 2 on / 3 failed
+# (Favourites left as OPPO made it), its error (-31..-37 a check, -1 / -2 / -3xx the media centre's hook), OKs on it,
+# its icon (1 tile-emby.png, 2 OPPO's Network icon), the page's source as last shown (0 OPPO Music, 1 Emby)
+fvst(){ [ "$(rd32 $((XM + 4)))" -ge 28 ] || return 0
+  echo " emby $(rd32 $((XM + 1184))) err $(sgn $(rd32 $((XM + 1188)))) opens $(rd32 $((XM + 1192))) icon $(rd32 $((XM + 1196)))" \
+       "src $(rd32 $((XM + 1200)))"; }
 # its slow ticks (version 17, +572..+740; patch 1.5.11): ticks over 60 ms, waits (a tick more than 100 ms after a
 # quick one), the longest ms of each phase (spec clock cpaint read apply decode full other), then the last 16 records,
 # oldest first, as <ms since the page opened>:<phases, hex: 1 spec 2 clock 4 cpaint 8 read 10 apply 20 decode 40 full

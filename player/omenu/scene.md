@@ -25,6 +25,12 @@ Sample used by the host tests on both sides: `player/omenu/tvsample/scene.txt` a
   download time (ms), shown by `sh omenu.sh status` as `helper fetch <ms> get <n> dl <ms>`.
 - The page asks the helper for all this with request files (`tv on <lang>` every 10 s while open, `tv off`,
   `tv key <key> [<item>]`); the helper stops polling by itself 30 s after the last `tv on`.
+- Sources (the Emby tile, `emby.conf`, unpublished): the page opened from the Emby tile asks `tv on <lang> emby`;
+  the helper then polls `EMBY=` of `emby.conf` instead of `server.conf`'s `SERVER` (same routes: `$EMBY/api/tv/scene`,
+  `/key`, images), keeps the source in `tv/src`, and writes `src emby` as the first line of `scene.txt` (not sent by the
+  server). A source other than the last one: the poller is stopped and the tv folder emptied first. The page applies
+  only a `scene.txt` of its own source (no `src` line = OPPO Music) and starts blank when its source changed. The
+  reopen and now-playing pollers stay on `SERVER`.
 
 ## The page in OMUSIC (patch 1.5.5, flag file `omusic-app.on`)
 

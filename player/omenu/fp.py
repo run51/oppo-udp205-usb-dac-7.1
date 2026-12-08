@@ -226,6 +226,17 @@ PLACES = [
     (0x7de424, 0x8a, "model_read_from_mcu: g_model 0x1342db8 = MCU {0x0e, 3} answer byte 3, 0 on failure"),
     (0x85f9b6, 0x26, "setup_menu_06_select: (g_model & ~2) == 1 (ldr 0x85fbac, bic, cmp, bne), then bl i4GetXu216FwVersion"),
     (0x85fbac, 4, "its literal: g_model 0x1342db8"),
+    # the Emby tile (emby.conf: Favourites, column 6, replaced; omenu.c fav_install): the inline creation of the tiles
+    # mc+0x44c and mc+0x458 in _mc_widget_init 0x96ca20 (proc r8 = r7 = 0xa02a69 from 0x96d7e2, kept to 0x96d8f4; tile 6:
+    # rect 1603,45,1913,385 in sp+176, 0x3c6 / 0x601 under the strip mc+0x430, handle out to mc+0x458, blx
+    # c_wgl_create_widget at 0x96d906) and its literals (the proc, mc+0x44c, the view); Favourites' icon mc+0xd3c and
+    # text mc+0xd5c made under mc+0x458 (with their literals); the highlight layer's update by column (case 6: its icon
+    # mc+0xd1c from the slot mc+0x204c, the text osdmsg 0x6e7c)
+    (0x96d7de, 0x12c, "Home: tiles mc+0x44c / mc+0x458 created (proc 0xa02a69 in r8, tile 6 rect 1603..1913)"),
+    (0x96d980, 0xc, "their literals: 0xa02a69, 0x13e09d4 (mc+0x44c), the view 0x13e0588"),
+    (0x96a474, 0xa0, "Home: Favourites' icon mc+0xd3c (0x3c4 / 0x201) created under mc+0x458"),
+    (0x9fec4, 0x1b8, "Home: Favourites' text mc+0xd5c (0x3c5 / 0x401) created under mc+0x458"),
+    (0xa08aa4, 0x590, "_oppo_handle_before_slide_home_hlt: case 6 icon slot mc+0x204c, text 0x6e7c (with literals)"),
 ]
 
 # the model (model.sh, the UDP-203 port): g_model's writer, OPPO's own test of it, Setup's category list (built after

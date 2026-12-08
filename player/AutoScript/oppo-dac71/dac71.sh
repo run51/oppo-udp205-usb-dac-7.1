@@ -6,9 +6,9 @@
 # server (server.conf: OPPO USB Music or Emby.Oppo) for updates; then loads the patch's own row in the player's Setup
 # menu (omenu.sh; named OPPO Music or USB DAC 7.1 after menu.conf) unless menu.off is there, and runs the menu's
 # helper; then, unless bootmsg.off is there, asks the menu for its boot message (after oppo-dv-mkv's own one).
-# With menu.off (always with app=emby, Emby.Oppo's vidinfo-only install) nothing of the menu is loaded into
-# the player program: no Setup row, no Home tile, no TV page, no boot message, no helper; mch.off leaves channels 3-8
-# as OPPO has them.
+# With menu.off (always with app=emby, Emby.Oppo's vidinfo-only install, unless emby.conf asks for the Emby tile)
+# nothing of the menu is loaded into the player program: no Setup row, no Home tile, no TV page, no boot message, no
+# helper; mch.off leaves channels 3-8 as OPPO has them.
 # DLNA disc images (dlna.sh, patch 1.6.0; even with menu.off, unless dlna.off is there): ISO files and BDMV / VIDEO_TS
 # folders pushed over DLNA (Emby.Oppo) play as discs; when oppo-dv-mkv's own DLNA Disc Images is on, its boot step is
 # waited for and its hook replaced (ours does the same, plus Seek, Stop and a disc pushed over another). Fail-safe:
@@ -21,7 +21,7 @@
 # Logs of the last start: /mnt/ubi_boot/oppo-dac71/last.log, menu.log; the helper's: /tmp/oppo-dac71/helper.log
 #   sh dac71.sh           at start (the boot wrapper)
 #   sh dac71.sh watch     the menu's helper: runs what the menu asks (/tmp/oppo-dac71/req.NNNNNN, one line each:
-#                         status, mch, vidinfo, update, restart; tv on <fr|en>, tv off, tv key <key> [<item>]) and
+#                         status, mch, vidinfo, update, restart; tv on <fr|en> [emby], tv off, tv key <key> [<item>]) and
 #                         writes what it shows (/tmp/oppo-dac71/menu.status; the TV page's /tmp/oppo-dac71/tv/:
 #                         scene.txt and its images, player/omenu/scene.md); with the flag file stock-nowplaying, also
 #                         the stock now-playing page's data (/tmp/oppo-dac71/np/: np.txt, its cover; its keys);
@@ -62,10 +62,17 @@ clean(){ tr -cd '\40-\176' | cut -c1-46; }   # what the menu can show: printable
 # that are not there yet, up to 8 at a time (each to <file>.tmp, renamed when complete), all in $RUN/tv/. It stops by
 # itself 30 s after the last "tv on", or at once with "tv off". Keys: POST $SERVER/api/tv/key {"key": .., "item": ..,
 # "section": ..}. $RUN/tv/timing: the last new scene's fetch (ms), images downloaded, their download time (ms).
+# The page's source (the Emby tile, emby.conf): "tv on <lang> emby" polls EMBY= of emby.conf instead of server.conf's
+# SERVER (OPPO Music: "tv on <lang>"); $RUN/tv/src keeps it for the poller and "tv key". A source other than the last
+# one: the poller stopped, the last scene and its images deleted, then polling again. Its scenes get "src emby" as
+# their first line (the page applies only its own source's). The reopen and now-playing pollers stay on SERVER.
 TV=$RUN/tv
 up(){ cut -d. -f1 /proc/uptime; }
 ms(){ read u r < /proc/uptime; u=${u%.*}${u#*.}; while [ "${u#0}" != "$u" ]; do u=${u#0}; done; echo $(( ${u:-0} * 10 )); }
-tv_server(){ sed -n 's/^SERVER=//p' $D/server.conf 2>/dev/null | sed -n '$p' | tr -d '\r '; }
+tv_server(){  # $1 the source: emby (emby.conf EMBY=), else OPPO Music (server.conf SERVER=)
+  if [ "$1" = emby ]; then sed -n 's/^EMBY=//p' $D/emby.conf 2>/dev/null | sed -n '$p' | tr -d '\r '
+  else sed -n 's/^SERVER=//p' $D/server.conf 2>/dev/null | sed -n '$p' | tr -d '\r '; fi; }
+tv_src(){ [ "$(cat $TV/src 2>/dev/null)" = emby ] && echo emby || echo music; }
 tv_alive(){ a=$(cat $TV/alive 2>/dev/null); case "$a" in ''|*[!0-9]*) return 1;; esac; [ $(( $(up) - a )) -lt 30 ]; }
 tv_polling(){ [ -f $TV/poll.pid ] && kill -0 $(cat $TV/poll.pid) 2>/dev/null; }
 tv_reopen(){  # $1 a "reopen" token (digits): once per token the reopen flag (flag cleared after 45 s): the patch's
@@ -81,7 +88,7 @@ tv_fetch(){   # one scene: 0 new (written), 1 unchanged or failed
   v=$(sed -n 's/^scene //p' $TV/scene.txt 2>/dev/null | sed -n 1p | tr -cd 'A-Za-z0-9._-')
   c=$(curl -s -m 4 -o $TV/scene.new -w '%{http_code}' "$S/api/tv/scene?lang=$l&scene=$v") || return 1
   [ "$c" = 200 ] && [ -s $TV/scene.new ] || return 1
-  keep=" scene.txt scene.new scene.tmp alive lang poll.pid kick reopen.last timing "; get=
+  keep=" scene.txt scene.new scene.tmp alive lang poll.pid kick reopen.last timing src "; get=
   while read w f u rest; do
     [ "$w" = get ] || continue
     f=$(echo "$f" | tr -cd 'A-Za-z0-9._-'); [ -n "$f" ] || continue; keep="$keep$f "
@@ -91,7 +98,9 @@ tv_fetch(){   # one scene: 0 new (written), 1 unchanged or failed
 "
   done < $TV/scene.new
   for g in $TV/*; do n=${g##*/}; case "$keep" in *" $n "*) ;; *) rm -f "$g";; esac; done
-  mv -f $TV/scene.new $TV/scene.txt; t1=$(ms)
+  if [ "$src" = music ]; then mv -f $TV/scene.new $TV/scene.txt
+  else { echo "src $src"; cat $TV/scene.new; } > $TV/scene.tmp && mv -f $TV/scene.tmp $TV/scene.txt; rm -f $TV/scene.new; fi
+  t1=$(ms)
   # "reopen <token>": a playback the page started switched the player to its USB input, whose own screen closed the
   # page; the server sent the SETUP key: Setup opens the page instead of its menu (within 45 s), once per token
   tv_reopen "$(sed -n 's/^reopen //p' $TV/scene.txt | sed -n 1p | tr -cd '0-9')"
@@ -107,7 +116,7 @@ EOG
   echo "fetch $((t1 - t0)) get $n dl $(( $(ms) - t1 ))" > $TV/timing
   return 0; }
 tv_poll(){
-  S=$(tv_server); [ -n "$S" ] || return 0
+  src=$(tv_src); S=$(tv_server $src); [ -n "$S" ] || return 0
   while tv_alive; do
     l=$(cat $TV/lang 2>/dev/null); [ "$l" = fr ] || l=en
     tv_fetch
@@ -116,10 +125,16 @@ tv_poll(){
   done
   rm -f $TV/poll.pid; }
 tv(){ case "$1" in
-  on) mkdir -p $TV; up > $TV/alive; [ "$2" = fr ] && echo fr > $TV/lang || echo en > $TV/lang
+  on) mkdir -p $TV; [ "$3" = emby ] && n=emby || n=music
+      if [ "$n" != "$(tv_src)" ]; then   # another source: its own scene and images only
+        tv_polling && kill $(cat $TV/poll.pid); rm -f $TV/poll.pid
+        for g in $TV/*; do case "${g##*/}" in alive|lang|reopen.last) ;; *) rm -f "$g";; esac; done
+        echo $n > $TV/src
+      fi
+      up > $TV/alive; [ "$2" = fr ] && echo fr > $TV/lang || echo en > $TV/lang
       if tv_polling; then echo "tv: on"; else tv_poll </dev/null >/dev/null 2>&1 & echo $! > $TV/poll.pid; echo "tv: polling"; fi;;
   off) rm -f $TV/alive; tv_polling && kill $(cat $TV/poll.pid); rm -f $TV/poll.pid; echo "tv: off";;
-  key) S=$(tv_server); k=$(echo "$2" | tr -cd 'a-z'); i=$(echo "$3" | tr -cd 'A-Za-z0-9._-')
+  key) S=$(tv_server $(tv_src)); k=$(echo "$2" | tr -cd 'a-z'); i=$(echo "$3" | tr -cd 'A-Za-z0-9._-')
        sec=$(sed -n 's/^section //p' $TV/scene.txt 2>/dev/null | sed -n 1p | tr -cd 'A-Za-z0-9._-')
        [ -n "$S" ] && [ -n "$k" ] && ( curl -s -m 5 -X POST -H 'Content-Type: application/json' \
          -d "{\"key\":\"$k\",\"item\":\"$i\",\"section\":\"$sec\"}" "$S/api/tv/key" >/dev/null 2>&1; touch $TV/kick ) &

@@ -106,7 +106,7 @@ inst new $A/install.sh "205 program g_model 1" 0
 ok 'cmp -s $T/old/result $T/new/result' "UDP-205: the same result as 1.6.0 ($(cat $T/new/result))"
 ok '[ "$(grep -v "^model: " $T/new/log | grep -v "^===")" = "$(grep -v "^===" $T/old/log)" ]' "UDP-205: the same log as 1.6.0 but for the model line"
 ok 'grep -q "^=== OPPO UDP-205 USB DAC 7.1 player patch" $T/new/log && grep -q "^patch now: bdpdrv1 not at 0x7e8d3000" $T/new/log' "UDP-205: its name, mchfix.sh on run (the real one: no driver on the host)"
-ok '[ "$(cd $T/old/ubi && find . -type f ! -name model.sh | sort | xargs md5sum)" = "$(cd $T/new/ubi && find . -type f ! -name model.sh | sort | xargs md5sum)" ]' "UDP-205: the same files installed (from the same stick), model.sh more"
+ok '[ "$(cd $T/old/ubi && find . -type f ! -name model.sh ! -name tile-emby.png | sort | xargs md5sum)" = "$(cd $T/new/ubi && find . -type f ! -name model.sh ! -name tile-emby.png | sort | xargs md5sum)" ]' "UDP-205: the same files installed (from the same stick), model.sh and tile-emby.png more"
 ok '[ -f $T/new/ubi/oppo-dac71/model.sh ]' "model.sh installed"
 # UDP-205 whose driver check fails: refused as before
 sed -i 's/echo "compatible (off)"/echo "bdpdrv1 not at 0x7e8d3000 (unsupported firmware)"/' $T/new/mchfix

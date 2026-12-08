@@ -46,6 +46,11 @@ echo "== Home tile: media centre +d0 $(x $((r + 0xd0))) (OPPO 962f85), Setup +cc
      "tile 8 proc $(x $(($(obj $(w $((MC + 0x45c)))) + 0x74))) (OPPO a02a69), text proc $(x $(($(obj $(w $((MC + 0xd60)))) + 0x74))) (OPPO 64cab4)"
 echo "== Home tile: slots 2480/2484/2488 $(x $((MC + 0x2480))) $(x $((MC + 0x2484))) $(x $((MC + 0x2488))) (Music's 205c/2028: $(x $((MC + 0x205c))) $(x $((MC + 0x2028))))," \
      "LEFT/RIGHT $(x 0x950878) $(x 0x950920), column $(w 0x13f4718) window $(w 0x13f471c) position $(w 0x13f4720)"
+# the Emby tile (emby.conf): Favourites' tile mc+0x458 and text mc+0xd5c procs (ours once installed), its icon slot
+# mc+0x204c (ours, else Favourites'), Network's icon mc+0x2068 (the fallback), the helper's page source
+echo "== Emby tile: tile 6 proc $(x $(($(obj $(w $((MC + 0x458)))) + 0x74))) (OPPO a02a69), text proc" \
+     "$(x $(($(obj $(w $((MC + 0xd5c)))) + 0x74))) (OPPO 64cab4), slot 204c $(x $((MC + 0x204c))) (Network 2068: $(x $((MC + 0x2068))))," \
+     "page source $(cat $RUN/tv/src 2>/dev/null || echo music)"
 # the USB input's banner (the playback app's view 0x1348200): its top / bottom bars (+0x128 / +0x12c) and its root (+0x14),
 # 2 = shown (WGL flags +0xc, bit 1); the tile's OK hides the bars during the input switch: 2 again once Setup is over it
 PB=$((0x1348200)); vis(){ o=$(obj $(w $1)); echo $(( $(w $((o + 0xc))) & 2 )); }
@@ -123,7 +128,7 @@ echo "== stock now-playing: flag $( [ -f $D/stock-nowplaying ] && echo on || ech
      "$( [ "$PC" = - ] && echo - || x $((PC + 16))) (OPPO 8bd715), aud $(w 0x19afa74), roon $(b8 0x134e509)," \
      "want $( [ -f $RUN/np/want ] && echo yes || echo no ), np.txt $(sed -n 1p $RUN/np/np.txt 2>/dev/null)"
 echo "== files: $(cd $D && ls 2>/dev/null | tr '\n' ' ')"
-for f in menu.conf server.conf menu.pending tile.off bootmsg.off omusic-app.on stock-nowplaying; do [ -f $D/$f ] && echo "-- $f: $(tr '\n' ' ' < $D/$f)"; done
+for f in menu.conf server.conf emby.conf menu.pending tile.off bootmsg.off omusic-app.on stock-nowplaying; do [ -f $D/$f ] && echo "-- $f: $(tr '\n' ' ' < $D/$f)"; done
 echo "-- last.log:"; cat $D/last.log 2>/dev/null
 echo "-- menu.log:"; cat $D/menu.log 2>/dev/null
 echo "-- menu.status:"; cat $RUN/menu.status 2>/dev/null
