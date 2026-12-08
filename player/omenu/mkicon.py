@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Renders the OPPO Music Home tile icon (tile.svg) to the PNG the player shows: 66 x 66 RGBA, white strokes on
-# transparent, as OPPO's own Home icons (image_mediacenter.bin: 66 x 66 RGBA PNGs, white ~3 px outlines).
+# transparent, as OPPO's own Home icons (image_mediacenter.bin: 66 x 66 RGBA PNGs, white outlines: ~3.8 px for the Setup gear's
+# outer line, ~2.6 px for its inner rings, measured on a TV photo).
 # Only what tile.svg uses: <circle>, <path> with M/m L/l H/h V/v Z/z, stroke width, round caps and joins, no fill.
 # Coverage: exact distance to each stroke, 8 x 8 samples per pixel. Pixel data in stored deflate blocks (17.6 KB):
 # deterministic, the same SVG gives the same bytes whatever the zlib (only its CRC-32 and Adler-32 are used).
