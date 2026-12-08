@@ -491,44 +491,47 @@ static int page_due(int music, u32 src, u32 want_row, u32 reopen, int on_usb)
 {
     return (music && (want_row || reopen || on_usb)) || (want_row && src == SRC_EMBY);
 }
-// Back to the Emby page after a film (omenu.c fw_*; header version 29). A film started from the page is a DLNA push:
-// "playback" is resumed (_am_resume_app 0x7a8b78 pauses the page's host, Setup or OMUSIC, and pushes it on the AM's
-// stack); at the stop the playback app resumes "mediac" itself (its a_amb_resume_app("mediac"), map 04 §4) instead of
-// pausing itself (which would pop the host back), so the Home menu comes back on the Emby tile [seen on the
-// UDP-205, 08/12; the reason inferred]. A player timer
-// (FW_TICK_MS, memory reads only) follows the app on top once the page is open with the Emby source: the page -> a
-// playback (not on the USB audio input: that one is OPPO Music's) -> the Home menu; then, the Home menu settled and
-// still on the Emby tile, the media centre's thread does what the tile's OK does (tile_ok(SRC_EMBY)). Anything else on
-// the way ends the watch: the page left for the Home menu (RETURN, HOME, the server's exit) or another app with no
-// playback within FW_GRACE, the user already moved off the tile, Home's animations not over within FW_BUSY,
-// power-off. Setup or the screen saver over the film keep it (the film comes back under them). Every open of the page
-// arms it again. top: FWT_PAGE the host on top with the Emby page on, FWT_PB "playback", FWT_HOME "mediac",
-// FWT_OTHER anything else (also the host with the page closed: OMUSIC's pause closes it before the AM switches).
+// Back to the Emby page after a film (omenu.c fw_*; header versions 29, 30). A film started from the page is a DLNA
+// push: "playback" is resumed (_am_resume_app 0x7a8b78 pauses the page's host, Setup or OMUSIC, and pushes it on the
+// AM's stack); at the stop the playback app resumes "mediac" itself (its a_amb_resume_app("mediac"), map 04 §4)
+// instead of pausing itself (which would pop the host back), so the Home menu comes back on the Emby tile [seen on the
+// UDP-205, 08/12; the reason inferred]. A player timer (FW_TICK_MS, memory reads only) follows the app on top once the
+// page is open with the Emby source: the page -> "playback" on top -> the Home menu; then, the Home menu settled and
+// still on the Emby tile, the media centre's thread does what the tile's OK does (tile_ok(SRC_EMBY)). Seen on the
+// UDP-205 (08/12, 1st try): the apps on top OMUSIC > mediac > playback (the DLNA start shows the Home menu a moment
+// first), and the input word still 5 (USB audio) during the film: the push only puts the input back to 0 when the
+// playback app's current media is an input (0x94450a), not from the Home menu. The 1st version refused "playback" on
+// the USB input (FW_USB, taken for OPPO Music's) and gave up after 10 s (end 4): the input is no longer looked at.
+// "playback" is also left on the AM's stack under "mediac" after the stop, so only the app on top counts, not the stack.
+// Anything else on the way ends the watch: the page left for the Home menu (RETURN, HOME, the server's exit) or
+// another app with no playback on top within FW_GRACE, the user already moved off the tile, Home's animations not over
+// within FW_BUSY, power-off. Setup or the screen saver over the film keep it (the film comes back under them). Every
+// open of the page arms it again. top: FWT_PAGE the host on top with the Emby page on, FWT_PB "playback", FWT_HOME
+// "mediac", FWT_OTHER anything else (also the host with the page closed: OMUSIC's pause closes it before the switch).
 enum { FW_IDLE, FW_OPEN, FW_LEFT, FW_PLAYING, FW_BACK };
 enum { FWT_PAGE, FWT_PB, FWT_HOME, FWT_OTHER };
-enum { FWE_ASKED = 1, FWE_HOME, FWE_OTHER, FWE_USB, FWE_MOVED, FWE_BUSY, FWE_OFF, FWE_SEND, FWE_REFUSED };
+enum { FWE_ASKED = 1, FWE_HOME, FWE_OTHER, FWE_USB_V29, FWE_MOVED, FWE_BUSY, FWE_OFF, FWE_SEND, FWE_REFUSED };
 #define FW_TICK_MS 250u
-#define FW_GRACE 12u                       /* ticks (3 s): the page left, a playback may still come (the DLNA start's
-                                              own steps between the host's pause and "playback" on top) */
-#define FW_USB 40u                         /* ticks (10 s): "playback" on the USB audio input is OPPO Music's, not the
-                                              film (a DLNA push puts the input back to 0 first, 0x94450a) */
+#define FW_GRACE 120u                      /* ticks (30 s): the page left, "playback" may still come (the DLNA start's
+                                              own steps: the Home menu a moment, the server's session controller) */
 #define FW_SETTLE 3u                       /* ticks (750 ms) of the Home menu on top before the tile's OK */
 #define FW_BUSY 20u                        /* ticks (5 s) more at most for Home's animations to end */
 #define FWM_ACT 0x1du                      /* to the media centre: the Emby tile's OK (omenu.c fw_act) */
+struct fwrec { u32 ms; u8 ft, end, top, src; u8 stk[4]; };   // a transition (header version 30): ms since the arm,
+                                           // from << 4 | to, FWE_* (0 none), the app on top (AM +0x120 id), the input
+                                           // word, the AM's stack from its top (+0x554, depth +0x5f8; 0xff none)
 struct fwact { u8 state, msg, end; };      // the next state; OM_MSG | msg to the media centre (0 none); end FWE_*, 0
-static struct fwact fw_step(u32 st, u32 n, u32 top, int usb, int sel_emby, int busy)   // n: ticks in st, this one too
+static struct fwact fw_step(u32 st, u32 n, u32 top, int sel_emby, int busy)   // n: ticks in st, this one too
 {
     struct fwact a = { (u8)st, 0, 0 };
     switch (st) {
     case FW_OPEN:
-        if (top != FWT_PAGE) a.state = top == FWT_PB && !usb ? FW_PLAYING : FW_LEFT;
+        if (top != FWT_PAGE) a.state = top == FWT_PB ? FW_PLAYING : FW_LEFT;
         break;
     case FW_LEFT:
         if (top == FWT_PAGE) { a.state = FW_OPEN; break; }
-        if (top == FWT_PB && !usb) { a.state = FW_PLAYING; break; }
-        if (n >= (top == FWT_PB ? FW_USB : FW_GRACE)) {
-            a.state = FW_IDLE; a.end = top == FWT_HOME ? FWE_HOME : top == FWT_PB ? FWE_USB : FWE_OTHER;
-        }
+        if (top == FWT_PB) { a.state = FW_PLAYING; break; }
+        if (n >= FW_GRACE) { a.state = FW_IDLE; a.end = top == FWT_HOME ? FWE_HOME : FWE_OTHER; }
         break;
     case FW_PLAYING:                                 // Setup, the saver over the film: still playing under them; the
         if (top == FWT_HOME) a.state = FW_BACK;      // page opened again arms the watch anew (omenu.c fw_req), so
@@ -546,6 +549,16 @@ static struct fwact fw_step(u32 st, u32 n, u32 top, int usb, int sel_emby, int b
         break;
     }
     return a;
+}
+static void fw_rec_fill(struct fwrec *r, const volatile u8 *am, u32 ms, u32 from, u32 to, u32 end, u32 src)
+{                                          // memory reads only (as ws_fill)
+    u32 act = *(const volatile u32 *)(am + 0x120), dep = *(const volatile u32 *)(am + 0x5f8);
+    r->ms = ms; r->ft = (u8)(from << 4 | (to & 15)); r->end = (u8)end;
+    r->top = (u8)(act < 0x28 ? act : 0xff); r->src = (u8)(src < 0xff ? src : 0xff);
+    for (u32 j = 0; j < 4; j++) {
+        u32 id = j < dep && dep <= 40 ? *(const volatile u32 *)(am + 0x554 + 4 * (dep - 1 - j)) : 0xff;
+        r->stk[j] = (u8)(id < 0x28 ? id : 0xff);
+    }
 }
 
 // ---- the boot message (patch 1.5.1) ---------------------------------------------------------------------------------

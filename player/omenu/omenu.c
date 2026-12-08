@@ -520,12 +520,16 @@ struct ohdr {
     volatile u32 fw_plays;         // +1216 playbacks seen after the page (state 3 entered)
     volatile u32 fw_asks;          // +1220 the page asked back after one (the Emby tile's OK done by us)
     volatile u32 fw_last;          // +1224 how the last watch ended: FWE_* 1 asked, 2 the page left for Home, 3 another
-                                   //      app, 4 a playback on the USB input, 5 the tile left by the user, 6 Home busy,
+                                   //      app, (4 version 29 only: "playback" on the USB input), 5 the tile left by the user, 6 Home busy,
                                    //      7 power-off, 8 the message not posted, 9 refused in the media centre's thread
     volatile u32 fw_src;           // +1228 the input (AV_SOURCE) when the last playback was seen
     volatile u32 fw_ms;            // +1232 ms from the Home menu on top to the page asked, the last time
     volatile u32 fw_nseq;          // +1236 changes of the app on top recorded since the last arm (fw_seq: the first 16)
     volatile u8 fw_seq[16];        // +1240 the app on top (AM +0x120 id) after each change, from the arm on
+    // its transitions (header version 30; the 1st try on the UDP-205 ended 4 with no way to tell why)
+    volatile u32 fw_src_now;       // +1256 the input word (AV_SOURCE) at the last tick of a watch
+    volatile u32 fw_ti;            // +1260 transitions recorded since boot (the next one at fw_tr[fw_ti & 7])
+    struct fwrec fw_tr[8];         // +1264 the last 8: omcore.h struct fwrec (12 bytes each)
 };
 _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_offsetof(struct ohdr, dir) == 80 &&
                __builtin_offsetof(struct ohdr, run) == 128 && __builtin_offsetof(struct ohdr, ticks) == 160 &&
@@ -546,10 +550,11 @@ _Static_assert(__builtin_offsetof(struct ohdr, xt_mapped) == 72 && __builtin_off
                sizeof(struct wsnap) == 108 && __builtin_offsetof(struct ohdr, sp_px) == 1164 && __builtin_offsetof(struct ohdr, sp_moves) == 1176 &&
                __builtin_offsetof(struct ohdr, sp_seg) == 1180 && __builtin_offsetof(struct ohdr, fav) == 1184 &&
                __builtin_offsetof(struct ohdr, tv_src) == 1200 && __builtin_offsetof(struct ohdr, fw_on) == 1204 &&
-               __builtin_offsetof(struct ohdr, fw_seq) == 1240 && sizeof(struct ohdr) == 1256,
+               __builtin_offsetof(struct ohdr, fw_seq) == 1240 && __builtin_offsetof(struct ohdr, fw_tr) == 1264 &&
+               sizeof(struct fwrec) == 12 && sizeof(struct ohdr) == 1360,
                "omenu.sh, asm");
 __attribute__((section(".hdr"), used)) struct ohdr H = {
-    0x554e4d4f, 29, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
+    0x554e4d4f, 30, om_init, 0, 0, 0, 0, 0, 0, 0, 0, 0, ID_PAGE, NOPT + 1, 0, { 0 }, 0, 0,
     "/mnt/ubi_boot/oppo-dac71", "/tmp/oppo-dac71", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,        // OMUSIC
@@ -570,7 +575,8 @@ __attribute__((section(".hdr"), used)) struct ohdr H = {
     0,                                                           // its widget calls
     0,                                                           // its segments
     0, 0, 0, 0, 0,                                               // the Emby tile, the page's source
-    0, 0, 0, 0, 0, 0, 0, 0, 0, { 0 } };                          // back to the Emby page after a film
+    0, 0, 0, 0, 0, 0, 0, 0, 0, { 0 },                            // back to the Emby page after a film
+    0, 0, { { 0 } } };                                           // its transitions
 
 // ---- state --------------------------------------------------------------------------------------------------------
 static struct ostate S;
@@ -2621,7 +2627,7 @@ static int om_fav(u32 h, u32 msg, u32 key, u32 p2)    // the Emby tile's proc (F
     if ((msg == WGL_KEY_A || msg == WGL_KEY_B) && key == KEY_OK && H.fav == 2) { tile_ok(SRC_EMBY); return 0; }
     return prev_fav(h, msg, key, p2);
 }
-// Back to the Emby page after a film (omcore.h fw_step, header version 29). The timer is made and started in the media
+// Back to the Emby page after a film (omcore.h fw_step, header versions 29, 30). The timer is made and started in the media
 // centre's thread once the Emby tile is in (fav_install), every FW_TICK_MS for good: while idle its callback (the
 // player's timer thread) reads two words. The page's open with the Emby source arms it (fw_arm, the page's thread:
 // fw_req, taken by the next tick); power-off (the media centre's 0x10002 / 0x10004, mc_after) disarms it. Its only
@@ -2639,27 +2645,37 @@ static u32 fw_top(void)                          // omcore.h FWT_*
     if (app_on_top("playback")) return FWT_PB;
     return app_on_top(MC_APP) ? FWT_HOME : FWT_OTHER;
 }
+static u32 fw_t0;                                // now_ms of the last arm
+static void fw_rec(u32 from, u32 to, u32 end)    // a transition into the ring (the timer thread only)
+{
+    struct fwrec r;
+    fw_rec_fill(&r, (const volatile u8 *)AM, now_ms() - fw_t0, from, to, end, AV_SOURCE);
+    H.fw_tr[H.fw_ti & 7] = r;
+    H.fw_ti++;
+}
 static void fw_cb(u32 timer, u32 arg)            // the player's timer thread: memory reads, at most one message
 {
     (void)timer; (void)arg;
     u32 rq = fw_req, st = H.fw_state;
     if (rq) {
         fw_req = 0;
-        if (rq != 1) { if (st && rq == 2) H.fw_last = FWE_OFF; H.fw_state = FW_IDLE; return; }
-        if (st != FW_OPEN) H.fw_arms++;          // (an open while open: the same watch)
+        if (rq != 1) {
+            if (st) { u32 e = rq == 2 ? FWE_OFF : 0; if (e) H.fw_last = e; fw_rec(st, FW_IDLE, e); }
+            H.fw_state = FW_IDLE; return;
+        }
+        if (st != FW_OPEN) { H.fw_arms++; fw_t0 = now_ms(); fw_rec(st, FW_OPEN, 0); }   // (an open while open: the same watch)
         H.fw_state = st = FW_OPEN; fw_n = 0; H.fw_nseq = 0; fw_id = 0xffffffffu;
     }
     if (st == FW_IDLE) return;
     u32 id = *(volatile u32 *)(AM + 0x120);
     if (id != fw_id) { fw_id = id; u32 k = H.fw_nseq++; if (k < 16) H.fw_seq[k] = (u8)(id < 0x27 ? id : 0xff); }
-    u32 top = fw_top();
-    int usb = AV_SOURCE == IN_USB;
-    struct fwact a = fw_step(st, ++fw_n, top, usb, SEL == 6, F_ANIM || F_SCROLL || F_WRAP);
+    H.fw_src_now = AV_SOURCE;
+    struct fwact a = fw_step(st, ++fw_n, fw_top(), SEL == 6, F_ANIM || F_SCROLL || F_WRAP);
     if (a.state == FW_PLAYING && st != FW_PLAYING) { if (st != FW_BACK) H.fw_plays++; H.fw_src = AV_SOURCE; }
     if (a.state == FW_BACK && st != FW_BACK) fw_home_at = now_ms();
-    if (a.state != st) { fw_n = 0; H.fw_state = a.state; }
+    if (a.state != st) { fw_n = 0; H.fw_state = a.state; fw_rec(st, a.state, a.end); }
     if (a.end) H.fw_last = a.end;
-    if (a.msg && APP_SEND(H_MC, OM_MSG | a.msg, 0, 0, 0, 0)) H.fw_last = FWE_SEND;
+    if (a.msg && APP_SEND(H_MC, OM_MSG | a.msg, 0, 0, 0, 0)) { H.fw_last = FWE_SEND; fw_rec(FW_IDLE, FW_IDLE, FWE_SEND); }
 }
 static void fw_start(void)                       // the media centre's thread, the Emby tile just put in
 {
@@ -2671,11 +2687,11 @@ static void fw_start(void)                       // the media centre's thread, t
 static void fw_act(void)                         // OM_MSG | FWM_ACT: the Home menu back on the Emby tile after a film
 {
     if (H.fav != 2 || !app_on_top(MC_APP) || SEL != 6 || F_ANIM || F_SCROLL || F_WRAP || setup_on_top() || in_on) {
-        H.fw_last = FWE_REFUSED; return;         // changed since the tick: the Home menu stays
+        H.fw_last = FWE_REFUSED; fw_rec(FW_IDLE, FW_IDLE, FWE_REFUSED); return;   // changed since the tick: Home stays
     }
     u32 o = H.fav_opens;
     tile_ok(SRC_EMBY);                           // (HM_PREP refused: nothing happened, the Home menu stays)
-    if (H.fav_opens == o) { H.fw_last = FWE_REFUSED; return; }
+    if (H.fav_opens == o) { H.fw_last = FWE_REFUSED; fw_rec(FW_IDLE, FW_IDLE, FWE_REFUSED); return; }
     H.fav_opens = o;                             // (fav_opens counts the user's OKs only)
     H.fw_asks++; H.fw_ms = now_ms() - fw_home_at;
 }
