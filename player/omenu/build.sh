@@ -29,9 +29,11 @@ done
 if command -v python3 >/dev/null 2>&1; then
   python3 -I mkicon.py tile.svg build/tile.png
   cmp -s build/tile.png $OUT/tile.png || { echo "tile.png differs from mkicon.py's rendering of tile.svg"; exit 1; }
-  # the Emby tile's icon (emby.conf: Favourites replaced), tile-emby.svg: a neutral drawing, not Emby's logo; stroke 5.1
-  # (3.8 px in the 66 px icon) = the outline of OPPO's Setup gear, measured on a TV photo against the 3.4 one (x1.5);
-  # the stand's foot at y 79.15 keeps the drawing's bottom edge (81.7) where the owner approved it, above the text
+  # the Emby tile's icon (emby.conf: Favourites replaced), tile-emby.svg: a neutral drawing, not Emby's logo; stroke 5.5
+  # (4.1 px in the 66 px icon) and 62 px wide (x 2-64) = the outer line and width of OPPO's Setup gear, measured on a TV
+  # photo against the 5.1, 52 px one (x1.08 half-height width, x1.20 width); the foot at y 78.95 keeps the drawing's
+  # bottom edge (81.7) where the owner approved it, above the text, so the height stops at the top margin (1.5 px):
+  # 55 px against the gear's 63 (which sits 7 px lower in its PNG), the screen 1.41:1 instead of 1.28:1
   python3 -I mkicon.py tile-emby.svg build/tile-emby.png
   cmp -s build/tile-emby.png $OUT/tile-emby.png || { echo "tile-emby.png differs from mkicon.py's rendering of tile-emby.svg"; exit 1; }
 fi
