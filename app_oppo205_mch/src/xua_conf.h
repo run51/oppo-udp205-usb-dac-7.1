@@ -190,7 +190,7 @@
 #ifndef OPPO_TEST_N
 #define OPPO_TEST_N                (2)
 #endif
-#define BCD_DEVICE_N               (OPPO_TEST_N)    /* 3.42: stereo above 705.6 kHz (768 kHz) in a minimal loop, one data line from 705.6 kHz */
+#define BCD_DEVICE_N               (OPPO_TEST_N)    /* 3.42 */
 /* 3.42: one data line (1M, as in OPPO's own firmware) above 384 kHz, and above 705.6 kHz stereo PCM runs in a minimal
  * hub loop (LRCK, left, LRCK, right, then the sample transfer - what 0118 does): at 768 kHz the full loop left only
  * ~0.5 us for a late reply of the USB decoupler (dropouts on a tone), the minimal loop ~0.86 us. */
