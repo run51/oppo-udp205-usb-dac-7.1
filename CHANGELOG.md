@@ -1,16 +1,21 @@
 # Changelog
 
-## v3.41
+## v3.42
 
-Firmware 3.41 (not published yet):
-- **PCM stereo at 768 kHz no longer crackles.** With 3.40 a 768 kHz stream played clean for tones but crackled (or
-  vanished) on noise and music, while OPPO's own firmware 0118 played the same file clean and 705.6 kHz was clean.
-  The cause was the extra data line (1H, the copy of FL/FR that the stereo format drives next to the main line): driven at
-  the 49.152 MHz bit clock it disturbed the signal. It is idle above 705.6 kHz now (one data line there, as in OPPO's
-  firmware); every format up to 705.6 kHz is unchanged. Found by flashing test builds one change at a time (the same
-  noise test at 768 kHz: tone clean / noise crackles / tone clean before, all clean with the line idle);
-- the version is 3.41 (bcdDevice 0x0341). The lib_xua patch carries the change (`XUA_EXTRA_WIRE_MAX_FREQ`).
-- Not checked yet: native DSD512 (it uses 768 kHz words too).
+Firmware 3.42 (not published yet; 3.41 was never released, its work is included here):
+- **PCM stereo at 768 kHz is clean.** With 3.40 a 768 kHz stream played clean for a tone but crackled on noise and
+  music, and a tone had dropouts, while OPPO's own firmware 0118 played the same file clean and 705.6 kHz was clean.
+  Two causes, found by flashing test builds one change at a time and listening to the same file each time:
+  - the extra data line (1H, the copy of FL/FR that the stereo format drives next to the main line) is idle above
+    384 kHz now: one data line, as in OPPO's firmware (every format up to 384 kHz is unchanged);
+  - above 705.6 kHz stereo PCM runs in a minimal loop in the audio thread (LRCK, left, LRCK, right, then the sample
+    transfer: what 0118 does). The full loop was within budget in the simulator but left only about 0.5 us for a late
+    reply of the USB buffer task at the 1.302 us frame of 768 kHz; the minimal loop leaves about 0.86 us. Dropouts of a
+    pure tone went away with it (a tone is the clearest test; noise hides them);
+  - shifting the bit clock against the data (6 and 12 ns) changed nothing: not the cause;
+- the version is 3.42 (bcdDevice 0x0342). The lib_xua patch carries both changes (`XUA_EXTRA_WIRE_MAX_FREQ`,
+  `XUA_STEREO_FAST_MIN_FREQ`); the image is now a little over 64 KB, so it is 128 KB in the upgrade file;
+- not checked yet: native DSD512 (it uses 768 kHz words too).
 
 ## v3.40
 

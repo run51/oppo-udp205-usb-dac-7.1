@@ -188,13 +188,17 @@
 #undef BCD_DEVICE_M
 #define BCD_DEVICE_M               (4)    /* 3.4x: first public release (3.36 validated, renumbered) */
 #ifndef OPPO_TEST_N
-#define OPPO_TEST_N                (1)
+#define OPPO_TEST_N                (2)
 #endif
-#define BCD_DEVICE_N               (OPPO_TEST_N)    /* 3.41: stereo above 705.6 kHz (768 kHz) without the extra data line; test builds use 3.42... */
-/* 3.41: at 768 kHz the stereo DAC crackled on noisy signals (clean on tones) while the extra data line 1H (the copy of
- * FL/FR) was driven: it is idle above 705.6 kHz now, as in OPPO's own firmware (one data line). */
+#define BCD_DEVICE_N               (OPPO_TEST_N)    /* 3.42: stereo above 705.6 kHz (768 kHz) in a minimal loop, one data line from 705.6 kHz */
+/* 3.42: one data line (1M, as in OPPO's own firmware) above 384 kHz, and above 705.6 kHz stereo PCM runs in a minimal
+ * hub loop (LRCK, left, LRCK, right, then the sample transfer - what 0118 does): at 768 kHz the full loop left only
+ * ~0.5 us for a late reply of the USB decoupler (dropouts on a tone), the minimal loop ~0.86 us. */
 #ifndef XUA_EXTRA_WIRE_MAX_FREQ
-#define XUA_EXTRA_WIRE_MAX_FREQ    (705600)
+#define XUA_EXTRA_WIRE_MAX_FREQ    (384000)
+#endif
+#ifndef XUA_STEREO_FAST_MIN_FREQ
+#define XUA_STEREO_FAST_MIN_FREQ   (705601)
 #endif
 #endif
 

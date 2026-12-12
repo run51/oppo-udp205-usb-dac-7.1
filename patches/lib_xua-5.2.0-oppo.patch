@@ -485,10 +485,10 @@ index dad0b155..59193b92 100644
  #endif
  }
 diff --git a/lib_xua/src/core/audiohub/xua_audiohub.xc b/lib_xua/src/core/audiohub/xua_audiohub.xc
-index 6478103f..1e7644d5 100755
+index 6478103f..c6a1740a 100755
 --- a/lib_xua/src/core/audiohub/xua_audiohub.xc
 +++ b/lib_xua/src/core/audiohub/xua_audiohub.xc
-@@ -41,16 +41,35 @@
+@@ -41,16 +41,41 @@
  #endif
  
  #include "xua_commands.h"
@@ -504,6 +504,12 @@ index 6478103f..1e7644d5 100755
 + * (OPPO: above 705.6 kHz it made the stereo DAC crackle on noisy signals). The default: always driven. */
 +#ifndef XUA_EXTRA_WIRE_MAX_FREQ
 +#define XUA_EXTRA_WIRE_MAX_FREQ (0xFFFFFFFFu)
++#endif
++
++/* Experimental (768 kHz hunt, 12/12): above this word rate, a stereo PCM stream (one data line, no extra line, no DSD) is
++ * served by a minimal loop: two words per port per frame, one sample transfer, nothing else. Default: never. */
++#ifndef XUA_STEREO_FAST_MIN_FREQ
++#define XUA_STEREO_FAST_MIN_FREQ (0xFFFFFFFFu)
 +#endif
 +
  #ifndef _XUA_ENABLE_I2S_TIMING_CHECK
@@ -524,7 +530,7 @@ index 6478103f..1e7644d5 100755
  
  /* Two buffers for ADC data to allow for DAC and ADC I2S ports being offset */
  #define IN_CHAN_COUNT (I2S_CHANS_ADC + XUA_NUM_PDM_MICS + (8*XUA_ADAT_RX_EN) + (2*XUA_SPDIF_RX_EN))
-@@ -74,7 +93,11 @@ void InitPorts_master
+@@ -74,7 +99,11 @@ void InitPorts_master
      buffered in port:32  (&?p_i2s_adc)[I2S_WIRES_ADC]);
  
  
@@ -536,7 +542,7 @@ index 6478103f..1e7644d5 100755
  
  #if (DSD_CHANS_DAC != 0) && (NUM_USB_CHAN_OUT > 0)
  #include "audiohub_dsd.h"
-@@ -206,8 +229,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -206,8 +235,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
      unsigned dsdMarker = DSD_MARKER_2;    /* This alternates between DSD_MARKER_1 and DSD_MARKER_2 */
      int dsdCount = 0;
      int everyOther = 1;
@@ -548,7 +554,7 @@ index 6478103f..1e7644d5 100755
  #endif
      unsigned underflowWord = 0;
  
-@@ -225,6 +249,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -225,6 +255,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
          underflowWord = 0x96969696;
      }
  #endif
@@ -558,7 +564,7 @@ index 6478103f..1e7644d5 100755
  
      unsigned audioToUsbRatioCounter = 0;
  #if (XUA_NUM_PDM_MICS > 0)
-@@ -250,6 +277,10 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -250,6 +283,10 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
  
      UserBufferManagementInit(curSamFreq);
  
@@ -569,7 +575,7 @@ index 6478103f..1e7644d5 100755
      /* Get initial samples for first I2S output */
      unsigned command = DoSampleTransfer(c_aud, readBuffNo, underflowWord);
  
-@@ -279,6 +310,13 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -279,6 +316,13 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
          return command;
      }
  
@@ -583,7 +589,43 @@ index 6478103f..1e7644d5 100755
      /* Main Audio I/O loop */
      while (1)
      {
-@@ -300,9 +338,9 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -295,14 +339,45 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+ #endif
+         }
+ 
++#if XUA_COMPACT_OUT && XUA_PIPELINED_XFER && (XUA_STEREO_FAST_MIN_FREQ != 0xFFFFFFFFu) && (I2S_CHANS_ADC == 0) && (CODEC_MASTER == 0) && (XUA_PCM_FORMAT != XUA_PCM_FORMAT_TDM) && (AUD_TO_USB_RATIO == 1) && (XUA_I2S_N_BITS == 32)
++        if(ahead && (g_audWires == 1) && (dsdMode == DSD_MODE_OFF) && (curSamFreq >= XUA_STEREO_FAST_MIN_FREQ) && (curSamFreq > XUA_EXTRA_WIRE_MAX_FREQ))
++        {
++            /* Same words in the same order as the loop below (LRCK, data L, LRCK, data R, transfer), without its
++             * bookkeeping (timestamps, DoP check, line selection) */
++            while(1)
++            {
++                p_lrclk <: 0x80000000;
++                p_i2s_dac[0] <: bitrev(samplesOut[0]);
++                p_lrclk <: 0x7fffffff;
++                p_i2s_dac[0] <: bitrev(samplesOut[1]);
++                unsigned fastCommand = DoSampleTransferAhead(c_aud, readBuffNo, underflowWord);
++#ifdef XUA_SIM_STALL
++                {
++                    static unsigned stallFrames = 0, stallLen = 0;
++                    if((++stallFrames & 31) == 0)
++                    {
++                        timer stallTmr;
++                        unsigned stallNow;
++                        stallTmr :> stallNow;
++                        stallLen++;
++                        stallTmr when timerafter(stallNow + stallLen) :> void;
++                    }
++                }
++#endif
++                if(fastCommand != XUA_AUDCTL_NO_COMMAND)
++                    return fastCommand;
++            }
++        }
++#endif
++
+         /* Note we always expect syncError to be 0 when we are master */
+         while(!syncError)
          {
  #if (DSD_CHANS_DAC != 0) && (NUM_USB_CHAN_OUT > 0)
              if(dsdMode == DSD_MODE_NATIVE)
@@ -595,7 +637,7 @@ index 6478103f..1e7644d5 100755
              else
  #endif
              {
-@@ -370,6 +408,19 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -370,6 +445,19 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
  
  #if (I2S_CHANS_DAC != 0)
                  index = 0;
@@ -615,7 +657,7 @@ index 6478103f..1e7644d5 100755
  #pragma loop unroll
                  /* Output "even" channel to DAC (i.e. left) */
                  for(int i = 0; i < I2S_CHANS_DAC; i+=I2S_CHANS_PER_FRAME)
-@@ -497,6 +548,18 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -497,6 +585,18 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
  
                  index = 0;
  #if (I2S_CHANS_DAC != 0)
@@ -634,7 +676,7 @@ index 6478103f..1e7644d5 100755
                  /* Output "odd" channel to DAC (i.e. right) */
  #pragma loop unroll
                  for(int i = 0; i < I2S_CHANS_DAC; i+=I2S_CHANS_PER_FRAME)
-@@ -530,9 +593,27 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -530,9 +630,27 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
  #if (I2S_CHANS_ADC != 0) || (I2S_CHANS_DAC != 0)
                  // Set clocks low
                  p_lrclk <: 0;
@@ -662,7 +704,7 @@ index 6478103f..1e7644d5 100755
                  return 0;
              }
  #endif
-@@ -548,6 +629,16 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
+@@ -548,11 +666,34 @@ unsigned static AudioHub_MainLoop(chanend ?c_aud, chanend ?c_spd_out
                      /* Do samples transfer */
                      /* The below looks a bit odd but forces the compiler to inline twice */
                      unsigned command;
@@ -679,7 +721,25 @@ index 6478103f..1e7644d5 100755
                      if(readBuffNo)
                          command = DoSampleTransfer(c_aud, 1, underflowWord);
                      else
-@@ -597,12 +688,27 @@ static void receive_command(unsigned command,
+                         command = DoSampleTransfer(c_aud, 0, underflowWord);
+ 
++#ifdef XUA_SIM_STALL
++                    {
++                        static unsigned stallFrames = 0, stallLen = 0;
++                        if((++stallFrames & 31) == 0)
++                        {
++                            timer stallTmr;
++                            unsigned stallNow;
++                            stallTmr :> stallNow;
++                            stallLen++;
++                            stallTmr when timerafter(stallNow + stallLen) :> void;
++                        }
++                    }
++#endif
+                     if(command != XUA_AUDCTL_NO_COMMAND)
+                     {
+                         return command;
+@@ -597,12 +738,27 @@ static void receive_command(unsigned command,
           */
          dsdMode = inuint(c_aud);
          curSamRes_DAC = inuint(c_aud);
@@ -707,7 +767,7 @@ index 6478103f..1e7644d5 100755
          if(XUA_LOW_POWER_NON_STREAMING)
          {
              audioActive = 0;
-@@ -709,7 +815,7 @@ void check_and_enter_dfu(unsigned curSamFreq, chanend c_aud, server interface i_
+@@ -709,7 +865,7 @@ void check_and_enter_dfu(unsigned curSamFreq, chanend c_aud, server interface i_
             [[combine]]
              par
              {
@@ -716,7 +776,7 @@ index 6478103f..1e7644d5 100755
                  DFUHandler(dfuInterface, null);
  #endif
                  /* This never exits because we set DFU mode*/
-@@ -754,7 +860,13 @@ void XUA_AudioHub(chanend ?c_aud, clock ?clk_audio_mclk, clock ?clk_audio_bclk,
+@@ -754,7 +910,13 @@ void XUA_AudioHub(chanend ?c_aud, clock ?clk_audio_mclk, clock ?clk_audio_bclk,
      unsigned adatSmuxMode = 0;
      unsigned adatMultiple = 0;
  #endif
