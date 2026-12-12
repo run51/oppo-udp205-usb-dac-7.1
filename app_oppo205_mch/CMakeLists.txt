@@ -15,6 +15,9 @@ set(APP_COMPILER_FLAGS_diag ${OPPO_FLAGS} -DOPPO_DIAG=1)
 set(APP_COMPILER_FLAGS_sim ${OPPO_FLAGS} -DOPPO_DIAG=1 -DOPPO_SIM_PRINT)
 # - mch:  the multichannel firmware (bin/mch/...), version 0x0300: 8 channels, MCLK select, interrupt to the player.
 set(APP_COMPILER_FLAGS_mch ${OPPO_FLAGS})
+# 768 kHz hunt (12/12): test builds of the release firmware with one change each
+set(APP_COMPILER_FLAGS_t1 ${OPPO_FLAGS} -DXUA_PIPELINED_MAX_CHANS=1 -DOPPO_TEST_N=1)      # t1: no pipelined sample transfers (stereo too)
+set(APP_COMPILER_FLAGS_t2 ${OPPO_FLAGS} -DOPPO_TEST_N=2)      # t2: the extra data line 1H is idle above 705.6 kHz
 set(APP_COMPILER_FLAGS_mch1l ${OPPO_FLAGS} -DOPPO_ONE_LINE=1)
 set(APP_COMPILER_FLAGS_mch2u ${OPPO_FLAGS} -DOPPO_TWO_USB=1)        # test 3.91: two USB channels   # test: OPPO 0118 line usage (3.90)
 set(APP_COMPILER_FLAGS_mchsim ${OPPO_FLAGS} -DOPPO_SIM_PRINT)

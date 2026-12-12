@@ -1,5 +1,17 @@
 # Changelog
 
+## v3.41
+
+Firmware 3.41 (not published yet):
+- **PCM stereo at 768 kHz no longer crackles.** With 3.40 a 768 kHz stream played clean for tones but crackled (or
+  vanished) on noise and music, while OPPO's own firmware 0118 played the same file clean and 705.6 kHz was clean.
+  The cause was the extra data line (1H, the copy of FL/FR that the stereo format drives next to the main line): driven at
+  the 49.152 MHz bit clock it disturbed the signal. It is idle above 705.6 kHz now (one data line there, as in OPPO's
+  firmware); every format up to 705.6 kHz is unchanged. Found by flashing test builds one change at a time (the same
+  noise test at 768 kHz: tone clean / noise crackles / tone clean before, all clean with the line idle);
+- the version is 3.41 (bcdDevice 0x0341). The lib_xua patch carries the change (`XUA_EXTRA_WIRE_MAX_FREQ`).
+- Not checked yet: native DSD512 (it uses 768 kHz words too).
+
 ## v3.40
 
 Player patch 1.6.0 (7 December 2026, same firmware; the Windows app is unchanged):

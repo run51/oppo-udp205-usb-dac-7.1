@@ -187,7 +187,15 @@
 #else
 #undef BCD_DEVICE_M
 #define BCD_DEVICE_M               (4)    /* 3.4x: first public release (3.36 validated, renumbered) */
-#define BCD_DEVICE_N               (0)    /* 3.40 */
+#ifndef OPPO_TEST_N
+#define OPPO_TEST_N                (1)
+#endif
+#define BCD_DEVICE_N               (OPPO_TEST_N)    /* 3.41: stereo above 705.6 kHz (768 kHz) without the extra data line; test builds use 3.42... */
+/* 3.41: at 768 kHz the stereo DAC crackled on noisy signals (clean on tones) while the extra data line 1H (the copy of
+ * FL/FR) was driven: it is idle above 705.6 kHz now, as in OPPO's own firmware (one data line). */
+#ifndef XUA_EXTRA_WIRE_MAX_FREQ
+#define XUA_EXTRA_WIRE_MAX_FREQ    (705600)
+#endif
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
