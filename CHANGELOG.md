@@ -2,7 +2,7 @@
 
 ## v3.42
 
-Firmware 3.42 (not published yet; 3.41 was never released, its work is included here):
+Firmware 3.42 (12 December 2026; 3.41 was never released, its work is included here):
 - **PCM stereo at 768 kHz is clean.** With 3.40 a 768 kHz stream played clean for a tone but crackled on noise and
   music, and a tone had dropouts, while OPPO's own firmware 0118 played the same file clean and 705.6 kHz was clean.
   Two causes, found by flashing test builds one change at a time and listening to the same file each time:
