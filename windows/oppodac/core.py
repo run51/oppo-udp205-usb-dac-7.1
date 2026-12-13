@@ -8,7 +8,7 @@ import sys
 import time
 
 from . import jailbreak, oppo, tones, tusb, windev
-from .common import APP_NAME, VERSION, Release, Settings, data_dir, http_get, log, version_key
+from .common import APP_NAME, VERSION, Release, Settings, data_dir, dac_target, http_get, log, version_key
 from .jobs import Job
 
 
@@ -362,7 +362,7 @@ class Real:
 
     @classmethod
     def flash(cls, target):
-        if target not in ("3.40", "1.18"):
+        if not dac_target(target):
             raise RuntimeError("unknown_firmware")
 
         def work(job):

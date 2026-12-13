@@ -77,15 +77,15 @@ def main():
         call("patch/network", {"server": "http://192.168.1.20:8098"})
         assert any("192.168.1.20:8098" in ln for ln in wait_job("patch")["log"])
         # the firmware needs the driver
-        assert call("firmware", {"target": "3.40"}, ok=False) and wait_fail("firmware") == "no_oppo_driver"
+        assert call("firmware", {"target": "3.42"}, ok=False) and wait_fail("firmware") == "no_oppo_driver"
         call("driver/install", {})
         wait_job("driver")
         assert call("state")["driver"]["version"] == "3.34.0"
         call("action", {"name": "usb_dac"})
-        call("firmware", {"target": "3.40"})
+        call("firmware", {"target": "3.42"})
         assert call("firmware", {"target": "1.18"}, ok=False)["error"] == "busy"
         wait_job("firmware")
-        assert call("state")["device"]["firmware"] == "3.40"
+        assert call("state")["device"]["firmware"] == "3.42"
         call("test", {"channel": "lfe"})
         assert call("test", {"channel": "x"}, ok=False)["error"] == "unknown_channel"
         sig = call("signal")

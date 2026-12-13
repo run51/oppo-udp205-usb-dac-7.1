@@ -10,7 +10,7 @@ import urllib.request
 import zipfile
 
 APP_NAME = "OPPO DAC 7.1"
-VERSION = "0.1.5"
+VERSION = "0.1.6"
 REPO = "run51/oppo-udp205-usb-dac-7.1"
 UA = "OPPO-DAC-Windows/" + VERSION
 
@@ -92,6 +92,11 @@ class Settings:
             s.update({k: v for k, v in changes.items() if k in cls.DEFAULTS})
             write_json(cls.path(), s)
             return s
+
+
+def dac_target(t):
+    """A firmware the app may write: OPPO's own 1.18, or one of this project's releases (3.40, 3.42...)."""
+    return t == "1.18" or bool(re.fullmatch(r"3\.\d{2,3}", t or ""))
 
 
 def version_key(v):

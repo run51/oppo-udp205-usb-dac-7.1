@@ -4,7 +4,7 @@ import random
 import threading
 import time
 
-from .common import APP_NAME, VERSION, Settings
+from .common import APP_NAME, VERSION, Settings, dac_target
 from .jobs import Job
 
 SCENARIOS = {
@@ -17,7 +17,7 @@ SCENARIOS = {
 }
 SOURCES = ("BD-PLAYER", "HDMI-IN", "ARC-HDMI-OUT", "OPTICAL-IN", "COAXIAL-IN", "USB-AUDIO-IN", "HDMI-IN-BYPASS")
 IP = "192.168.1.40"
-LATEST = {"firmware": "3.40", "patch": "1.1", "app": "0.1.1"}
+LATEST = {"firmware": "3.42", "patch": "1.1", "app": "0.1.1"}
 
 
 def job_progress(name, i):
@@ -241,7 +241,7 @@ class Sim:
             raise RuntimeError("unknown_channel")
         if not cls.w["device"]:
             raise RuntimeError("no_oppo_output")
-        if cls.w["firmware"] != "3.40":
+        if not str(cls.w["firmware"]).startswith("3."):
             raise RuntimeError("not_8_channels")
         time.sleep(5.3)        # 4 s of silence, then the two beeps
         return {}
@@ -373,8 +373,8 @@ class Sim:
             raise RuntimeError("no_oppo_driver")
         job.set(before=w["firmware"], target=target)
         job.add("DAC now: %s" % w["firmware"])
-        size = 65536 if target == "3.40" else 105216
-        job.add("firmware %s: %s (%d bytes)" % (target, "oppo205_xmos_mch_0340.bin" if target == "3.40" else "fw_udp205_dac_build0118.bin", size))
+        size = 105216 if target == "1.18" else 131072
+        job.add("firmware %s: %s (%d bytes)" % (target, "oppo205_xmos_mch_%s.bin" % target.replace(".", "") if target != "1.18" else "fw_udp205_dac_build0118.bin", size))
         for line in ("driver library: API 4.8", "devices on OPPO's driver: 1", "firmware loaded: %d bytes" % size,
                      "update started", "DAC: initializing", "DAC: entering upgrade mode", "DAC: writing"):
             time.sleep(0.4)
@@ -395,7 +395,7 @@ class Sim:
 
     @classmethod
     def flash(cls, target):
-        if target not in ("3.40", "1.18"):
+        if not dac_target(target):
             raise RuntimeError("unknown_firmware")
         return Job.start("firmware", lambda job: cls._flash(job, target) or {"after": target}, target=target)
 
