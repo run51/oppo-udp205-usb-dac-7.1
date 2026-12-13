@@ -83,9 +83,12 @@ jobs:
             printf '| `%s` | the firmware alone (SHA-256 `%s`) |\n\n' "$F" "$(sha256sum "$BIN" | cut -d' ' -f1)"
             printf '**By hand:** unzip `OPPO-UDP205-USB-DAC-7.1-v%s.zip`. ' "$V"
             printf '0) install OPPO'"'"'s USB driver, `0-USB-driver (Windows)\\oppo_usb_dac_DriverSetup_v3.34.0.exe`. '
-            printf '1) PC on the player'"'"'s USB DAC port, player on its USB DAC input: run `1-Firmware-update (Windows)\\OPPOUSBAudioDfu.exe` and start the update. '
+            printf '1) PC on the player'"'"'s USB DAC port, player on its USB DAC input: the easiest is the Windows app above (its *Firmware* step); '
+            printf 'OPPO USB Music with a Raspberry Pi also works. OPPO'"'"'s own tool, `1-Firmware-update (Windows)\\OPPOUSBAudioDfu.exe`, '
+            printf 'is checked from OPPO'"'"'s firmware (1.18) to ours, **not** from one of our firmware to another: if it stops at "0 of ... bytes transferred" '
+            printf '(error 0xEE000003), nothing was written, so power the player off and on and use another way. '
             printf '2) channels 3-8: copy `2-Player-patch (USB stick)\\AutoScript` to a FAT32 USB stick and start the player with it. '
-            printf 'Back to OPPO'"'"'s firmware: `Revert-to-OPPO-0118\\OPPOUSBAudioDfu.exe`.\n\n'
+            printf 'Back to OPPO'"'"'s firmware: the app'"'"'s reset page, or `Revert-to-OPPO-0118\\OPPOUSBAudioDfu.exe`.\n\n'
             printf '## What is new\n'
             awk "/^## v?${V}\$/{found=1; next} found && /^## /{exit} found{print}" CHANGELOG.md
           } > notes.md

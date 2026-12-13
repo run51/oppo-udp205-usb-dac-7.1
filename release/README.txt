@@ -20,7 +20,12 @@ Unofficial project, not affiliated with OPPO. Use at your own risk.
 
 1. FIRMWARE UPDATE (Windows PC with the driver above)
    - Player: select its USB DAC input. Connect the PC to the player's USB DAC port.
-   - Run "1-Firmware-update (Windows)\OPPOUSBAudioDfu.exe" and start the update. Do not unplug or switch off.
+   - Easiest: the OPPO DAC 7.1 Windows app (OPPO-DAC-7.1-Setup-x.y.z.exe, a separate download on the release page):
+     its Firmware step writes the firmware itself. Other ways: OPPO USB Music with a Raspberry Pi.
+   - By hand with OPPO's own tool: run "1-Firmware-update (Windows)\OPPOUSBAudioDfu.exe" and start the update. Do not
+     unplug or switch off. This tool is checked from OPPO's own firmware (1.18) to ours, not from one of our firmware
+     to another: if it stops at "0 of ... bytes transferred" (error 0xEE000003), nothing was written and the DAC keeps
+     its firmware. Switch the player off and on, then use one of the other ways.
    - Done: Windows now shows "OPPO UDP-205 USB DAC 7.1". Stereo works from here.
 
 2. PLAYER PATCH, for channels 3-8 (centre, subwoofer, surrounds) - jailbroken player only
@@ -46,7 +51,8 @@ WINDOWS SETTINGS (OPPO USB Audio control panel, Format tab)
    Linux (Raspberry Pi, streamers): nothing to set.
 
 GOING BACK TO OPPO'S FIRMWARE
-   Run Revert-to-OPPO-0118\OPPOUSBAudioDfu.exe.
+   The OPPO DAC 7.1 Windows app (its reset page), or run Revert-to-OPPO-0118\OPPOUSBAudioDfu.exe (error 0xEE000003:
+   nothing was written, use the app).
 
 OPPOUSBAudioDfu.exe and the 0118 firmware are OPPO's own files, from OPPO's UDP-205 DFU package, unchanged.
 The driver installer is OPPO Japan's own file, unchanged.

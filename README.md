@@ -70,10 +70,13 @@ Download `OPPO-UDP205-USB-DAC-7.1-v3.40.zip` from the release and unzip it.
 **0. Driver** (Windows PC): run `0-USB-driver (Windows)\oppo_usb_dac_DriverSetup_v3.34.0.exe` (see
 [Driver notes](#driver-notes) if an older OPPO driver is installed).
 
-**1. Firmware** (Windows PC): player on its USB DAC input, PC connected to the player's USB DAC port, run
-`1-Firmware-update (Windows)\OPPOUSBAudioDfu.exe` (OPPO's tool, set up for this firmware) and start the update.
-The firmware then finds by itself that the player is on its USB input: nothing else to do. Windows shows the
-device as "OPPO UDP-205 USB DAC 7.1".
+**1. Firmware** (Windows PC): player on its USB DAC input, PC connected to the player's USB DAC port. Use the
+[Windows app](#with-the-windows-app-beta) (its *Firmware* step writes the firmware itself), or OPPO USB Music with a Raspberry
+Pi. The zip also holds OPPO's own update tool, `1-Firmware-update (Windows)\OPPOUSBAudioDfu.exe`
+(set up for this firmware): it is checked from OPPO's own firmware (1.18) to ours, **not** from one of our firmware to
+another. If it stops at "0 of ... bytes transferred" (error 0xEE000003), nothing was written and the DAC keeps its
+firmware: power the player off and on, then use one of the methods above. The firmware then finds by itself that
+the player is on its USB input: nothing else to do. Windows shows the device as "OPPO UDP-205 USB DAC 7.1".
 
 **2. Player patch** (jailbroken player, for channels 3-8): copy the folder `2-Player-patch (USB stick)\AutoScript`
 to the root of a FAT32 USB stick. Player off, plug the stick into the rear USB port, switch the player on and wait:
@@ -148,7 +151,7 @@ the patch was installed but did not start.
 ### Going back to OPPO's firmware
 
 With the Windows app: its reset page. By hand: run `Revert-to-OPPO-0118\OPPOUSBAudioDfu.exe` from the release zip
-(OPPO's own files, unchanged). Should the USB side
+(OPPO's own files, unchanged; if it stops with error 0xEE000003 nothing was written: use the Windows app's reset page). Should the USB side
 ever stop working, two safety nets bring back the chip's factory image (OPPO 1.12), from which the tool works again:
 - if a computer keeps resetting the USB bus without ever configuring the device for 5 minutes after power-up, the
   firmware erases itself;
