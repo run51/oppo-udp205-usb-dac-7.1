@@ -7,7 +7,7 @@ Windows app 0.1.6 (13 December 2026, same firmware 3.42):
   was refused ("unknown firmware") and it could not install or update the DAC. It now writes whichever 3.x release it was given (3.40, 3.42,
   the next ones) and OPPO's 1.18 to go back, and waits for the DAC to come back on that version. If you updated by hand with
   OPPO's own update tool from the zip and it failed (error 0xEE000003 at "0 of 131072 bytes", seen with a DAC running 3.40), nothing
-  was written: use the OPPO DAC 7.1 app, which writes the firmware itself, or OPPO USB Music (Raspberry Pi), or the Mac/Linux tool.
+  was written: use the OPPO DAC 7.1 app, which writes the firmware itself, or OPPO USB Music (Raspberry Pi).
 
 ## v3.42
 
