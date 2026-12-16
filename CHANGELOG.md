@@ -29,7 +29,7 @@ Player patch 1.7.0 (16 December 2026, same firmware 3.42; the Windows app is unc
   rest (Setup category, vidinfo, DLNA disc images, the tiles) as on a UDP-205. On a UDP-205 the install, start and
   update do exactly what 1.6.0 did, but for a `model:` line in the logs. The UDP-203 support was tried against fake
   players only (the host tests below), not yet on a real UDP-203;
-- tried on one player (UDP-205, RU 65-0131 jailbreak) with Emby.Oppo 0.29.0-beta2: the Emby tile and its TV page;
+- tried on one player (UDP-205, RU 65-0131 jailbreak) with Emby.Oppo 0.29.0-beta2: the Emby tile, its TV page and the page back after a film;
 - tests: host tests 1498 checks, tvtest (Setup, OMUSIC and the Emby source), nptest, rptest, dvtest, cptest,
   modeltest (`model.sh`, and `install.sh` / `dac71.sh` / `update.sh` on a fake UDP-203 and UDP-205 against 1.6.0),
   embytest (install, update and uninstall with `emby.conf`); the DLNA part's unchanged (47, dlnatest 31, srvtest 60);
