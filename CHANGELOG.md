@@ -11,6 +11,31 @@ Windows app 0.1.6 (13 December 2026, same firmware 3.42):
 
 ## v3.42
 
+Player patch 1.7.0 (16 December 2026, same firmware 3.42; the Windows app is unchanged):
+- new: **the Emby tile.** When Emby.Oppo (0.29.0-beta2 or later, the version with its TV page) installs the patch,
+  over SSH or with the USB stick it prepares, it also writes `oppo-dac71/emby.conf` (the Emby server's address): the
+  Home menu's *Favourites* tile becomes **Emby**, and OK on it opens Emby.Oppo's TV page on the player, without any
+  input switch. In the player's memory only, like the *OPPO Music* tile, every place it uses checked first; without
+  `emby.conf`, or if a check fails, *Favourites* stays as OPPO made it. With `emby.conf` the patch's menu is loaded
+  (no `menu.off`); channels 3-8 stay off (`mch.off`) as in Emby.Oppo's other installs;
+- **back to the Emby page after a film**: a film started from that page (a DLNA push) used to end on the Home menu;
+  the page now opens again by itself at its stop (a player timer follows the application on top, memory reads only);
+- automatic updates keep `emby.conf` as installed, never adding nor removing it: a patch that updates itself from an
+  older version gets the tile once Emby.Oppo installs it again (its *Install* button or its USB stick). `UNINSTALL`
+  removes it;
+- **UDP-203 support**: the patch finds the model (`model.sh`: the player program's model, else the driver's model byte
+  and DAC mask, both checked by their bytes). On a UDP-203, or when the model is not sure: no channels 3-8 (mchfix is
+  never applied), no XMOS rows in the Setup category, the install gated by the player program's fingerprints; the
+  rest (Setup category, vidinfo, DLNA disc images, the tiles) as on a UDP-205. On a UDP-205 the install, start and
+  update do exactly what 1.6.0 did, but for a `model:` line in the logs. The UDP-203 support was tried against fake
+  players only (the host tests below), not yet on a real UDP-203;
+- tried on one player (UDP-205, RU 65-0131 jailbreak) with Emby.Oppo 0.29.0-beta2: the Emby tile and its TV page;
+- tests: host tests 1498 checks, tvtest (Setup, OMUSIC and the Emby source), nptest, rptest, dvtest, cptest,
+  modeltest (`model.sh`, and `install.sh` / `dac71.sh` / `update.sh` on a fake UDP-203 and UDP-205 against 1.6.0),
+  embytest (install, update and uninstall with `emby.conf`); the DLNA part's unchanged (47, dlnatest 31, srvtest 60);
+  227 fingerprints for the menu and the tiles, 17 for DLNA, 4 for the model, all matching the RU 65-0131 player
+  program; the build is reproducible (`omenu.bin` md5 9efad9ef..., `omdlna.bin` md5 ed46f7a8..., unchanged).
+
 Firmware 3.42 (12 December 2026; 3.41 was never released, its work is included here):
 - **PCM stereo at 768 kHz is clean.** With 3.40 a 768 kHz stream played clean for a tone but crackled on noise and
   music, and a tone had dropouts, while OPPO's own firmware 0118 played the same file clean and 705.6 kHz was clean.

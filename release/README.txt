@@ -41,6 +41,8 @@ Unofficial project, not affiliated with OPPO. Use at your own risk.
      signal chain (OPPO Music). If oppo-dv-mkv already runs its own, the patch leaves it alone.
    - It also plays Blu-ray / UHD / DVD ISO files and disc folders pushed over DLNA (Emby.Oppo) as discs. Derived
      from oppo-dv-mkv (MIT licence, see AutoScript\oppo-dac71\LICENSE-oppo-dv-mkv).
+   - On a UDP-203 (no XMOS chip) it installs too, without channels 3-8: Setup menu, vidinfo, DLNA disc images
+     (patch 1.7.0; tried on fake players only so far).
    - To remove it: put an empty file named UNINSTALL in the AutoScript folder and do the same.
 
 WINDOWS SETTINGS (OPPO USB Audio control panel, Format tab)

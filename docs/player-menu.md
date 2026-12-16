@@ -1,6 +1,6 @@
 # The player patch's Setup menu
 
-Player patch 1.6.0 (the Setup category since 1.2, the Home tile and the TV page since 1.5, the boot message since 1.5.1, OMUSIC since 1.5.9, the spectrum since 1.5.22). Source: `player/omenu/`; on the player:
+Player patch 1.7.0 (the Setup category since 1.2, the Home tile and the TV page since 1.5, the boot message since 1.5.1, OMUSIC since 1.5.9, the spectrum since 1.5.22, the Emby tile and the UDP-203 since 1.7.0). Source: `player/omenu/`; on the player:
 `/mnt/ubi_boot/oppo-dac71/omenu.sh`, `omload.bin`, `omenu.bin`, `tile.png`.
 
 The player patch adds its own category to the player's **Setup** menu, next to OPPO's categories (and next to
@@ -16,6 +16,7 @@ The category's name comes from `menu.conf`, which the app that installed the pat
 | `app=music` (OPPO USB Music installed the patch) | **OPPO Music** |
 | `app=dac` (the OPPO DAC 7.1 Windows app), or no `menu.conf` | **USB DAC 7.1** |
 | `app=emby` (Emby.Oppo installed the patch: vidinfo alone) | none: `menu.off` is always set, nothing is loaded |
+| `app=emby` with `emby.conf` (Emby.Oppo 0.29.0-beta2 or later installed patch 1.7.0 or later) | **USB DAC 7.1** (**OPPO Music** on a UDP-203): the menu is loaded for the Home menu's Emby tile (below), `mch.off` stays set |
 | `label=...` (printable ASCII, up to 23 characters) | that name |
 
 An update keeps the `menu.conf` that is installed (`update.sh` copies it into the new patch before installing it).
@@ -46,7 +47,7 @@ the patch is loaded: **OPPO Music · patch 1.5.9** (`app=music`), **USB DAC 7.1 
 `menu.conf`), or `label=` followed by " · patch 1.5.9"; the version is the installed `version` file's. A second,
 smaller line only when a part of the patch did not load: "Setup row unavailable (error N)", "tile unavailable
 (error N)" (French: "menu Setup indisponible (erreur N)", "tuile indisponible (erreur N)"; the player's Setup
-language). Nothing with `app=emby` or `menu.off` (nothing of the patch is loaded then), nor with `bootmsg.off` (the
+language). Nothing with `app=emby` without `emby.conf` or with `menu.off` (nothing of the patch is loaded then), nor with `bootmsg.off` (the
 Setup row *Boot message*: Off).
 
 It never goes over oppo-dv-mkv's own boot message ("OPPO-DV-MKV v2.4.3-beta / by Vitor Dall'Acqua", in the player's
@@ -146,6 +147,17 @@ whose pixels outside the shape get their alpha scaled down by the CPU (the alpha
 are taken in Setup's message handler, before Setup (it passes only a few keys on to the focused widget): the arrows,
 OK, RETURN, the transport and colour keys; every other key is Setup's as before.
 The menu's region is 128 KiB (it was 64).
+
+## The Emby tile (patch 1.7.0, Emby.Oppo installs)
+
+With `emby.conf` next to `menu.conf` (`EMBY=<Emby.Oppo's URL>`, written by Emby.Oppo 0.29.0-beta2 or later when it
+installs the patch over SSH or on its USB stick), the Home menu's *Favourites* tile (column 6) becomes **Emby**: OPPO's
+own tile with the patch's icon (`tile-emby.png`) and label, in the player's memory only, every place checked first.
+OK opens the TV page above with the Emby server as its source (`EMBY=` instead of `server.conf`'s `SERVER`, the same
+routes), without any input switch. A film started from that page (a DLNA push) brings the page back by itself at its
+stop, when the Home menu comes back on the Emby tile. No `emby.conf`, a file without a usable URL or a failed check:
+*Favourites* stays as OPPO made it. An update keeps `emby.conf` as installed (never added nor removed); `UNINSTALL`
+removes it. With `app=emby` and `emby.conf`, `menu.off` is not set (the tile needs the menu); `mch.off` is.
 
 ## OMUSIC (optional, off by default)
 

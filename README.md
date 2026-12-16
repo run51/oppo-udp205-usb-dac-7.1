@@ -27,7 +27,9 @@ of DSD at DSD128, which is why the highest stereo rates use separate stereo form
 
 ## Requirements
 
-- An OPPO UDP-205 (USB product 22D9:0461). The UDP-203 has no XMOS chip.
+- An OPPO UDP-205 (USB product 22D9:0461). The UDP-203 has no XMOS chip. The player patch (1.7.0) also installs on a
+  jailbroken UDP-203 for the parts that are not the DAC's (Setup menu, vidinfo, DLNA disc images, the Emby tile);
+  that support was tried against fake players only, not yet on a real UDP-203.
 - **For channels 3-8, a jailbroken player on OPPO's last player firmware (65-0131).** OPPO's player software mutes
   channels 3-8 of the 7.1 DAC on the USB input, since its own firmware only sends two. The player patch of this
   release gives them the volume of channels 1-2, only when this firmware is present (it reads the XMOS version
@@ -129,6 +131,12 @@ tile, nothing on channels 3-8: nothing changes on the player's screen or sound; 
 patch updates itself from Emby. Such an install never goes over a patch another app installed (that one already runs
 vidinfo: left as it is, result `ALREADY THERE`); installing from OPPO USB Music or the Windows app afterwards gives
 the menu and channels 3-8 back.
+
+**Emby tile** (player patch 1.7.0, with Emby.Oppo 0.29.0-beta2 or later). When Emby.Oppo installs the patch, it also
+writes `oppo-dac71/emby.conf`: the Home menu's *Favourites* tile becomes **Emby** and opens Emby.Oppo's TV page on the
+player (no input switch); after a film started from that page, the page comes back by itself. Channels 3-8 stay off
+(`mch.off`), the Setup category is there. Automatic updates keep `emby.conf` as it is: a patch updated by itself from
+an older version gets the tile once Emby.Oppo installs it again. Details: [docs/player-menu.md](docs/player-menu.md).
 
 **DLNA disc images** (player patch 1.6.0). Blu-ray / UHD / DVD ISO files and disc folders pushed over DLNA
 (Emby.Oppo) play as discs through the jailbreak's ISO player, with nothing to set up, in every configuration (the

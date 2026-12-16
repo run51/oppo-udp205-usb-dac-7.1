@@ -16,7 +16,7 @@
 #                               its fail-safe count), stock-nowplaying (on-switch, absent by default: the player's own
 #                               music page over the USB DAC input, under test; never created by this installer);
 #                               menu.conf (app=music|dac|emby, from the app that installed the patch);
-#                               emby.conf (EMBY=<Emby.Oppo's URL>, unpublished: the Home menu's Favourites tile
+#                               emby.conf (EMBY=<Emby.Oppo's URL>, patch 1.7.0: the Home menu's Favourites tile
 #                               becomes "Emby", tile-emby.png its icon; copied from a stick that carries it, else the
 #                               installed one kept: no installer or update removes it, UNINSTALL does);
 #                               dlna.sh, omdlna.bin, dlnaiso, LICENSE-oppo-dv-mkv (DLNA disc images: ISO files and
@@ -84,7 +84,10 @@
 # px: thinner slices, the gap and slice scaled with it)
 # 1.6.0: DLNA disc images (dlna.sh, omdlna.bin, dlnaiso: ISO files, BDMV / VIDEO_TS folders and the reduced disc
 # pushed over DLNA play as discs, with Seek, Stop and disc replacement; oppo-dv-mkv's own hook taken over when on)
-VERSION=1.6.0
+# 1.7.0: the Home menu's Emby tile in place of Favourites when emby.conf is there (written by Emby.Oppo's patch
+# install; its TV page), back to that page after a film started from it; UDP-203 support (model.sh: no channels
+# 3-8 nor XMOS rows there, the program's fingerprints as the gate)
+VERSION=1.7.0
 S=${DAC71_SRC:-/mnt/sda1/AutoScript}
 L=${DAC71_LOG:-/mnt/sda1/oppo-dac71.log}
 R=${DAC71_RESULT:-/mnt/sda1/oppo-dac71-result.txt}
