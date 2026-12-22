@@ -12,9 +12,9 @@ If your update works, you do not need this.
 ## What is tested, what is not
 
 Tested on one UDP-205 (DAC 3.42, writing 3.42 over itself, 131 072 bytes in 1.3 s) from a Raspberry Pi (Debian, Python 3.13,
-libusb 1.0.5). Not tested on a DAC that fails like the above: that is what it is for. **Not for Windows** (it would need another driver
-for the DAC). Use it at your own risk: if a write stops halfway, the chip starts OPPO's factory image, which is never erased, and
-you can try again.
+libusb 1.0.5). Not tested on a DAC that fails like the above: that is what it is for. **macOS: not tested** (see below).
+**Not for Windows** (it would need another driver for the DAC). Use it at your own risk: if a write stops halfway, the chip starts
+OPPO's factory image, which is never erased, and you can try again.
 
 ## How
 
@@ -35,4 +35,11 @@ you can try again.
    ```
 
    It prints each slow step (the first block is the one that matters) and `done` at the end; the DAC then restarts by itself.
+## On a Mac (not tested)
+
+The script has **not been tried on macOS**; the DAC's update interface has no driver there either, so it should work the same way.
+Install libusb with [Homebrew](https://brew.sh) (`brew install libusb`; Python 3 comes with Apple's developer tools, or
+`brew install python`), then follow the steps above from step 2. Start with `sudo python3 dfu_slow.py --info`: it changes nothing.
+If it cannot find the library or open the DAC, copy its message and send it to us.
+
 6. Whatever happens, **copy the text it prints** and send it to us: even a failure tells us how long the DAC took (or that it never answered).

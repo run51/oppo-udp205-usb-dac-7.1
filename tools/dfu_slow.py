@@ -26,11 +26,19 @@ def say(msg):
 
 class Usb:
     def __init__(self):
-        name = ctypes.util.find_library('usb-1.0') or 'libusb-1.0.so.0'
-        try:
-            self.l = ctypes.CDLL(name)
-        except OSError:
-            sys.exit('libusb-1.0 not found (on Debian/Ubuntu: sudo apt install libusb-1.0-0)')
+        names = [ctypes.util.find_library('usb-1.0'), 'libusb-1.0.so.0', 'libusb-1.0.dylib',
+                 '/usr/local/lib/libusb-1.0.dylib', '/opt/homebrew/lib/libusb-1.0.dylib']
+        self.l = None
+        for name in names:
+            if not name:
+                continue
+            try:
+                self.l = ctypes.CDLL(name)
+                break
+            except OSError:
+                pass
+        if self.l is None:
+            sys.exit('libusb-1.0 not found (Debian/Ubuntu: sudo apt install libusb-1.0-0; macOS with Homebrew: brew install libusb)')
         l = self.l
         l.libusb_open_device_with_vid_pid.restype = ctypes.c_void_p
         l.libusb_open_device_with_vid_pid.argtypes = [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16]
