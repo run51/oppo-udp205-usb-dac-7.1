@@ -1,0 +1,38 @@
+# dfu_slow.py: write the DAC firmware when every other tool says "0 of N bytes"
+
+**For one situation only.** The update of the OPPO UDP-205's USB DAC fails at once, with OPPO's tool or with the OPPO DAC 7.1 app,
+at **"0 of N bytes transferred"** and the error `0xEE000003`, on any PC and with any firmware file (3.42, 3.40, OPPO's own 1.18).
+A USB capture of such a DAC shows that it accepts the update mode, then does **not answer the first block of data within 5 seconds**,
+which is all that Windows (and `dfu-util`) wait for. This script does what `dfu-util -D file -R` does but waits up to 60 seconds
+(or more) for every request. If the DAC is only slow (probably its flash erase), the update then goes through. If it never
+answers, the script says so, with the time it waited: that tells us the DAC itself is stuck.
+
+If your update works, you do not need this.
+
+## What is tested, what is not
+
+Tested on one UDP-205 (DAC 3.42, writing 3.42 over itself, 131 072 bytes in 1.3 s) from a Raspberry Pi (Debian, Python 3.13,
+libusb 1.0.5). Not tested on a DAC that fails like the above: that is what it is for. **Not for Windows** (it would need another driver
+for the DAC). Use it at your own risk: if a write stops halfway, the chip starts OPPO's factory image, which is never erased, and
+you can try again.
+
+## How
+
+1. A Linux with Python 3 and libusb-1.0 (Ubuntu's "Try Ubuntu" live USB has both; Debian/Ubuntu: `sudo apt install libusb-1.0-0`).
+2. The player **on**, on its **USB DAC input**, its USB DAC port connected to this computer. Nothing playing.
+3. Get the script and the firmware (3.42: `oppo205_xmos_mch_0342.bin` of the [v3.42 release](https://github.com/run51/oppo-udp205-usb-dac-7.1/releases/tag/v3.42)).
+4. Check that the DAC is seen (nothing is changed):
+
+   ```
+   sudo python3 dfu_slow.py --info
+   ```
+
+   It should print the DFU interface, the transfer size (64) and the attributes.
+5. Write it:
+
+   ```
+   sudo python3 dfu_slow.py oppo205_xmos_mch_0342.bin --timeout 120
+   ```
+
+   It prints each slow step (the first block is the one that matters) and `done` at the end; the DAC then restarts by itself.
+6. Whatever happens, **copy the text it prints** and send it to us: even a failure tells us how long the DAC took (or that it never answered).
