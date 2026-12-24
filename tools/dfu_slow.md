@@ -1,4 +1,20 @@
-# dfu_slow.py: write the DAC firmware when every other tool says "0 of N bytes"
+# dfu_slow.py: check the DAC, or write its firmware, when every other tool says "0 of N bytes"
+
+## Check first: `--diag` (writes nothing)
+
+    sudo python3 dfu_slow.py --diag
+
+The DAC restarts in update mode, says what state it is in and sends back the first 64 bytes of its installed firmware, then
+restarts normally. Playback is interrupted for a few seconds; the firmware is not changed. Look at the `UPLOAD` line:
+
+- **64 bytes**: the installed firmware can read its flash chip (seen on our UDP-205);
+- **0 bytes or an error**: it probably cannot. That is what we expect on a DAC that versions 3.40 to 3.42 can no longer
+  update, probably because they support only one of the two flash chips OPPO's firmware knows. Not confirmed yet: please
+  send us the text. In that case waiting longer (below) will most likely not help.
+
+`--read FILE` reads the whole installed firmware back into a file (writes nothing to the DAC either).
+
+## Write with long timeouts
 
 **For one situation only.** The update of the OPPO UDP-205's USB DAC fails at once, with OPPO's tool or with the OPPO DAC 7.1 app,
 at **"0 of N bytes transferred"** and the error `0xEE000003`, on any PC and with any firmware file (3.42, 3.40, OPPO's own 1.18).
@@ -11,7 +27,7 @@ If your update works, you do not need this.
 
 ## What is tested, what is not
 
-Tested on one UDP-205 (DAC 3.42, writing 3.42 over itself, 131 072 bytes in 1.3 s) from a Raspberry Pi (Debian, Python 3.13,
+Tested on one UDP-205 (`--diag`, `--read`, and writing 3.42 over itself, 131 072 bytes in 1.3 s) from a Raspberry Pi (Debian, Python 3.13,
 libusb 1.0.5). Not tested on a DAC that fails like the above: that is what it is for. **macOS: not tested** (see below).
 **Not for Windows** (it would need another driver for the DAC). Use it at your own risk: if a write stops halfway, the chip starts
 OPPO's factory image, which is never erased, and you can try again.
@@ -35,11 +51,11 @@ OPPO's factory image, which is never erased, and you can try again.
    ```
 
    It prints each slow step (the first block is the one that matters) and `done` at the end; the DAC then restarts by itself.
+6. Whatever happens, **copy the text it prints** and send it to us: even a failure tells us how long the DAC took (or that it never answered).
+
 ## On a Mac (not tested)
 
 The script has **not been tried on macOS**; the DAC's update interface has no driver there either, so it should work the same way.
 Install libusb with [Homebrew](https://brew.sh) (`brew install libusb`; Python 3 comes with Apple's developer tools, or
-`brew install python`), then follow the steps above from step 2. Start with `sudo python3 dfu_slow.py --info`: it changes nothing.
+`brew install python`), then follow the steps above from step 2. Start with `sudo python3 dfu_slow.py --info`, then `--diag`: neither writes anything.
 If it cannot find the library or open the DAC, copy its message and send it to us.
-
-6. Whatever happens, **copy the text it prints** and send it to us: even a failure tells us how long the DAC took (or that it never answered).

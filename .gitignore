@@ -5,3 +5,4 @@ sandbox/
 app_oppo205_mch/sim/
 .diag/
 windows/tests/.smoke-data/
+__pycache__/

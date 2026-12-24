@@ -8,6 +8,8 @@ Needs only Python 3 and libusb-1.0 (the library dfu-util itself uses). Run as ro
     sudo python3 dfu_slow.py firmware.bin                 write it
     sudo python3 dfu_slow.py --info                       only show the DFU interface of the DAC, change nothing
     sudo python3 dfu_slow.py firmware.bin --timeout 120   wait up to 120 s per request
+    sudo python3 dfu_slow.py --diag                       ask the DAC for its state and read the start of its firmware (writes nothing)
+    sudo python3 dfu_slow.py --read installed.bin         read the installed firmware back (writes nothing)
 
 The DAC must be on (the player on, on its USB DAC input). Nothing else may use it: stop playback first.
 If a write stops halfway, the chip starts OPPO's factory image (never erased): try again.
@@ -122,14 +124,47 @@ def find_dfu(u, want_proto, wait_s):
         time.sleep(0.3)
 
 
+def diagnose(u, h, iface, xfer):
+    """What the DAC says about itself (nothing is written): state and status, then the first block of its installed image."""
+    say('DIAGNOSTIC: asking the DAC for its state (5 s per request)...')
+    try:
+        bstatus, state, poll = get_status(u, h, iface, 5000)
+        say('DIAGNOSTIC: GETSTATUS: status %d, state %s, poll timeout %d ms' % (bstatus, ST.get(state, state), poll))
+    except RuntimeError as e:
+        say('DIAGNOSTIC: GETSTATUS: %s' % e)
+    rc, d = u.ctl(h, 0xA1, DFU_GETSTATE, 0, iface, wlen=1, timeout=5000)
+    say('DIAGNOSTIC: GETSTATE: %s' % (('state %s' % ST.get(d[0], d[0])) if rc >= 1 else u.err(rc) if rc < 0 else 'empty answer'))
+    rc, blk = u.ctl(h, 0xA1, DFU_UPLOAD, 0, iface, wlen=xfer, timeout=5000)
+    if rc < 0:
+        say('DIAGNOSTIC: UPLOAD of block 0 (reading the installed firmware): %s' % u.err(rc))
+    else:
+        say('DIAGNOSTIC: UPLOAD of block 0: %d bytes, first 32: %s' % (rc, bytes(blk[:32]).hex()))
+
+
+def leave_dfu(u, h, iface):
+    """Back to normal without writing: in DFU mode a detach request restarts the DAC on its installed firmware."""
+    u.ctl(h, 0x21, DFU_ABORT, 0, iface, timeout=5000)
+    u.ctl(h, 0x21, DFU_DETACH, 1000, iface, timeout=5000)
+    u.l.libusb_reset_device(h)
+    u.l.libusb_close(h)
+    h, d = find_dfu(u, 1, 10)
+    if h is None:
+        say('the DAC is still in DFU mode: switch the player off and on')
+    else:
+        u.l.libusb_close(h)
+        say('done: nothing was written, the DAC is back to normal')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('file', nargs='?', help='the firmware (.bin) to write')
     ap.add_argument('--info', action='store_true', help='only show the DFU interface, change nothing')
+    ap.add_argument('--read', metavar='FILE', help='read the firmware installed in the DAC back into FILE (changes nothing)')
+    ap.add_argument('--diag', action='store_true', help='ask the DAC for its state and read the first block of its firmware (changes nothing)')
     ap.add_argument('--timeout', type=int, default=60, help='seconds allowed for each USB request (default 60)')
     a = ap.parse_args()
-    if not a.info and not a.file:
-        ap.error('give the firmware file, or --info')
+    if not a.info and not a.file and not a.read and not a.diag:
+        ap.error('give the firmware file, or --info, or --read FILE, or --diag')
     T = a.timeout * 1000
     u = Usb()
     h, d = find_dfu(u, 1, 0)
@@ -144,8 +179,14 @@ def main():
     if a.info:
         u.l.libusb_close(h)
         return
-    data = open(a.file, 'rb').read()
-    say('firmware: %s, %d bytes; every USB request may take up to %d s' % (a.file, len(data), a.timeout))
+    reading = bool(a.read)
+    data = b'' if (reading or a.diag) else open(a.file, 'rb').read()
+    if a.diag:
+        say('diagnostic only: nothing is written')
+    elif reading:
+        say('reading back the firmware installed in the DAC into %s (nothing is changed); every USB request may take up to %d s' % (a.read, a.timeout))
+    if not a.diag and not reading:
+        say('firmware: %s, %d bytes; every USB request may take up to %d s' % (a.file, len(data), a.timeout))
     iface = d['num']
     if mode == 'runtime':
         if u.l.libusb_claim_interface(h, iface) != 0:
@@ -158,9 +199,18 @@ def main():
             u.l.libusb_reset_device(h)
         u.l.libusb_close(h)
         say('waiting for the DAC to come back in DFU mode...')
-        h, d = find_dfu(u, 2, 15)
+        h, d = find_dfu(u, 2, 6)
+        if h is None:                                      # some firmwares want the XMOS request (0xF2, "reset into DFU") instead
+            say('no DFU mode after DFU_DETACH: trying the XMOS request RESETINTODFU (0xF2)')
+            h2, d2 = find_dfu(u, 1, 4)
+            if h2 is not None:
+                u.l.libusb_claim_interface(h2, d2['num'])
+                rc, _ = u.ctl(h2, 0x21, 0xF2, 0, d2['num'], timeout=5000)
+                say('RESETINTODFU: %s' % ('ok' if rc >= 0 else u.err(rc)))
+                u.l.libusb_close(h2)
+            h, d = find_dfu(u, 2, 15)
         if h is None:
-            sys.exit('the DAC did not come back in DFU mode within 15 s')
+            sys.exit('the DAC did not come back in DFU mode within 25 s')
         say('DFU mode: interface %d, transfer size %d' % (d['num'], d['xfer']))
         iface = d['num']
     if u.l.libusb_claim_interface(h, iface) != 0:
@@ -176,6 +226,29 @@ def main():
         bstatus, state, poll = get_status(u, h, iface, 5000)
     if state != 2:
         sys.exit('the DAC is not in dfuIDLE (state %s): power-cycle the player and try again' % ST.get(state, state))
+    if a.diag:
+        diagnose(u, h, iface, d['xfer'])
+        leave_dfu(u, h, iface)
+        return
+    if reading:
+        import hashlib
+        out, n, t0, slow = bytearray(), 0, time.time(), []
+        while True:
+            t = time.time()
+            rc, blk = u.ctl(h, 0xA1, DFU_UPLOAD, n, iface, wlen=d['xfer'], timeout=T)
+            took = time.time() - t
+            if took > 0.5:
+                slow.append((n, took)); say('block %d took %.2f s' % (n, took))
+            if rc < 0:
+                sys.exit('read of block %d failed: %s after %.1f s (%d bytes read so far)' % (n, u.err(rc), took, len(out)))
+            out += blk; n += 1
+            if rc < d['xfer']:
+                break
+        open(a.read, 'wb').write(bytes(out))
+        say('first 32 bytes: %s' % bytes(out[:32]).hex())
+        say('read %d bytes in %.1f s (%d blocks); md5 %s; slow blocks: %s' % (len(out), time.time() - t0, n, hashlib.md5(out).hexdigest(), slow or 'none'))
+        leave_dfu(u, h, iface)
+        return
     xfer, n, off, t0 = d['xfer'], 0, 0, time.time()
     slow = []
     while off < len(data):
@@ -184,6 +257,7 @@ def main():
         rc, _ = u.ctl(h, 0x21, DFU_DNLOAD, n, iface, data=chunk, timeout=T)
         took = time.time() - t
         if rc < 0:
+            diagnose(u, h, iface, xfer)
             sys.exit('block %d (%d of %d bytes): the DAC did not accept it: %s after %.1f s' % (n, off, len(data), u.err(rc), took))
         t = time.time()
         bstatus, state, poll = get_status(u, h, iface, T)
