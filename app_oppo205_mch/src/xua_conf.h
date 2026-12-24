@@ -188,9 +188,9 @@
 #undef BCD_DEVICE_M
 #define BCD_DEVICE_M               (4)    /* 3.4x: first public release (3.36 validated, renumbered) */
 #ifndef OPPO_TEST_N
-#define OPPO_TEST_N                (2)
+#define OPPO_TEST_N                (3)
 #endif
-#define BCD_DEVICE_N               (OPPO_TEST_N)    /* 3.42 */
+#define BCD_DEVICE_N               (OPPO_TEST_N)    /* 3.43 */
 /* 3.42: one data line (1M, as in OPPO's own firmware) above 384 kHz, and above 705.6 kHz stereo PCM runs in a minimal
  * hub loop (LRCK, left, LRCK, right, then the sample transfer - what 0118 does): at 768 kHz the full loop left only
  * ~0.5 us for a late reply of the USB decoupler (dropouts on a tone), the minimal loop ~0.86 us. */
@@ -203,17 +203,21 @@
 #endif
 
 /* DFU through OPPO's tool: plain SPI boot flash on tile 0 ports 1A-1D (not quad SPI). U105 is a cFeon EN25F40
- * (4 Mbit, JEDEC 0x1C3113), not in libflash's default list: same description as in OPPO's firmware 0118. */
+ * (4 Mbit, JEDEC 0x1C3113), not in libflash's default list: same description as in OPPO's firmware 0118.
+ * 3.43: OPPO's 0115 and 0118 accept TWO flash chips (first the EN25F40, then a Winbond W25X40, JEDEC 0xEF3013, same
+ * commands and 64 KB sectors; read from their spec tables). 3.40-3.42 knew only the first one: on a player whose DAC
+ * board carries the Winbond, the DFU could not open the flash (no answer to the first block, and the player's
+ * revert command did nothing). Both are listed now, matched by their JEDEC id. */
 #define XUA_DFU_EN                 (1)
 #define XUA_QUAD_SPI_FLASH         (0)
 /* Safety (our lib_xua changes): DFU runs in its own task and never waits for the audio path; a dead master clock
  * makes the I2S ports run from the 100 MHz reference instead of blocking. */
 #define XUA_DFU_STANDALONE         (1)
 #define XUA_MCLK_FALLBACK_REF      (1)
-#define DFU_FLASH_DEVICE           FL_DEVICE_CFEON_EN25F40
-#define FL_DEVICE_CFEON_EN25F40 \
+#define DFU_FLASH_DEVICE           FL_DEVICE_CFEON_EN25F40, FL_DEVICE_OPPO_W25X40
+#define OPPO_FL_DEVICE(TYPE_ID, JEDEC_ID) \
 { \
-    0x84,                   /* flash type id, as OPPO's */ \
+    TYPE_ID,                /* flash type id, as OPPO's */ \
     256,                    /* page size */ \
     2048,                   /* num pages (512 KB) */ \
     3,                      /* address size */ \
@@ -221,7 +225,7 @@
     0x9F,                   /* SPI_RDID */ \
     0,                      /* id dummy bytes */ \
     3,                      /* id size in bytes */ \
-    0x1C3113,               /* device id */ \
+    JEDEC_ID,               /* device id */ \
     0xD8,                   /* sector erase (64 KB) */ \
     0,                      /* erases the whole sector */ \
     0x06,                   /* SPI_WREN */ \
@@ -237,6 +241,8 @@
     0x01,                   /* SPI_WRSR */ \
     0x01,                   /* SPI_WIP_BIT_MASK */ \
 }
+#define FL_DEVICE_CFEON_EN25F40    OPPO_FL_DEVICE(0x84, 0x1C3113)
+#define FL_DEVICE_OPPO_W25X40      OPPO_FL_DEVICE(0x83, 0xEF3013)   /* Winbond W25X40, as in OPPO's 0115/0118 */
 
 /* DFU writes through OPPO's Thesycon tool (27/11: with lib_xua's defaults the first block failed):
  * - lib_xua reserves FLASH_MAX_UPGRADE_SIZE (default 512 KB) for the new image: the whole EN25F40, so there was no

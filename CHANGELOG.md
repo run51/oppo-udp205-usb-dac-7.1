@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.43
+
+- **Both DAC flash chips are supported.** OPPO's firmware (0115 and 0118) knows two flash chips for the DAC, an EN25F40 and a
+  Winbond W25X40; versions 3.40 to 3.42 knew only the first. This is the probable cause of DACs that install 3.4x once and
+  can then no longer be updated or put back to OPPO's firmware (error `0xEE000003`, "0 of N bytes"). The Winbond chip is
+  described exactly as in OPPO's firmware, but **could not be tried: our player has the EN25F40.**
+- **This version cannot repair a DAC that is already in that state**: it cannot be written to it. We have no working way back
+  for those DACs yet.
+- A failed update is now reported at once, with a DFU status code, instead of no answer for 5 seconds.
+- No change to the audio code since 3.42.
+
+Tested on one UDP-205: updates 3.42 to 3.43 and back, return to OPPO's factory firmware 1.12 and 3.43 again from there, and
+every format family (PCM 2.0 to 768 kHz, 5.1 to 384 kHz, 7.1 to 192 kHz, DSD 2.0 to DSD512, DSD 5.1 to DSD128) accepted at the right
+rate over USB from Linux.
+
 ## v3.42 (follow-up)
 
 Windows app 0.1.6 (13 December 2026, same firmware 3.42):

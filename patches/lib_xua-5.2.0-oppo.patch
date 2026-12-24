@@ -2084,10 +2084,43 @@ index 8c09b9f1..c652dccc 100644
 +    return;
 +}
 diff --git a/lib_xua/src/dfu/dfu.xc b/lib_xua/src/dfu/dfu.xc
-index 5402997f..65fb2d68 100644
+index 5402997f..0e5db225 100644
 --- a/lib_xua/src/dfu/dfu.xc
 +++ b/lib_xua/src/dfu/dfu.xc
-@@ -158,6 +158,20 @@ static int DFU_Dnload(unsigned int request_len, unsigned int block_num, const un
+@@ -99,9 +99,13 @@ static int DFU_Dnload(unsigned int request_len, unsigned int block_num, const un
+     // GET_STATUS -> DFU_DOWNLOAD_SYNC (flash busy) || DFU_DOWNLOAD_IDLE
+     // REPEAT UNTIL DFU_DOWNLOAD with 0 length -> DFU_MANIFEST_SYNC
+ 
++    /* Every failure completes the request (return 0) with the state dfuERROR and a status code, so the host's GETSTATUS
++     * says what went wrong; returning non-zero left the request unanswered (the host waited 5 s, then reset the bus). */
+     if((error = DFU_OpenFlash()))
+     {
+-        return error;
++        DFU_state = STATE_DFU_ERROR;
++        DFU_status = DFU_errTARGET;      // the flash chip was not recognised / the images could not be read
++        return 0;
+     }
+ 
+     switch (DFU_state)
+@@ -111,13 +115,15 @@ static int DFU_Dnload(unsigned int request_len, unsigned int block_num, const un
+             break;
+         default:
+             DFU_state = STATE_DFU_ERROR;
+-            return 1;
++            DFU_status = DFU_errSTALLEDPKT;
++            return 0;
+     }
+ 
+     if ((DFU_state == STATE_DFU_IDLE) && (request_len == 0))
+     {
+         DFU_state = STATE_DFU_ERROR;
+-        return 1;
++        DFU_status = DFU_errNOTDONE;
++        return 0;
+     }
+     else if (DFU_state == STATE_DFU_IDLE)
+     {
+@@ -158,6 +164,21 @@ static int DFU_Dnload(unsigned int request_len, unsigned int block_num, const un
                  flash_cmd_erase_all();
  
                  flash_cmd_start_write_image_in_progress = flash_cmd_start_write_image();
@@ -2103,12 +2136,13 @@ index 5402997f..65fb2d68 100644
 +                {
 +                    flash_cmd_start_write_image_in_progress = 1;
 +                    DFU_state = STATE_DFU_ERROR;
-+                    return 1;
++                    DFU_status = DFU_errADDRESS;
++                    return 0;
 +                }
  
                  if(flash_cmd_start_write_image_in_progress) // flash_cmd_start_write_image() still in progress
                  {
-@@ -264,6 +278,11 @@ static unsigned transition_dfu_download_state()
+@@ -264,6 +285,11 @@ static unsigned transition_dfu_download_state()
                  break;
              }
              flash_cmd_start_write_image_in_progress = flash_cmd_start_write_image();
@@ -2120,6 +2154,28 @@ index 5402997f..65fb2d68 100644
              tmr :> time;
          }
  
+@@ -318,6 +344,7 @@ static int DFU_ClrStatus(unsigned &DFU_state)
+     if (DFU_state == STATE_DFU_ERROR)
+     {
+         DFU_state = STATE_DFU_IDLE;
++        DFU_status = DFU_OK;
+     }
+     else
+     {
+@@ -419,9 +446,10 @@ static int XMOS_DFU_RevertFactory(chanend ?c_user_cmd)
+ {
+     unsigned s = 0;
+ 
+-    DFU_OpenFlash();
+-
+-    flash_cmd_erase_all();
++    if (DFU_OpenFlash() == 0)
++    {
++        flash_cmd_erase_all();
++    }
+ 
+     DFUTimer :> s;
+     DFUTimer when timerafter(s + 25000000) :> s; // Wait for flash erase
 diff --git a/lib_xua/src/packet_sizes.h b/lib_xua/src/packet_sizes.h
 index 95698532..57afe6e7 100644
 --- a/lib_xua/src/packet_sizes.h
