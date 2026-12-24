@@ -4,16 +4,17 @@ Replacement firmware for the XMOS XU216 USB audio chip of the OPPO UDP-205. OPPO
 the USB DAC input stereo only. The board, however, is wired to every data line of the player's 7.1 DAC: this
 firmware uses them, and turns the UDP-205 into a 7.1 USB DAC with native DSD.
 
-**Version 3.40**, tested on a UDP-205 in November 2026 (details below). Unofficial: not affiliated with OPPO, XMOS
+**Version 3.43**, tested on a UDP-205 in November and December 2026 (details below). Unofficial: not affiliated with OPPO, XMOS
 or Thesycon. Use at your own risk.
 
 > [!WARNING]
-> **Not installed yet? Please wait for the next version (24 December 2026).** On some UDP-205 players, versions 3.40 to 3.42
-> install and play normally, but afterwards the DAC can no longer be updated or put back to OPPO's firmware (error
-> `0xEE000003`, "0 of N bytes"). Confirmed on two players of one owner; we have no working way back for them yet. Probable
-> cause: these versions support only one of the two DAC flash chips OPPO's firmware knows, and the chip cannot be told from
-> the outside. This also applies to an install from the Windows app or from OPPO USB Music. If you already run 3.40 or 3.42,
-> it keeps working.
+> **Install version 3.43 or later, never 3.40 or 3.42.** On some UDP-205 players, versions 3.40 to 3.42 install and play
+> normally, but afterwards the DAC can no longer be updated or put back to OPPO's firmware (error `0xEE000003`, "0 of N bytes").
+> Confirmed on two players of one owner. Probable cause: these versions support only one of the two DAC flash chips OPPO's
+> firmware knows; 3.43 supports both, but we could only try it on the first one (EN25F40), not on the Winbond W25X40. It cannot
+> repair a DAC that is already in that state, and we have no working way back for those yet. If your update from 3.40 or 3.42 fails
+> this way, nothing is changed and the DAC keeps working: please tell us, with the output of
+> [`tools/dfu_slow.py --diag`](tools/dfu_slow.md).
 
 ## What you get
 

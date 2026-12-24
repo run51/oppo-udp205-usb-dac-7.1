@@ -10,10 +10,11 @@
   for those DACs yet.
 - A failed update is now reported at once, with a DFU status code, instead of no answer for 5 seconds.
 - No change to the audio code since 3.42.
+- First installation: use this version, not 3.40 or 3.42.
 
 Tested on one UDP-205: updates 3.42 to 3.43 and back, return to OPPO's factory firmware 1.12 and 3.43 again from there, and
 every format family (PCM 2.0 to 768 kHz, 5.1 to 384 kHz, 7.1 to 192 kHz, DSD 2.0 to DSD512, DSD 5.1 to DSD128) accepted at the right
-rate over USB from Linux.
+rate over USB from Linux (checked with silence, not by a listening test).
 
 ## v3.42 (follow-up)
 

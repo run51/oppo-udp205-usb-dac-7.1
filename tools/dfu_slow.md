@@ -36,7 +36,7 @@ OPPO's factory image, which is never erased, and you can try again.
 
 1. A Linux with Python 3 and libusb-1.0 (Ubuntu's "Try Ubuntu" live USB has both; Debian/Ubuntu: `sudo apt install libusb-1.0-0`).
 2. The player **on**, on its **USB DAC input**, its USB DAC port connected to this computer. Nothing playing.
-3. Get the script and the firmware (3.42: `oppo205_xmos_mch_0342.bin` of the [v3.42 release](https://github.com/run51/oppo-udp205-usb-dac-7.1/releases/tag/v3.42)).
+3. Get the script and the firmware (3.43: `oppo205_xmos_mch_0343.bin` of the [v3.43 release](https://github.com/run51/oppo-udp205-usb-dac-7.1/releases/tag/v3.43)).
 4. Check that the DAC is seen (nothing is changed):
 
    ```
@@ -47,7 +47,7 @@ OPPO's factory image, which is never erased, and you can try again.
 5. Write it:
 
    ```
-   sudo python3 dfu_slow.py oppo205_xmos_mch_0342.bin --timeout 120
+   sudo python3 dfu_slow.py oppo205_xmos_mch_0343.bin --timeout 120
    ```
 
    It prints each slow step (the first block is the one that matters) and `done` at the end; the DAC then restarts by itself.
